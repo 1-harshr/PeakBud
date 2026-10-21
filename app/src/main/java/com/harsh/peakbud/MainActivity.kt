@@ -35,6 +35,7 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlin.time.Duration.Companion.milliseconds
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -50,7 +51,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             // Shown once per launch, not again on rotation.
             var showCredits by rememberSaveable { mutableStateOf(savedInstanceState == null) }
-            LaunchedEffect(Unit) { delay(1_200); showCredits = false }
+            LaunchedEffect(Unit) { delay(1_200.milliseconds); showCredits = false }
             Box {
                 PeakBudRoot()
                 AnimatedVisibility(showCredits, exit = fadeOut()) { SplashCredits() }
