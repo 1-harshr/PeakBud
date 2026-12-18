@@ -1,5 +1,6 @@
 package com.harsh.peakbud.feature.panorama
 
+import androidx.compose.ui.window.Dialog
 import com.harsh.peakbud.ui.text.*
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
@@ -99,8 +100,8 @@ fun PeakBudApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, rea
     var attribution by remember { mutableStateOf<String?>(null) }
     var deletePack by remember { mutableStateOf<RegionPack?>(null) }
     var extendPack by remember { mutableStateOf<RegionPack?>(null) }
-    // The Regions tab opens on the coverage map; the list stays one tap away.
-    var showMap by rememberSaveable { mutableStateOf(true) }
+    // Opened from the Regions list as its own full-screen page.
+    var coverageMap by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val platform = LocalPlatformServices.current
     val device = remember(platform, readings) { readings ?: platform.deviceReadings }
@@ -200,16 +201,9 @@ fun PeakBudApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, rea
                 3 -> {
                     val cell = state.gpsFix?.point?.let { (it.latitude * 100).toInt() to (it.longitude * 100).toInt() }
                     LaunchedEffect(cell, state.catalog.size, state.placeName) { model.planNearby() }
-                    RegionsViewToggle(showMap) { showMap = it }
-                    if (showMap) CoverageMap(state, Modifier.weight(1f), if (compact) TrailSpace.none else barSpace, model::coverageChoice, { install ->
-                        when (install) {
-                            is CoverageInstall.Area -> model.downloadArea(install.area)
-                            is CoverageInstall.Far -> model.extendView(install.plan)
-                        }
-                    }, { deletePack = it }, model::cancelImport)
-                    else Regions(state, Modifier.weight(1f), barSpace, model::downloadRegion,
+                    Regions(state, Modifier.weight(1f), barSpace, model::downloadRegion,
                     { model.selectRegion(it); tab = 1 }, { deletePack = it }, { pack -> scope.launch { attribution = runCatching { model.attribution(pack) }.getOrDefault(strings(Str.credits_couldn_t_be_loaded)) } }, model::cancelImport,
-                    model::discardDownload, { downloadArea = true }) { extendPack = it }
+                    model::discardDownload, { downloadArea = true }, { coverageMap = true }) { extendPack = it }
                 }
             }
         }
@@ -224,6 +218,7 @@ fun PeakBudApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, rea
         }
     }
     if (manual) ViewpointDialog(state, { manual = false }) { point, ground -> model.manualViewpoint(point, ground); manual = false }
+    if (coverageMap) CoverageMapScreen(state, model, onDelete = { deletePack = it }) { coverageMap = false }
     if (settings) SettingsDialog(state, model, onTutorial = { settings = false; tutorial = true }) { settings = false }
     // First launch: show the walkthrough once; finishing or skipping it is saved in DataStore.
     LaunchedEffect(state.tutorialSeen) { if (state.tutorialSeen == false) tutorial = true }
@@ -911,7 +906,7 @@ private fun SectionLabel(text: String, modifier: Modifier = Modifier) {
 
 @Composable
 private fun Regions(state: PanoramaState, modifier: Modifier, bottomSpace: Dp, onDownload: (CatalogRegion) -> Unit, onSelect: (RegionPack?) -> Unit, onDelete: (RegionPack) -> Unit, onAttribution: (RegionPack) -> Unit, onCancel: () -> Unit,
-                    onDiscard: (CatalogRegion) -> Unit, onFindArea: () -> Unit, onExtend: (RegionPack) -> Unit) {
+                    onDiscard: (CatalogRegion) -> Unit, onFindArea: () -> Unit, onMap: () -> Unit, onExtend: (RegionPack) -> Unit) {
     val strings = rememberTrailStrings()
     var query by rememberSaveable { mutableStateOf("") }
     val words = query.trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
@@ -932,6 +927,17 @@ private fun Regions(state: PanoramaState, modifier: Modifier, bottomSpace: Dp, o
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(TrailSpace.sm)) {
             Text(strings(Str.limited_area_coverage), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             FilledTonalButton(enabled = state.importing == null, onClick = onFindArea) { Text(strings(Str.download_an_area)) }
+        }
+        Surface(onClick = onMap, shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
+            Row(Modifier.padding(horizontal = TrailSpace.lg, vertical = TrailSpace.md), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(TrailSpace.md)) {
+                Icon(painterResource(Res.drawable.ic_map), null, tint = MaterialTheme.colorScheme.primary)
+                Column(Modifier.weight(1f)) {
+                    Text(strings(Str.coverage_map), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                    Text(strings(Str.coverage_map_detail), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Icon(painterResource(Res.drawable.ic_chevron_right), null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
         OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true, shape = CircleShape,
             placeholder = { Text(strings(Str.search_keywords)) },
@@ -1037,15 +1043,24 @@ private fun Regions(state: PanoramaState, modifier: Modifier, bottomSpace: Dp, o
     }
 }
 
-/** Map / List switch at the top of the Regions tab. */
+/** The coverage map as its own full-screen page, opened from the Regions list; back or the arrow closes it. */
 @Composable
-private fun RegionsViewToggle(showMap: Boolean, onChange: (Boolean) -> Unit) {
+private fun CoverageMapScreen(state: PanoramaState, model: PanoramaViewModel, onDelete: (RegionPack) -> Unit, onClose: () -> Unit) {
     val strings = rememberTrailStrings()
-    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().semantics { contentDescription = strings(Str.regions_view_choice) }) {
-        listOf(true to (Str.regions_view_map to Res.drawable.ic_map), false to (Str.regions_view_list to Res.drawable.ic_list)).forEachIndexed { index, (map, label) ->
-            SegmentedButton(selected = showMap == map, onClick = { onChange(map) }, shape = SegmentedButtonDefaults.itemShape(index, 2),
-                icon = { SegmentedButtonDefaults.Icon(showMap == map) { Icon(painterResource(label.second), null, Modifier.size(SegmentedButtonDefaults.IconSize)) } }) {
-                Text(strings(label.first))
+    Dialog(onDismissRequest = onClose, properties = fullScreenDialogProperties()) {
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            TrailSystemBars(MaterialTheme.colorScheme.background.luminance() > .5f)
+            Column(Modifier.fillMaxSize().systemBarsPadding()) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = TrailSpace.xs, vertical = TrailSpace.xs), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onClose) { Icon(painterResource(Res.drawable.ic_arrow_back), contentDescription = strings(Str.back)) }
+                    Text(strings(Str.coverage_map), style = MaterialTheme.typography.titleLarge)
+                }
+                CoverageMap(state, Modifier.weight(1f).padding(horizontal = TrailSpace.sm), TrailSpace.sm, model::coverageChoice, { install ->
+                    when (install) {
+                        is CoverageInstall.Area -> model.downloadArea(install.area)
+                        is CoverageInstall.Far -> model.extendView(install.plan)
+                    }
+                }, onDelete, model::cancelImport)
             }
         }
     }

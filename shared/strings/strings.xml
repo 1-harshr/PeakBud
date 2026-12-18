@@ -359,12 +359,12 @@
     <string name="far_view_ready">Distant terrain is ready. Home now shows mountains up to %1$s away where it reaches.</string>
     <string name="far_view_failed">Couldn\'t download the distant terrain. Check your connection and free storage, then try again. Completed tile transfers are kept for retry.</string>
     <string name="far_view_names_unavailable">Distant terrain is saved, but the peak-name service was unavailable. Delete the far view and download it again later to add far peak names.</string>
-    <string name="regions_view_map">Map</string>
-    <string name="regions_view_list">List</string>
-    <string name="regions_view_choice">Show hiking areas as a map or a list</string>
+    <string name="coverage_map">Coverage map</string>
+    <string name="coverage_map_detail">See what\'s downloaded and in use, and download more by tapping the map</string>
+    <string name="back">Back</string>
     <string name="map_attribution">Map data © OpenStreetMap contributors, SRTM | Map style © OpenTopoMap (CC-BY-SA)</string>
     <string name="map_unavailable_offline">Map unavailable offline</string>
-    <string name="map_description">Terrain coverage map. %1$d tiles in use by Home, %2$d more downloaded, %3$d selected. Tap a tile to select it or see what holds it; the List view shows the same areas.</string>
+    <string name="map_description">Terrain coverage map. %1$d tiles in use by Home, %2$d more downloaded, %3$d selected. Tap a tile to select it or see what holds it.</string>
     <string name="map_hint">Tap tiles to select them. Long-press, then drag, to select a rectangle.</string>
     <string name="map_zoom_in">Zoom in</string>
     <string name="map_zoom_out">Zoom out</string>
