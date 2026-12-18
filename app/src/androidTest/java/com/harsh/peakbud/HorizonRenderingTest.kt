@@ -1,5 +1,8 @@
 package com.harsh.peakbud
 
+import com.harsh.peakbud.ui.text.*
+import com.harsh.peakbud.platform.AppGraph
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
@@ -24,7 +27,7 @@ class HorizonRenderingTest {
 
     @Test fun cameraDrawsEyeLevelAndDoesNotInventItWhenPointingAtTheSky() {
         var pitch by mutableDoubleStateOf(0.0)
-        val description = InstrumentationRegistry.getInstrumentation().targetContext.getString(R.string.level_horizon_description)
+        val description = Str.level_horizon_description.value
         compose.setContent {
             PeakBudTheme {
                 val density = LocalDensity.current.density.toDouble()

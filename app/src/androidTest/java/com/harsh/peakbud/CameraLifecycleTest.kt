@@ -1,5 +1,8 @@
 package com.harsh.peakbud
 
+import com.harsh.peakbud.ui.text.*
+import com.harsh.peakbud.platform.AppGraph
+
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
@@ -40,7 +43,7 @@ class CameraLifecycleTest {
                 }
             }
         }
-        val horizon = compose.activity.getString(R.string.level_horizon_description)
+        val horizon = Str.level_horizon_description.value
         compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription(horizon).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithContentDescription(horizon).assertIsDisplayed()
     }
@@ -56,7 +59,7 @@ class CameraLifecycleTest {
                     }
                 }
             }
-            val live = compose.activity.getString(R.string.live_rear_camera_preview)
+            val live = Str.live_rear_camera_preview.value
             compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription(live).fetchSemanticsNodes().isNotEmpty() }
             compose.runOnIdle { controller.start(null, null, AlignmentProblem.NO_TERRAIN) }
             assertEquals(AlignmentPhase.FAILED, controller.ui.value.phase)

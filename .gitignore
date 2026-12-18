@@ -27,3 +27,12 @@ app/google-services.json
 keystore.properties
 *.jks
 *.keystore
+
+# iOS / Xcode
+xcuserdata/
+iosApp/build/
+*.xcuserstate
+shared/build/
+
+# Firebase iOS config: project-specific, like app/google-services.json
+iosApp/iosApp/GoogleService-Info.plist

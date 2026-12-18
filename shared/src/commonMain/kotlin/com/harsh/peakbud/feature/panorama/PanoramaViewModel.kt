@@ -1,0 +1,472 @@
+package com.harsh.peakbud.feature.panorama
+
+import com.harsh.peakbud.platform.monotonicMillis
+import com.harsh.peakbud.platform.currentTimeMillis
+import com.harsh.peakbud.ui.text.Str
+import com.harsh.peakbud.ui.text.TrailStrings
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.harsh.peakbud.core.geo.Geography
+import com.harsh.peakbud.core.model.*
+import com.harsh.peakbud.core.projection.CameraPose
+import com.harsh.peakbud.core.terrain.TerrainEngine
+import com.harsh.peakbud.data.peaks.*
+import com.harsh.peakbud.data.regions.*
+import com.harsh.peakbud.data.settings.*
+import com.harsh.peakbud.data.terrain.*
+import com.harsh.peakbud.data.download.RegionDownloader
+import com.harsh.peakbud.data.download.PendingDownload
+import com.harsh.peakbud.device.*
+import com.harsh.peakbud.telemetry.Telemetry
+import com.harsh.peakbud.feature.camera.CameraAlignmentController
+import com.harsh.peakbud.core.alignment.AlignmentProblem
+import com.harsh.peakbud.platform.*
+import okio.Buffer
+import okio.IOException
+import okio.use
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.*
+
+data class PanoramaState(
+    val scene: MountainScene? = null,
+    val initialized: Boolean = false,
+    val calculating: Boolean = false,
+    val message: String? = null,
+    val packs: List<RegionPack> = emptyList(),
+    val catalog: List<CatalogRegion> = emptyList(),
+    val downloadingRegionId: String? = null,
+    val pendingDownloads: List<PendingDownload> = emptyList(),
+    val activePack: RegionPack? = null,
+    val point: GeoPoint = DemoTerrain.VIEWPOINT,
+    val groundOverrideM: Double? = null,
+    val heading: Double = 350.0,
+    /** Smoothed tilt of the phone's back (degrees above level), kept from the last reading where it pointed somewhere. */
+    val pitch: Double = 0.0,
+    val fov: Double = 100.0,
+    val followingCompass: Boolean = false,
+    val followingGps: Boolean = false,
+    val gpsStatus: String? = null,
+    val gpsFresh: Boolean = false,
+    val gpsFix: PositionFix? = null,
+    val compassSource: String? = null,
+    val cameraPose: CameraPose? = null,
+    val poseReliable: Boolean = false,
+    val compassStatus: String? = null,
+    val importing: String? = null,
+    val preferences: Preferences = Preferences(),
+    /** Manual label offset in degrees, set with Nudge labels. */
+    val labelTrim: Double = 0.0,
+    /** Human-readable name of where the phone is, from the geocoder; null offline or before the first fix. */
+    val placeName: String? = null,
+    /** A small download centred on the phone's position, when catalogue terrain covers it. */
+    val nearby: CatalogRegion? = null,
+    /** Null until DataStore has been read, so the first-run tutorial never flashes for returning users. */
+    val tutorialSeen: Boolean? = null,
+    /** Peak chosen with "Show on Home" or "Find in camera": always labelled, ringed, and guided to on the camera. */
+    val focusedPeakId: String? = null,
+) {
+    val focusedPeak: PeakView? get() = focusedPeakId?.let { id -> scene?.peaks?.firstOrNull { it.peak.id == id } }
+    /** Fictional terrain is shown only while demo mode is switched on in Settings. */
+    val isDemo: Boolean get() = activePack == null && preferences.demoMode
+    /** Nothing to show: no region selected and demo mode is off. */
+    val noRegion: Boolean get() = activePack == null && !preferences.demoMode
+}
+
+private class ObservationMessage(message: String) : IllegalArgumentException(message)
+
+class PanoramaViewModel(
+    private val platform: PlatformServices = AppGraph.services,
+    private val database: PeakDatabase = AppGraph.database,
+    private val settings: AppSettings = AppGraph.settings,
+) : ViewModel() {
+    private val strings = TrailStrings.Default
+    private val mutable = MutableStateFlow(PanoramaState())
+    val state: StateFlow<PanoramaState> = mutable.asStateFlow()
+    private val store = RegionStore(platform.storageDir.resolve("regions"))
+    private val downloader = RegionDownloader(platform.storageDir.resolve("downloads"))
+    private var calculation: Job? = null
+    /** Camera alignment state lives here, apart from the raw sensor pose in [state]. */
+    val alignment = CameraAlignmentController(viewModelScope, log = { Telemetry.log(it) })
+    private var importJob: Job? = null
+    private var lastGpsPoint: GeoPoint? = null
+    private var gpsAccuracyM = 0.0
+    private var yawTrim = 0.0
+    private var lastSmoothedHeading: Double? = null
+    private var lastFixElapsedMs: Long? = null
+    private var declinationKey: Triple<GeoPoint, Int, Long>? = null
+    private var declination = 0.0
+    private var namedPoint: GeoPoint? = null
+    private var namingJob: Job? = null
+
+    init {
+        viewModelScope.launch {
+            launch {
+                settings.tutorialSeen.catch { emit(true) }.collect { seen -> mutable.update { it.copy(tutorialSeen = seen) } }
+            }
+            settings.preferences.catch { e -> Telemetry.error("settings read", e); mutable.update { it.copy(message = strings(Str.settings_read_failed)) }; emit(Preferences()) }
+                .collect { value ->
+                    val previous = mutable.value.preferences
+                    if (!mutable.value.initialized || previous.shareDiagnostics != value.shareDiagnostics) Telemetry.setEnabled(value.shareDiagnostics)
+                    Telemetry.key("demo_mode", value.demoMode.toString())
+                    mutable.update { it.copy(preferences = value) }
+                    // Switching Demo mode on without an area shows the made-up landscape from its own viewpoint;
+                    // the phone's real position lies outside it.
+                    if (!previous.demoMode && value.demoMode && mutable.value.activePack == null)
+                        mutable.update { it.copy(point = DemoTerrain.VIEWPOINT, heading = 350.0, groundOverrideM = null, followingGps = false, followingCompass = false, cameraPose = null, gpsStatus = null, message = null) }
+                    if (previous.phoneHeightM != value.phoneHeightM || previous.demoMode != value.demoMode) recalculate()
+                }
+        }
+        viewModelScope.launch {
+            val packs = withContext(Dispatchers.IO) { store.cleanupInterruptedInstalls(); store.installed() }
+            val catalog = withContext(Dispatchers.IO) { RegionCatalog.load(platform::openAsset) }
+            mutable.update { it.copy(packs = packs, catalog = catalog) }
+            refreshDownloads()
+            val selected = runCatching { settings.selectedRegion.first() }.getOrNull()
+            selectRegion(packs.firstOrNull { it.key == selected })
+            mutable.update { it.copy(initialized = true) }
+        }
+    }
+
+    fun recalculate() {
+        alignment.reset()
+        calculation?.cancel()
+        val input = mutable.value
+        if (input.noRegion) { mutable.update { it.copy(calculating = false, scene = null, message = null) }; return }
+        calculation = viewModelScope.launch {
+            mutable.update { it.copy(calculating = true, scene = null, message = null) }
+            try {
+                // HGT is a bounded file-backed reader. Keep mixed file/CPU work off Main.
+                val calculationStarted = monotonicMillis()
+                val scene = withContext(Dispatchers.IO) {
+                    val context = currentCoroutineContext()
+                    val pack = input.activePack
+                    if (pack != null && !pack.observerBounds.contains(input.point)) throw ObservationMessage(strings(Str.you_re_outside_this_hiking_area_pick_an_area_that_covers_where_you_are_or_ch))
+                    if (pack != null) store.verify(pack) { context.ensureActive() }
+                    Telemetry.log("terrain verified in ${monotonicMillis() - calculationStarted} ms")
+                    val terrain: Terrain = if (pack == null) DemoTerrain() else HgtTerrain(pack.directory.resolve("terrain"), pack.bounds)
+                    terrain.use {
+                        val sample = it.sample(input.point) as? TerrainSample.Valid
+                            ?: throw ObservationMessage(strings(Str.there_s_no_map_data_for_this_spot_choose_a_spot_inside_the_hiking_area))
+                        val observer = Observer(input.point, input.groundOverrideM ?: sample.heightM,
+                            input.preferences.phoneHeightM, it.datum, if (input.followingGps) gpsAccuracyM else 0.0,
+                            if (pack == null) 0.0 else 10.0)
+                        val peaks = if (pack == null) DemoTerrain.peaks else {
+                            if (database.peaks().region(pack.key) == null) {
+                                val records = store.peaks(pack)
+                                database.peaks().replace(pack.key,
+                                    records.map { p -> PeakRecord(pack.key, p.id, p.name, p.point.latitude, p.point.longitude, p.publishedHeightM, p.source) },
+                                    RegionRecord(pack.key, pack.id, pack.name, pack.version))
+                            }
+                            Geography.viewingBounds(input.point, pack.radiusM).let { b -> database.peaks().candidates(pack.key, b.south, b.west, b.north, b.east) }.map { p -> p.toPeak() }
+                        }
+                        TerrainEngine().calculate(observer, it, peaks, CalculationSettings(pack?.radiusM ?: 50_000.0),
+                            // Publish partial scenes so nearby labels appear while distant peaks are still being checked.
+                            onProgress = { partial ->
+                                // Serialize the cancellation check and publication with viewpoint/region changes
+                                // on Main. An IO callback must not restore an old scene after recalculate clears it.
+                                viewModelScope.launch {
+                                    if (context.isActive) {
+                                        if (mutable.value.scene == null) Telemetry.log("first peaks ready in ${monotonicMillis() - calculationStarted} ms: ${partial.peaks.size} so far")
+                                        mutable.update { s -> s.copy(scene = partial) }
+                                    }
+                                }
+                            }) { context.ensureActive() }
+                    }
+                }
+                ensureActive()
+                Telemetry.log("terrain calculated ${scene.peaks.size} candidates in ${monotonicMillis() - calculationStarted} ms")
+                mutable.update { it.copy(scene = scene, calculating = false) }
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (error: Exception) {
+                ensureActive() // A cancelled observer/region must not publish a stale failure.
+                // Outside-area and no-data cases are expected (require/error); anything else is a bug worth reporting.
+                if (error is IllegalArgumentException || error is IllegalStateException) Telemetry.log("view not calculated: ${error.message}")
+                else Telemetry.error("calculate view", error)
+                mutable.update { it.copy(calculating = false, scene = null, message = (error as? ObservationMessage)?.message ?: strings(Str.couldn_t_work_out_the_view_from_here_please_try_again)) }
+            }
+        }
+    }
+
+    /** "Align with camera": predict the skyline from the downloaded terrain and match camera frames against it. */
+    fun startAlignment(hfovDeg: Double?) {
+        val input = mutable.value
+        val pack = input.activePack
+        val blocker = input.alignmentBlocker(hfovDeg)
+        Telemetry.event("align_start", "blocked" to (blocker?.name?.lowercase() ?: "no"))
+        val target = if (pack != null && hfovDeg != null) CameraAlignmentController.Target(pack, input.point,
+            input.groundOverrideM ?: input.scene?.observer?.groundHeightM, input.preferences.phoneHeightM, hfovDeg) else null
+        alignment.start(target, input.cameraPose, blocker)
+    }
+    fun resetAlignment() = alignment.reset()
+    /** Called when the tutorial is finished or skipped; persisted so it shows only once. */
+    fun markTutorialSeen() {
+        if (mutable.value.tutorialSeen == true) return
+        mutable.update { it.copy(tutorialSeen = true) }
+        Telemetry.event("tutorial_closed")
+        viewModelScope.launch { runCatching { settings.markTutorialSeen() }.onFailure { Telemetry.error("tutorial seen write", it) } }
+    }
+    /** Warm the terrain prediction for the current direction while the Camera tab is open. */
+    fun prefetchAlignment(hfovDeg: Double?) {
+        val input = mutable.value
+        val pack = input.activePack ?: return
+        val pose = input.cameraPose ?: return
+        if (hfovDeg == null || hfovDeg !in 20.0..120.0 || !pack.observerBounds.contains(input.point)) return
+        alignment.prefetch(CameraAlignmentController.Target(pack, input.point, input.groundOverrideM ?: input.scene?.observer?.groundHeightM,
+            input.preferences.phoneHeightM, hfovDeg), pose.heading)
+    }
+
+    fun manualViewpoint(point: GeoPoint, groundHeight: Double?) {
+        alignment.reset()
+        mutable.update { it.copy(point = point, groundOverrideM = groundHeight, followingGps = false, gpsStatus = null) }
+        recalculate()
+    }
+    fun selectRegion(pack: RegionPack?) {
+        calculation?.cancel()
+        alignment.reset()
+        yawTrim = 0.0
+        lastSmoothedHeading = null
+        lastGpsPoint = null
+        Telemetry.event("region_open", "region" to (pack?.id ?: "demo"))
+        Telemetry.key("region", pack?.id ?: "none")
+        mutable.update { it.copy(activePack = pack, point = pack?.viewpoint ?: DemoTerrain.VIEWPOINT,
+            heading = pack?.headingDeg ?: 350.0, groundOverrideM = null, followingGps = false, followingCompass = false,
+            gpsStatus = null, gpsFresh = false, cameraPose = null, compassStatus = null, message = null, labelTrim = 0.0, focusedPeakId = null) }
+        recalculate()
+        viewModelScope.launch { runCatching { settings.selectRegion(pack?.key) } }
+    }
+    fun focus(peakId: String?) { mutable.update { it.copy(focusedPeakId = peakId) } }
+    fun pan(degrees: Double) {
+        mutable.update { it.copy(heading = Geography.wrap360(it.heading + degrees), followingCompass = false) }
+    }
+    fun setFov(value: Double) { mutable.update { it.copy(fov = value.coerceIn(35.0, 120.0)) } }
+    fun zoomBy(factor: Float) {
+        if (factor.isFinite() && factor > 0f) mutable.update { it.copy(fov = (it.fov / factor).coerceIn(35.0, 120.0)) }
+    }
+    fun toggleCompass() { alignment.reset(); lastSmoothedHeading = null; mutable.update { it.copy(followingCompass = !it.followingCompass, cameraPose = null, compassStatus = null) } }
+    fun trimCompass(degrees: Double) {
+        Telemetry.log("label nudge $degrees")
+        alignment.reset()
+        yawTrim = Geography.wrap180(yawTrim + degrees)
+        lastSmoothedHeading = lastSmoothedHeading?.let { Geography.wrap360(it + degrees) }
+        mutable.update { it.copy(labelTrim = yawTrim, heading = Geography.wrap360(it.heading + degrees), cameraPose = it.cameraPose?.let { p -> p.copy(heading = Geography.wrap360(p.heading + degrees)) }) }
+    }
+    fun resetTrim() {
+        alignment.reset()
+        val old = yawTrim; yawTrim = 0.0
+        lastSmoothedHeading = lastSmoothedHeading?.let { Geography.wrap360(it - old) }
+        mutable.update { it.copy(labelTrim = 0.0, heading = Geography.wrap360(it.heading - old), cameraPose = it.cameraPose?.let { p -> p.copy(heading = Geography.wrap360(p.heading - old)) }) }
+    }
+    fun pose(value: DevicePose) {
+        if (!mutable.value.followingCompass) return
+        if (!value.available) {
+            alignment.reset()
+            mutable.update { it.copy(followingCompass = false, cameraPose = null, compassStatus = value.message, poseReliable = false) }
+            return
+        }
+        val input = mutable.value
+        val ground = input.scene?.observer?.groundHeightM ?: 0.0
+        val referencePoint = input.gpsFix?.point ?: input.point
+        val key = Triple(referencePoint, (ground / 100).toInt(), currentTimeMillis() / 86_400_000)
+        if (declinationKey != key) {
+            declination = platform.magneticDeclination(referencePoint.latitude, referencePoint.longitude, ground, currentTimeMillis())
+            declinationKey = key
+        }
+        val raw = Geography.wrap360(value.magneticHeading + (if (value.trueNorth || input.isDemo && input.gpsFix == null) 0.0 else declination) + yawTrim)
+        val previous = lastSmoothedHeading
+        val heading = if (previous == null) raw else Geography.wrap360(previous + Geography.wrap180(raw - previous) * 0.18)
+        lastSmoothedHeading = heading
+        // Lying flat, a phone reports 0° tilt; keep the last real tilt instead of easing through every angle to 0.
+        mutable.update { it.copy(heading = heading, pitch = if (value.cameraUsable && value.pitch.isFinite()) it.pitch + (value.pitch - it.pitch) * 0.15 else it.pitch,
+            compassStatus = value.message, poseReliable = value.reliable, compassSource = value.source,
+            cameraPose = if (value.cameraUsable) CameraPose(raw, value.pitch, value.roll) else null) }
+    }
+    fun startCameraTracking() {
+        alignment.reset()
+        lastSmoothedHeading = null
+        mutable.update { it.copy(followingCompass = true, cameraPose = null) }
+    }
+    fun startGps() {
+        if (mutable.value.isDemo) return  // demo mode never uses the real location
+        alignment.reset()
+        lastGpsPoint = null
+        lastFixElapsedMs = null
+        mutable.update { it.copy(followingGps = true, gpsFresh = false, gpsStatus = strings(Str.finding_your_location)) }
+    }
+    fun locationDenied() { alignment.reset(); mutable.update { it.copy(followingGps = false, message = strings(Str.peakbud_needs_precise_location_to_line_up_peaks_turn_it_on_in_android_settin)) } }
+    fun refreshFixAge() {
+        val elapsed = lastFixElapsedMs ?: return
+        val age = (monotonicMillis() - elapsed) / 1000
+        if (age > 30) {
+            alignment.reset()
+            mutable.update { it.copy(gpsFresh = false, gpsStatus = strings(Str.location_is_s_old_updating , age)) }
+        }
+    }
+    fun stopGps() { alignment.reset(); mutable.update { it.copy(followingGps = false) } }
+    fun gps(status: LocationStatus) {
+        if (!mutable.value.followingGps) return
+        when (status) {
+            is LocationStatus.Message -> { alignment.reset(); Telemetry.log("location: ${status.text}"); mutable.update { it.copy(gpsFresh = false, gpsStatus = status.text) } }
+            is LocationStatus.Fix -> {
+                val fix = status.value
+                if (fix.ageSeconds > 30) { alignment.reset(); mutable.update { it.copy(gpsFresh = false, gpsStatus = strings(Str.location_is_out_of_date_updating)) }; return }
+                if (fix.accuracyM > 50) alignment.reset()
+                gpsAccuracyM = fix.accuracyM.toDouble()
+                lastFixElapsedMs = monotonicMillis() - fix.ageSeconds * 1000
+                mutable.update { it.copy(gpsFix = fix, gpsFresh = true, gpsStatus = strings(Str.location_accurate_to_m , fix.accuracyM.toInt())) }
+                // Look the place name up again only after moving about half a kilometre.
+                val named = namedPoint
+                if (named == null || Geography.distance(named, fix.point) >= 500.0) {
+                    namedPoint = fix.point
+                    namingJob?.cancel()
+                    namingJob = viewModelScope.launch {
+                        val name = platform.placeName(fix.point)
+                        if (name == null) namedPoint = null  // offline: try again with the next fix
+                        mutable.update { it.copy(placeName = name ?: it.placeName) }
+                    }
+                }
+                if (mutable.value.isDemo) return // Keep fictional terrain at its fictional viewpoint.
+                val previous = lastGpsPoint
+                if (previous == null || Geography.distance(previous, fix.point) >= maxOf(30.0, gpsAccuracyM)) {
+                    lastGpsPoint = fix.point
+                    alignment.reset()  // the prediction was made from the previous position
+                    mutable.update { it.copy(point = fix.point, groundOverrideM = null) }
+                    recalculate()
+                }
+            }
+        }
+    }
+    fun updatePreferences(value: Preferences) {
+        val old = mutable.value.preferences
+        if (old.demoMode != value.demoMode) Telemetry.event("demo_mode", "enabled" to value.demoMode)
+        if (old.useFeet != value.useFeet) Telemetry.event("units", "imperial" to value.useFeet)
+        if (old.shareDiagnostics && !value.shareDiagnostics) Telemetry.event("diagnostics_off")  // last event before collection stops
+        viewModelScope.launch { runCatching { settings.update(value) }.onFailure { e -> Telemetry.error("settings write", e); mutable.update { s -> s.copy(message = strings(Str.settings_write_failed)) } } }
+    }
+    fun clearMessage() { mutable.update { it.copy(message = null) } }
+
+    private fun progressText(value: InstallProgress): String = when (value.stage) {
+        InstallStage.DOWNLOAD -> if (value.downloadBytes > 0) strings(Str.progress_download, value.name, value.receivedBytes / 1_048_576, value.downloadBytes / 1_048_576, value.current, value.total)
+            else strings(Str.progress_download_unknown, value.name, value.receivedBytes / 1_048_576, value.current, value.total)
+        InstallStage.REUSE_TERRAIN -> strings(Str.progress_reuse_terrain, value.current, value.total)
+        InstallStage.CHECK_TERRAIN -> strings(Str.progress_check_terrain, value.current, value.total)
+        InstallStage.PREPARE -> strings(Str.progress_prepare, value.name)
+        InstallStage.SAVE -> strings(Str.progress_save)
+        InstallStage.CHECK_FILES -> strings(Str.progress_check_files, value.current, value.total)
+    }
+    fun downloadRegion(region: CatalogRegion) {
+        if (importJob?.isCompleted == false) return
+        val trusted = mutable.value.catalog.firstOrNull { it.id == region.id } ?: mutable.value.nearby?.takeIf { it.id == region.id } ?: return
+        importJob = viewModelScope.launch {
+            mutable.update { it.copy(importing = strings(Str.starting_download_of , trusted.name), downloadingRegionId = trusted.id, message = null) }
+            Telemetry.event("region_download_start", "region" to trusted.id, "size_mb" to trusted.downloadBytes / 1_048_576)
+            try {
+                val pack = withContext(Dispatchers.IO) {
+                    val context = currentCoroutineContext()
+                    CatalogInstaller(platform.storageDir.resolve("preparing"), store, downloader) { path ->
+                        // Around-me packs carry generated peaks/credits; everything else is a bundled asset.
+                        Vicinity.generatedAsset(path)?.let { Buffer().write(it) } ?: platform.openAsset(path)
+                    }.install(trusted, { context.ensureActive() }) { progress -> mutable.update { it.copy(importing = progressText(progress)) } }
+                }
+                Telemetry.event("region_download_complete", "region" to trusted.id)
+                mutable.update { it.copy(packs = (it.packs + pack).sortedBy { p -> p.name }, importing = null, downloadingRegionId = null) }
+                refreshDownloads()
+                selectRegion(pack)
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (error: Exception) {
+                Telemetry.event("region_download_failed", "region" to trusted.id, "reason" to error::class.simpleName)
+                // Network drops and full storage are normal on the trail; only unexpected failures become non-fatal reports.
+                if (error !is IOException) Telemetry.error("download ${trusted.id}", error)
+                mutable.update { it.copy(importing = null, downloadingRegionId = null, message = strings(Str.region_download_failed)) }
+                refreshDownloads()
+            }
+        }
+    }
+    private var nearbyJob: Job? = null
+    fun downloadArea(area: DownloadArea) {
+        if (importJob?.isCompleted == false) return
+        importJob = viewModelScope.launch {
+            mutable.update { it.copy(importing = strings(Str.starting_download_of, area.name), message = null) }
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    val context = currentCoroutineContext()
+                    AreaInstaller(platform.storageDir.resolve("preparing"), store, downloader)
+                        .install(area, { context.ensureActive() }) { progress -> mutable.update { it.copy(importing = progressText(progress)) } }
+                }
+                val pack = result.pack
+                mutable.update { it.copy(packs = (it.packs + pack).sortedBy { p -> p.name }, importing = null) }
+                refreshDownloads()
+                selectRegion(pack)
+                val empty = withContext(Dispatchers.IO) { store.peaks(pack).isEmpty() }
+                if (!result.peakNamesAvailable) mutable.update { it.copy(message = strings(Str.area_names_unavailable)) }
+                else if (empty) mutable.update { it.copy(message = strings(Str.area_no_named_peaks)) }
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) {
+                mutable.update { it.copy(importing = null, message = strings(Str.area_download_failed)) }
+                refreshDownloads()
+            }
+        }
+    }
+    /** Plan an around-me download for the current position (cheap; reads bundled peak snapshots only). */
+    fun planNearby() {
+        val input = mutable.value
+        val point = input.gpsFix?.point ?: return
+        if (input.catalog.isEmpty()) return
+        nearbyJob?.cancel()
+        nearbyJob = viewModelScope.launch {
+            val plan = withContext(Dispatchers.IO) {
+                runCatching { Vicinity.plan(point, input.catalog, { platform.openAsset(it).use { r -> r.readUtf8() } }, input.placeName) }
+                    .onFailure { Telemetry.error("plan nearby", it) }.getOrNull()
+            }
+            mutable.update { it.copy(nearby = plan) }
+        }
+    }
+    fun cancelImport() {
+        val job = importJob ?: return
+        mutable.update { it.copy(importing = strings(Str.cancelling)) }
+        job.invokeOnCompletion {
+            mutable.update { it.copy(importing = null, downloadingRegionId = null) }
+            viewModelScope.launch { refreshDownloads() }
+        }
+        job.cancel()
+    }
+    fun deleteRegion(pack: RegionPack) {
+        Telemetry.event("region_delete", "region" to pack.id)
+        if (mutable.value.activePack?.key == pack.key) selectRegion(null)
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    store.delete(pack)
+                    database.peaks().remove(pack.key)
+                }
+                mutable.update { it.copy(packs = it.packs.filterNot { p -> p.key == pack.key }) }
+            } catch (error: Exception) { Telemetry.error("delete ${pack.id}", error); mutable.update { it.copy(message = strings(Str.region_delete_failed)) } }
+        }
+    }
+    suspend fun attribution(pack: RegionPack): String = withContext(Dispatchers.IO) { store.attribution(pack) }
+    private suspend fun refreshDownloads() {
+        val pending = withContext(Dispatchers.IO) { downloader.pending() }
+        mutable.update { it.copy(pendingDownloads = pending) }
+    }
+    fun discardDownload(region: CatalogRegion) {
+        if (importJob?.isCompleted == false) return
+        importJob = viewModelScope.launch {
+            mutable.update { it.copy(importing = strings(Str.removing_paused_download)) }
+            try {
+                withContext(Dispatchers.IO) { region.tiles.forEach { downloader.discard(it.url) } }
+                refreshDownloads()
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (error: Exception) { Telemetry.error("discard ${region.id}", error); mutable.update { it.copy(message = strings(Str.download_discard_failed)) } }
+            finally { mutable.update { it.copy(importing = null) } }
+        }
+    }
+}
+
+/** The camera screen and the matcher must refer to a current, tracked observer and pose. */
+internal fun PanoramaState.alignmentBlocker(hfovDeg: Double?): AlignmentProblem? = when {
+    activePack == null -> AlignmentProblem.NO_TERRAIN
+    hfovDeg == null || hfovDeg !in 20.0..120.0 -> AlignmentProblem.NO_CAMERA
+    !followingGps || !gpsFresh || gpsFix == null || gpsFix.accuracyM > 50 -> AlignmentProblem.ROUGH_LOCATION
+    !followingCompass || cameraPose == null -> AlignmentProblem.HOLD_UPRIGHT
+    !activePack.observerBounds.contains(point) -> AlignmentProblem.NO_TERRAIN
+    else -> null
+}

@@ -1,5 +1,8 @@
 package com.harsh.peakbud
 
+import com.harsh.peakbud.ui.text.*
+import com.harsh.peakbud.platform.AppGraph
+
 import android.graphics.Bitmap
 import android.content.res.Configuration
 import androidx.activity.compose.setContent
@@ -31,7 +34,7 @@ class AppearanceTest {
         override fun before() {
             val context = instrumentation.targetContext
             runBlocking {
-                val settings = AppSettings(context)
+                val settings = AppGraph.settings
                 original = settings.preferences.first()
                 originalRegion = settings.selectedRegion.first()
                 settings.update(Preferences(demoMode = true, shareDiagnostics = false))
@@ -44,7 +47,7 @@ class AppearanceTest {
             }
         }
         override fun after() = runBlocking {
-            AppSettings(instrumentation.targetContext).apply { update(original); selectRegion(originalRegion) }
+            AppGraph.settings.apply { update(original); selectRegion(originalRegion) }
             Unit
         }
     }
@@ -57,53 +60,58 @@ class AppearanceTest {
         }
         instrumentation.runOnMainSync { compose.activity.setContent { PeakBudRoot(readings) } }
     }
-    private fun text(id: Int) = compose.activity.getString(id)
-    private fun tab(id: Int) = compose.onNodeWithContentDescription(text(id)).performClick()
-    private fun settings() = compose.onNodeWithContentDescription(text(R.string.settings)).performClick()
-    private fun choose(mode: Int) = compose.onNodeWithText(text(mode)).performScrollTo().performClick()
+    private fun text(id: StringRes) = id.value
+    private fun tab(id: StringRes) = compose.onNodeWithContentDescription(text(id)).performClick()
+    private fun settings() = compose.onNodeWithContentDescription(text(Str.settings)).performClick()
+    private fun choose(mode: StringRes) = compose.onNodeWithText(text(mode)).performScrollTo().performClick()
     private fun screenshot(name: String) {
         compose.waitForIdle()
         val directory = File(instrumentation.targetContext.cacheDir, "design-qa").apply { mkdirs() }
         File(directory, "$name.png").outputStream().use { instrumentation.uiAutomation.takeScreenshot().compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
-    private fun saved() = runBlocking { AppSettings(instrumentation.targetContext).preferences.first() }
+    private fun saved() = runBlocking { AppGraph.settings.preferences.first() }
 
     @Test fun appearanceAppliesAcrossScreensAndSurvivesRecreation() {
         settings()
-        choose(R.string.theme_dark)
-        compose.onNodeWithText(text(R.string.theme_dark)).assertIsSelected()
+        choose(Str.theme_dark)
+        compose.onNodeWithText(text(Str.theme_dark)).assertIsSelected()
         compose.waitUntil(5000) { saved().themeMode == ThemeMode.DARK }
         screenshot("dark-settings")
         Espresso.pressBack()
-        compose.waitUntil(15000) { compose.onAllNodesWithText(text(R.string.tracing_the_ridgelines)).fetchSemanticsNodes().isEmpty() }
+        compose.waitUntil(15000) { compose.onAllNodesWithText(text(Str.tracing_the_ridgelines)).fetchSemanticsNodes().isEmpty() }
         screenshot("dark-home")
-        tab(R.string.peaks); screenshot("dark-peaks")
-        tab(R.string.regions); screenshot("dark-regions")
-        tab(R.string.camera); screenshot("dark-camera")
-        tab(R.string.home)
+        tab(Str.peaks); screenshot("dark-peaks")
+        tab(Str.regions); screenshot("dark-regions")
+        tab(Str.camera); screenshot("dark-camera")
+        tab(Str.home)
         compose.activityRule.scenario.recreate()
         installReadings()
         settings()
-        compose.onNodeWithText(text(R.string.theme_dark)).assertIsSelected()
-        choose(R.string.theme_light)
-        compose.onNodeWithText(text(R.string.theme_light)).assertIsSelected()
+        compose.onNodeWithText(text(Str.theme_dark)).assertIsSelected()
+        choose(Str.theme_light)
+        compose.onNodeWithText(text(Str.theme_light)).assertIsSelected()
         compose.waitUntil(5000) { saved().themeMode == ThemeMode.LIGHT }
         screenshot("light-settings")
         Espresso.pressBack()
         screenshot("light-home")
-        tab(R.string.peaks); screenshot("light-peaks")
-        tab(R.string.regions); screenshot("light-regions")
-        tab(R.string.home)
+        tab(Str.peaks); screenshot("light-peaks")
+        tab(Str.regions); screenshot("light-regions")
+        tab(Str.home)
         settings()
-        choose(R.string.theme_system)
-        compose.onNodeWithText(text(R.string.theme_system)).assertIsSelected()
+        choose(Str.theme_system)
+        compose.onNodeWithText(text(Str.theme_system)).assertIsSelected()
         compose.waitUntil(5000) { saved().themeMode == ThemeMode.SYSTEM }
     }
 
     @Test fun formattedUnitsUseResourceLocaleAndSelectedMeasurementSystem() {
-        val configuration = Configuration(instrumentation.targetContext.resources.configuration).apply { setLocale(Locale.FRANCE) }
-        val resources = instrumentation.targetContext.createConfigurationContext(configuration).resources
-        val strings = TrailStrings(resources)
+        // Shared text formats numbers in the phone's default locale.
+        val previous = Locale.getDefault()
+        Locale.setDefault(Locale.FRANCE)
+        try { checkFrenchUnits() } finally { Locale.setDefault(previous) }
+    }
+
+    private fun checkFrenchUnits() {
+        val strings = TrailStrings.Default
         val metric = PanoramaState(preferences = Preferences(useFeet = false))
         val imperial = metric.copy(preferences = metric.preferences.copy(useFeet = true))
         assertEquals("1,5 km", distance(1500.0, metric, strings))

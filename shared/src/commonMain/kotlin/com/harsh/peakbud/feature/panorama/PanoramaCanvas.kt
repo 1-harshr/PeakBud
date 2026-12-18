@@ -1,0 +1,233 @@
+package com.harsh.peakbud.feature.panorama
+
+import com.harsh.peakbud.platform.currentTimeMillis
+import com.harsh.peakbud.ui.theme.*
+import com.harsh.peakbud.ui.text.*
+import com.harsh.peakbud.ui.text.Str
+import androidx.compose.ui.geometry.Rect
+import com.harsh.peakbud.platform.formatUs
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import com.harsh.peakbud.core.geo.Geography
+import com.harsh.peakbud.core.model.*
+import com.harsh.peakbud.core.projection.PanoramaProjector
+import com.harsh.peakbud.core.projection.TiltFollow
+import com.harsh.peakbud.core.projection.PanoramaOutline
+import com.harsh.peakbud.core.projection.toLabel
+import com.harsh.peakbud.core.sky.Sun
+import kotlin.math.*
+
+@Composable
+fun PanoramaCanvas(state: PanoramaState, modifier: Modifier, onPan: (Double) -> Unit, onPeak: (PeakView) -> Unit, onZoom: (Float) -> Unit = {},
+                   compassStartInset: androidx.compose.ui.unit.Dp = TrailSpace.none) {
+    val strings = rememberTrailStrings()
+    val palette = LocalTrailSceneColors.current
+    val type = peakLabelTypography()
+    val hits = remember { mutableListOf<Pair<Rect, PeakView>>() }
+    val currentState by rememberUpdatedState(state)
+    val pan by rememberUpdatedState(onPan)
+    val select by rememberUpdatedState(onPeak)
+    val zoom by rememberUpdatedState(onZoom)
+    // A viewport fraction preserves the framing across layout and orientation changes.
+    var verticalOffset by rememberSaveable(state.activePack?.key, state.isDemo) { mutableFloatStateOf(0f) }
+    // Following the phone's direction also follows its tilt while it is held up (TiltFollow), if the setting is on.
+    // Turning that off folds the tilt shift into the drag offset, so the view stays where it was instead of jumping.
+    val followTilt = state.preferences.followTilt && state.followingCompass
+    val tiltGate = remember { androidx.compose.animation.core.Animatable(0f) }
+    val lastTiltShift = remember { floatArrayOf(0f) }  // fraction of the height, written while drawing
+    LaunchedEffect(followTilt) {
+        if (followTilt) tiltGate.animateTo(1f, androidx.compose.animation.core.tween(400))
+        else {
+            verticalOffset = (verticalOffset + lastTiltShift[0]).coerceIn(-.75f, .75f)
+            lastTiltShift[0] = 0f
+            tiltGate.snapTo(0f)
+        }
+    }
+    val outline = remember(state.scene, state.preferences.showUncertain, state.focusedPeakId) {
+        PanoramaOutline.build(state.scene?.horizon.orEmpty(),
+            state.scene?.peaks.orEmpty().toLabel(state.preferences.showUncertain, state.focusedPeakId), state.focusedPeakId)
+    }
+    // Fit the terrain, labelled peaks and eye-level horizon together, easing as you pan.
+    val target = remember(outline, state.heading, state.fov) {
+        PanoramaProjector.window(outline.horizon,
+            outline.peaks
+                .mapNotNull { p -> p.elevationDeg?.let { p.bearingDeg to it } }, state.heading, state.fov, includeHorizon = true)
+    }
+    val now = rememberMinuteClock()
+    val sun = remember(state.scene?.observer?.point, now) { state.scene?.observer?.point?.let { Sun.position(it, now) } }
+    val windowLow by androidx.compose.animation.core.animateFloatAsState((target?.lowDeg ?: 0.0).toFloat(), androidx.compose.animation.core.tween(450), label = "low")
+    val windowHigh by androidx.compose.animation.core.animateFloatAsState((target?.highDeg ?: 10.0).toFloat(), androidx.compose.animation.core.tween(450), label = "high")
+    Canvas(modifier.clipToBounds()
+        .semantics { contentDescription = strings(Str.mountain_panorama_drag_horizontally_to_look_around_peak_details_are_also_ava) }
+        // Drag in either direction; two fingers can pan and pinch together.
+        .pointerInput(Unit) { detectTransformGestures { _, panBy, zoomBy, _ ->
+            if (panBy.x != 0f && size.width > 0) pan(-panBy.x / size.width * currentState.fov)
+            if (panBy.y != 0f && size.height > 0) {
+                verticalOffset = (verticalOffset + panBy.y / size.height).coerceIn(-.75f, .75f)
+            }
+            if (zoomBy != 1f) zoom(zoomBy)
+        } }
+        .pointerInput(Unit) { detectTapGestures { point -> hits.lastOrNull { it.first.contains(point) }?.let { select(it.second) } } }
+    ) {
+        val w = size.width
+        val h = size.height
+        hits.clear()
+        if (w <= 0 || h <= 0) return@Canvas
+        drawRect(Brush.verticalGradient(listOf(palette.skyTop, palette.skyMiddle, palette.skyBottom)))
+        // Without a landscape the compass strip, angle lines and range caption mean nothing; show only the sky.
+        if (state.scene == null && !state.calculating) return@Canvas
+        val text = type.text
+        val heading = state.heading
+        // Highest point in view sits at 45% of the height (room above for pins), lowest at 75% (ground below).
+        val window = PanoramaProjector.VerticalWindow(windowLow.toDouble(), windowHigh.toDouble())
+        val topY = h * .45f; val bottomY = h * .75f
+        // Fit at the default field of view, then magnify both axes together. Refitting at
+        // the current zoom would shrink the terrain and cancel vertical magnification.
+        val pxPerDeg = PanoramaProjector.fittedPxPerDeg(window, topY, bottomY, 100.0, w, fitEntireWindow = true) * (100.0 / state.fov)
+        val verticalScale = pxPerDeg / (w / state.fov)
+        val centreDeg = (window.lowDeg + window.highDeg) / 2
+        // Looking up moves the drawing down at true angular scale (as panning sideways does), not the stretched height
+        // scale: with heights ×8 a 12° tilt would otherwise push the whole skyline off screen. Everything drawn shifts
+        // together, so the angle lines stay truthful.
+        val tiltShift = if (tiltGate.value == 0f) 0f
+            else (TiltFollow.lookDeg(state.pitch) * (w / state.fov) / h * tiltGate.value).toFloat().coerceIn(-.3f, .3f)
+        lastTiltShift[0] = tiltShift
+        val offsetPx = (verticalOffset + tiltShift).coerceIn(-.75f, .75f) * h
+        fun project(b: Double, e: Double) = PanoramaProjector.project(b, 0.0, heading, 0.0, w, h, state.fov).let {
+            com.harsh.peakbud.core.projection.ScreenPoint(it.x, ((topY + bottomY) / 2 + offsetPx - (e - centreDeg) * pxPerDeg).toFloat())
+        }
+        val axisMetrics = text.metrics(type.axisPx)
+        val axisHeight = axisMetrics.descent - axisMetrics.ascent
+        val axisBaseline = TrailSpace.md.toPx() + TrailSpace.xs.toPx() - axisMetrics.ascent
+        val compassBand = max(TrailCanvas.compassBand.toPx(), axisBaseline + axisMetrics.descent + TrailSpace.xs.toPx())
+        val footerHeight = axisHeight + TrailSpace.sm.toPx() * 2
+        val footerClearance = max(TrailCanvas.footerClearance.toPx(), footerHeight + TrailSpace.md.toPx())
+        val compassLabels = mutableListOf<Rect>()
+        val elevationLabels = mutableListOf<Pair<Float, String>>()
+        // Finer angle lines when heights are stretched, so they keep marking true angles at a readable spacing.
+        // Pick the smallest of 2/5/10/20° steps that keeps lines at least ~56 dp apart on screen.
+        val gridPxPerDeg = abs(project(heading, 1.0).y - project(heading, 0.0).y)
+        val stepDeg = listOf(.5, 1.0, 2.0, 5.0, 10.0, 20.0).firstOrNull { it * gridPxPerDeg >= TrailSpace.section.toPx() + TrailSpace.sm.toPx() } ?: 20.0
+        var angleIndex = (-20 / stepDeg).toInt()
+        while (angleIndex * stepDeg <= 40) {
+            val angle = angleIndex * stepDeg; angleIndex++
+            if (angle == 0.0) continue // Eye level has its own distinct reference above the terrain layer.
+            val y = project(heading, angle).y
+            if (y in (compassBand + (TrailSpace.md).toPx())..(h - footerClearance)) {
+                drawLine(palette.grid, Offset(0f, y), Offset(w, y), 1f)
+                elevationLabels += y to strings(Str.angle_degrees , if (stepDeg < 1) formatUs("%.1f", angle) else angle.toInt().toString())
+            }
+        }
+        for (b in 0 until 360 step 15) {
+            val x = project(b.toDouble(), 0.0).x
+            if (x !in compassStartInset.toPx()..w) continue
+            drawLine(palette.axis, Offset(x, 0f), Offset(x, (TrailSpace.md).toPx()), 1f)
+            val label = when (b) { 0 -> strings(Str.n); 90 -> strings(Str.e); 180 -> strings(Str.s); 270 -> strings(Str.w); else -> strings(Str.angle_degrees , b) }
+            val half = text.width(label, type.axisPx) / 2
+            if (x - half < compassStartInset.toPx() + TrailCanvas.marker.toPx() || x + half > w - TrailCanvas.marker.toPx()) continue
+            val bounds = Rect(x - half, axisBaseline + axisMetrics.ascent, x + half, axisBaseline + axisMetrics.descent)
+            if (compassLabels.any { it.overlaps(bounds) }) continue
+            compassLabels += Rect(bounds.left - TrailSpace.xs.toPx(), bounds.top, bounds.right + TrailSpace.xs.toPx(), bounds.bottom)
+            text.draw(this, label, x - half, axisBaseline, type.axisPx, palette.axis)
+        }
+        val segments = PanoramaProjector.horizonSegments(outline.horizon, heading, state.fov)
+            .map { segment -> segment.map { sample -> sample to project(sample.bearingDeg, sample.elevationDeg!!) } }
+        // The sun sits behind the terrain layer, so a ridge covers it exactly as it would outside.
+        sun?.takeIf { it.elevationDeg > -1 }?.let { s ->
+            val p = project(s.azimuthDeg, s.elevationDeg)
+            val r = TrailSpace.md.toPx()
+            if (p.x in -r..w + r && p.y in compassBand..h) {
+                drawCircle(TrailSun.glow, r * 2.2f, Offset(p.x, p.y))
+                drawCircle(TrailSun.disc, r, Offset(p.x, p.y))
+            }
+        }
+        for (segment in segments) {
+            if (segment.size < 2) continue
+            val path = Path()
+            path.moveTo(segment.first().second.x, segment.first().second.y)
+            segment.drop(1).forEach { (_, point) -> path.lineTo(point.x, point.y) }
+            path.lineTo(segment.last().second.x, h); path.lineTo(segment.first().second.x, h); path.close()
+            drawPath(path, Brush.verticalGradient(listOf(palette.ridgeTop, palette.ridgeBottom), startY = h * .3f, endY = h))
+        }
+        if (state.scene != null) {
+            val horizonY = project(heading, 0.0).y
+            if (horizonY in compassBand..(h - footerClearance)) drawLevelHorizon(
+                com.harsh.peakbud.core.projection.ScreenLine(com.harsh.peakbud.core.projection.ScreenPoint(0f, horizonY),
+                    com.harsh.peakbud.core.projection.ScreenPoint(w, horizonY)), palette.axis, palette.labelSurface,
+                strings(Str.level_horizon), type.axisPx, text)
+        }
+        if (w <= TrailCanvas.labelPadding.toPx() * 2) return@Canvas
+        drawLine(palette.axis, Offset(w / 2, (TrailSpace.xxl).toPx()), Offset(w / 2, (TrailCanvas.compassBand + TrailSpace.sm).toPx()), (TrailSpace.xxs).toPx())
+        val occupied = mutableListOf<Rect>()
+        val candidates = outline.peaks
+            .mapNotNull { peak -> peak.elevationDeg?.let { e -> project(peak.bearingDeg, e).let { p ->
+            pinCandidate(peak, p.x, p.y, if (outline.focusedOffSkyline && peak.peak.id == state.focusedPeakId && peak.visibility == Visibility.UNCERTAIN)
+                strings(Str.peak_off_skyline, peak.peak.name) else pinName(peak, strings), state, strings)
+        } } }.filter { it.x in TrailCanvas.labelMargin.toPx()..(w - TrailCanvas.labelMargin.toPx()) && it.y in compassBand..(h - footerClearance) }
+        // Same still pins as the camera: dot on the summit, vertical stick, tilted name/height pill.
+        val style = PinStyle(stick = palette.leader, dot = palette.marker, nameSurface = palette.labelSurface, nameText = palette.labelText,
+            heightSurface = TrailCameraColors.pinHeight, heightText = Color.White)
+        val textSize = type.detailPx * 1.05f; val pinTop = compassBand + TrailSpace.xs.toPx()
+        for (pin in PeakPins.place(this, text, candidates, textSize, pinTop)) {
+            val hit = PeakPins.draw(this, text, pin.x, pin.y, pin.name, pin.height, pinStyleFor(pin.item, style, pin.item.peak.id == state.focusedPeakId),
+                textSize, pinTop, pin.heightEstimated)
+            occupied += hit
+            hits += hit to pin.item
+        }
+        // Labels sit against the sky only: skip any covered by a card or by the terrain at the left edge.
+        val edgeX = TrailSpace.md.toPx()
+        val skylineAtEdge = segments.firstOrNull { it.first().second.x <= edgeX && it.last().second.x >= edgeX }
+            ?.minByOrNull { abs(it.second.x - edgeX) }?.second?.y ?: h
+        for ((y, label) in elevationLabels) {
+            val baseline = y - TrailSpace.xs.toPx()
+            val box = Rect(TrailSpace.xs.toPx(), baseline + axisMetrics.ascent, TrailSpace.md.toPx() + text.width(label, type.axisPx), baseline + axisMetrics.descent)
+            if (y > skylineAtEdge - (TrailSpace.xxs).toPx()) continue
+            if (occupied.none { it.overlaps(box) }) text.draw(this, label, (TrailSpace.md).toPx(), y - (TrailCanvas.marker).toPx(), type.axisPx, palette.axis)
+        }
+        val baseCaption = if (state.isDemo) strings(Str.demo_landscape_drag_to_look_around) else strings(Str.showing_peaks_up_to_km_drag_to_look_around , distance(state.scene?.radiusM ?: state.activePack?.radiusM ?: 0.0, state, strings))
+        val bottom = if (verticalScale > 1.2) strings(Str.heights_stretched_caption, baseCaption, formatUs("%.1f", verticalScale)) else baseCaption
+        val footer = text.ellipsize(bottom, type.axisPx, w - TrailCanvas.labelPadding.toPx() * 2)
+        val footerTop = h - footerHeight - TrailSpace.xs.toPx()
+        drawRoundRect(palette.labelSurface, Offset(TrailSpace.sm.toPx(), footerTop),
+            androidx.compose.ui.geometry.Size(w - TrailSpace.lg.toPx(), footerHeight), androidx.compose.ui.geometry.CornerRadius(TrailRadius.small.toPx()))
+        text.draw(this, footer, TrailSpace.lg.toPx(), footerTop + TrailSpace.sm.toPx() - axisMetrics.ascent, type.axisPx, palette.labelText)
+    }
+}
+
+/** Pin name, with "· hidden" for a focused peak behind a ridge. A maybe-visible peak is marked by [pinStyleFor]. */
+fun pinName(peak: PeakView, strings: TrailStrings): String = when (peak.visibility) {
+    Visibility.OCCLUDED, Visibility.UNKNOWN -> strings(Str.peak_hidden, peak.peak.name)
+    else -> peak.peak.name
+}
+
+/** A maybe-visible peak gets an amber dot and height with a dashed stick; the focused peak gets a ring. */
+fun pinStyleFor(peak: PeakView, base: PinStyle, focused: Boolean): PinStyle =
+    (if (peak.visibility == Visibility.UNCERTAIN) base.copy(dot = TrailCameraColors.uncertain, heightSurface = TrailCameraColors.uncertain,
+        heightText = TrailCameraColors.onUncertain, dashedStick = true) else base)
+        .let { if (focused) it.copy(ring = TrailCameraColors.focusRing) else it }
+
+/** Published height, else the terrain map's height there (drawn outlined, as an estimate). */
+fun pinCandidate(peak: PeakView, x: Float, y: Float, name: String, state: PanoramaState, strings: TrailStrings): PinCandidate<PeakView> {
+    val published = peak.peak.publishedHeightM
+    return PinCandidate(peak, x, y, name, (published ?: peak.geometryHeightM)?.let { height(it, state, strings) },
+        heightEstimated = published == null && peak.geometryHeightM != null)
+}
+
+/** Wall-clock time, refreshed every minute while shown. */
+@Composable
+internal fun rememberMinuteClock(): Long {
+    var now by remember { mutableLongStateOf(currentTimeMillis()) }
+    LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(60_000 - currentTimeMillis() % 60_000); now = currentTimeMillis() } }
+    return now
+}

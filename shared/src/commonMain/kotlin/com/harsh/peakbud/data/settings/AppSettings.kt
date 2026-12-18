@@ -1,0 +1,40 @@
+package com.harsh.peakbud.data.settings
+
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.*
+import kotlinx.coroutines.flow.map
+import androidx.datastore.preferences.core.Preferences as StoredPreferences
+
+enum class ThemeMode { SYSTEM, LIGHT, DARK }
+
+data class Preferences(val useFeet: Boolean = false, val showUncertain: Boolean = true, val phoneHeightM: Double = 1.6, val demoMode: Boolean = false, val shareDiagnostics: Boolean = true, val themeMode: ThemeMode = ThemeMode.SYSTEM,
+                       /** Home moves up and down as the raised phone tilts, while it follows the phone's direction. */
+                       val followTilt: Boolean = true)
+
+/** [store] must be the process-wide instance for its file (DataStore forbids two). See AppGraph. */
+class AppSettings(private val store: DataStore<StoredPreferences>) {
+    val preferences = store.data.map { Preferences(it[FEET] ?: false, it[UNCERTAIN] ?: true, it[HEIGHT]?.takeIf { h -> h.isFinite() && h in .5..3.0 } ?: 1.6, it[DEMO] ?: false, it[DIAGNOSTICS] ?: true, runCatching { ThemeMode.valueOf(it[THEME] ?: "SYSTEM") }.getOrDefault(ThemeMode.SYSTEM), it[FOLLOW_TILT] ?: true) }
+    val selectedRegion = store.data.map { it[REGION] }
+    /** Whether the first-run tutorial was finished or skipped. Its own key, so preference updates never reset it. */
+    val tutorialSeen = store.data.map { it[TUTORIAL_SEEN] ?: false }
+    suspend fun markTutorialSeen() { store.edit { it[TUTORIAL_SEEN] = true } }
+    suspend fun selectRegion(key: String?) { store.edit { if (key == null) it.remove(REGION) else it[REGION] = key } }
+    suspend fun update(value: Preferences) {
+        store.edit {
+            it[FEET] = value.useFeet; it[UNCERTAIN] = value.showUncertain; it[HEIGHT] = value.phoneHeightM; it[DEMO] = value.demoMode; it[DIAGNOSTICS] = value.shareDiagnostics; it[THEME] = value.themeMode.name; it[FOLLOW_TILT] = value.followTilt
+        }
+    }
+    companion object {
+        /** File name inside the platform's DataStore directory; Android keeps the name its earlier versions used. */
+        const val FILE_NAME = "peakbud.preferences_pb"
+        private val THEME = stringPreferencesKey("appearance")
+        private val FEET = booleanPreferencesKey("feet")
+        private val UNCERTAIN = booleanPreferencesKey("uncertain")
+        private val HEIGHT = doublePreferencesKey("phone-height")
+        private val REGION = stringPreferencesKey("selected-region")
+        private val DEMO = booleanPreferencesKey("demo-mode")
+        private val DIAGNOSTICS = booleanPreferencesKey("share-diagnostics")
+        private val FOLLOW_TILT = booleanPreferencesKey("follow-tilt")
+        private val TUTORIAL_SEEN = booleanPreferencesKey("tutorial-seen")
+    }
+}
