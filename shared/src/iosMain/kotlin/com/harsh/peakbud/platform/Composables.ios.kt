@@ -1,0 +1,101 @@
+package com.harsh.peakbud.platform
+
+import androidx.navigationevent.NavigationEventInfo
+import androidx.navigationevent.compose.NavigationBackHandler
+import androidx.navigationevent.compose.rememberNavigationEventState
+import androidx.compose.runtime.*
+import androidx.compose.ui.platform.LocalWindowInfo
+import com.harsh.peakbud.device.IosDeviceReadings
+import platform.AVFoundation.AVAuthorizationStatusAuthorized
+import platform.AVFoundation.AVCaptureDevice
+import platform.AVFoundation.AVMediaTypeVideo
+import platform.AVFoundation.authorizationStatusForMediaType
+import platform.AVFoundation.requestAccessForMediaType
+import platform.CoreLocation.CLLocationManager
+import platform.CoreLocation.CLLocationManagerDelegateProtocol
+import platform.CoreLocation.kCLAuthorizationStatusNotDetermined
+import platform.UIKit.UIApplication
+import platform.UIKit.UIInterfaceOrientationLandscapeLeft
+import platform.UIKit.UIInterfaceOrientationLandscapeRight
+import platform.UIKit.UIInterfaceOrientationPortraitUpsideDown
+import platform.UIKit.UIStatusBarAnimation
+import platform.UIKit.UIStatusBarStyleDarkContent
+import platform.UIKit.UIStatusBarStyleLightContent
+import platform.UIKit.UIWindowScene
+import platform.UIKit.setStatusBarHidden
+import platform.UIKit.setStatusBarStyle
+import platform.darwin.NSObject
+import platform.darwin.dispatch_async
+import platform.darwin.dispatch_get_main_queue
+
+/** Needs UIViewControllerBasedStatusBarAppearance = NO in Info.plist, so the app (not a view controller) owns the bar. */
+@Suppress("DEPRECATION")
+@Composable
+actual fun SystemBarsEffect(lightBackground: Boolean, immersive: Boolean) {
+    SideEffect {
+        UIApplication.sharedApplication.setStatusBarStyle(if (lightBackground) UIStatusBarStyleDarkContent else UIStatusBarStyleLightContent, animated = true)
+        UIApplication.sharedApplication.setStatusBarHidden(immersive, withAnimation = UIStatusBarAnimation.UIStatusBarAnimationFade)
+    }
+}
+
+/** iOS has no system back button; screens offer their own close controls. */
+@Composable
+actual fun PlatformBackHandler(enabled: Boolean, onBack: () -> Unit) {
+    // Fires on the iOS edge swipe from the left (Compose recognises it), like Android's back gesture.
+    NavigationBackHandler(state = rememberNavigationEventState(NavigationEventInfo.None), isBackEnabled = enabled, onBackCompleted = onBack)
+}
+
+/** Quarter turns from portrait, with Android's meaning: 1 is landscape with the phone's top edge on the left. */
+internal fun currentDisplayRotation(): Int {
+    val scene = UIApplication.sharedApplication.connectedScenes.firstOrNull { it is UIWindowScene } as? UIWindowScene
+    return when (scene?.interfaceOrientation) {
+        UIInterfaceOrientationLandscapeRight -> 1
+        UIInterfaceOrientationPortraitUpsideDown -> 2
+        UIInterfaceOrientationLandscapeLeft -> 3
+        else -> 0
+    }
+}
+
+@Composable
+actual fun rememberDisplayRotation(): Int {
+    val size = LocalWindowInfo.current.containerSize  // changes on every rotation
+    return remember(size) { currentDisplayRotation() }
+}
+
+@Composable
+actual fun rememberPermissionRequest(permission: AppPermission, onResult: (Boolean) -> Unit): () -> Unit {
+    val callback by rememberUpdatedState(onResult)
+    // CLLocationManager reports the answer to its delegate; keep both alive while the screen is shown.
+    val location = remember { LocationAuthorization() }
+    return remember(permission) {
+        {
+            when (permission) {
+                AppPermission.CAMERA -> AVCaptureDevice.requestAccessForMediaType(AVMediaTypeVideo) { granted ->
+                    dispatch_async(dispatch_get_main_queue()) { callback(granted) }
+                }
+                AppPermission.LOCATION -> location.request { callback(it) }
+            }
+        }
+    }
+}
+
+private class LocationAuthorization : NSObject(), CLLocationManagerDelegateProtocol {
+    private val manager = CLLocationManager().also { it.delegate = this }
+    private var pending: ((Boolean) -> Unit)? = null
+
+    fun request(onResult: (Boolean) -> Unit) {
+        if (manager.authorizationStatus != kCLAuthorizationStatusNotDetermined) { onResult(IosDeviceReadings.hasLocation()); return }
+        pending = onResult
+        manager.requestWhenInUseAuthorization()
+    }
+
+    override fun locationManagerDidChangeAuthorization(manager: CLLocationManager) {
+        if (manager.authorizationStatus == kCLAuthorizationStatusNotDetermined) return
+        pending?.invoke(IosDeviceReadings.hasLocation())
+        pending = null
+    }
+}
+
+internal fun cameraAuthorized(): Boolean = AVCaptureDevice.authorizationStatusForMediaType(AVMediaTypeVideo) == AVAuthorizationStatusAuthorized
+
+actual fun fullScreenDialogProperties() = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, usePlatformInsets = false)

@@ -24,4 +24,5 @@ dependencyResolutionManagement {
 
 rootProject.name = "PeakBud"
 include(":app")
+include(":shared")
  

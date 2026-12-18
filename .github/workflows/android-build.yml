@@ -24,7 +24,7 @@ concurrency:
 
 env:
   JAVA_VERSION: "21"
-  COMPILE_SDK_PACKAGE: "platforms;android-37.0"
+  COMPILE_SDK_PACKAGE: "platforms;android-37.1"
 
 jobs:
   unit-tests:
@@ -41,13 +41,15 @@ jobs:
       - name: Install compile SDK
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "$COMPILE_SDK_PACKAGE" > /dev/null
       - name: Run unit tests
-        run: ./gradlew testDebugUnitTest
+        run: ./gradlew :app:testDebugUnitTest :shared:testAndroidHostTest
       - name: Upload test reports
         if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: unit-test-reports
-          path: app/build/reports/tests/
+          path: |
+            app/build/reports/tests/
+            shared/build/reports/tests/
 
   instrumented-tests:
     name: Instrumented tests
@@ -143,3 +145,16 @@ jobs:
         with:
           name: peakbud-release-mapping
           path: app/build/outputs/mapping/release/mapping.txt
+
+  ios-build:
+    name: iOS simulator build
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build the iOS app for the simulator
+        run: xcodebuild -project iosApp/iosApp.xcodeproj -scheme iosApp -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
