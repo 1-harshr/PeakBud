@@ -11,8 +11,16 @@ import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
 import okio.Path
 import okio.use
+import kotlin.coroutines.cancellation.CancellationException
 
 data class PackFile(val path: String, val size: Long, val sha256: String)
+
+/**
+ * AREA packs are hiking areas the user stands in. FAR packs only lend terrain and peaks to the view from the area
+ * named by [RegionPack.extends]: a ring of 3 arc-second tiles that are not already installed. Never selectable.
+ */
+enum class PackKind { AREA, FAR }
+
 data class RegionPack(
     val directory: Path,
     val id: String,
@@ -25,11 +33,25 @@ data class RegionPack(
     val headingDeg: Double,
     val source: String,
     val files: List<PackFile>,
-) { val key: String get() = directory.name }
+    val kind: PackKind = PackKind.AREA,
+    /** For a FAR pack, the id of the area it extends. */
+    val extends: String? = null,
+) {
+    val key: String get() = directory.name
+    val terrainBytes: Long get() = files.filter { it.path.endsWith(".hgt") }.sumOf { it.size }
+}
+
+/**
+ * Terrain for one view, the active pack's own tiles plus any borrowed ones, and the packs that supplied them. [tiles] names
+ * the 1° tiles (like N30E079.hgt) the view actually reads: resolved to a file and reaching within [radiusM] of the
+ * viewpoint. The coverage map shows these as "in use", so it never disagrees with what Home draws.
+ */
+class ViewTerrain(val terrain: Terrain, val radiusM: Double, val packs: List<RegionPack>, val tiles: Set<String> = emptySet())
 
 /** Complete, validated packs are activated by a same-filesystem directory rename. */
 class RegionStore(internal val root: Path) {
     private val verifiedKeys = mutableSetOf<String>()
+    private val verifiedFiles = mutableSetOf<String>()
     private val lock = Lock()
     init { check(root.isDirectory || root.mkdirs()) { "Cannot create offline region storage" } }
 
@@ -60,6 +82,69 @@ class RegionStore(internal val root: Path) {
             }
         }
         verifiedKeys += pack.key
+    }
+
+    /** [verify] for just the files of [pack] a view borrows, so a big neighbouring pack costs only the tiles it lends. */
+    fun verifyFiles(pack: RegionPack, paths: Collection<String>, checkpoint: () -> Unit = {}) = lock.withLock {
+        require(pack.directory.canonical().parent == root.canonical())
+        if (pack.key in verifiedKeys) return@withLock
+        for (path in paths) {
+            if ("${pack.key}/$path" in verifiedFiles) continue
+            checkpoint()
+            val file = pack.files.first { it.path == path }
+            val target = pack.directory.resolve(file.path)
+            require(target.isFile && target.length() == file.size && sha256(target, checkpoint) == file.sha256) {
+                "This hiking area's files are damaged. Delete it and download it again."
+            }
+            verifiedFiles += "${pack.key}/$path"
+        }
+    }
+
+    /**
+     * Terrain for the view from [point] in [active]: its own tiles plus every tile within [maxRadiusM] that another
+     * installed pack holds, read in place. Packs stay separate sealed folders; this is a lookup by tile name, not a merge.
+     * A tile is the same file in every pack, so the active pack's copy wins, then the finest (1″ before 3″). Each
+     * borrowed tile is checksum-verified before first use; one that fails is passed over like a missing tile.
+     *
+     * With nothing borrowed the view is exactly the active pack's, out to its own radius. Otherwise it reaches as far as
+     * the farthest borrowed tile, up to [maxRadiusM]; the engine stops each sight line where downloaded terrain ends.
+     */
+    fun viewTerrain(active: RegionPack, point: GeoPoint, packs: List<RegionPack>, maxRadiusM: Double = FAR_VIEW_M,
+                    checkpoint: () -> Unit = {}): ViewTerrain {
+        verify(active, checkpoint)
+        val box = Geography.viewingBounds(point, maxRadiusM)
+        val chosen = HashMap<String, Path>()
+        val used = linkedSetOf(active)
+        var reach = active.radiusM
+        val others = packs.filter { it.key != active.key }
+        for (lat in floor(box.south).toInt().coerceAtLeast(-90)..floor(box.north).toInt().coerceAtMost(89))
+            for (lon in floor(box.west).toInt().coerceAtLeast(-180)..floor(box.east).toInt().coerceAtMost(179)) {
+                val name = HgtTerrain.tileName(lat, lon)
+                val path = "terrain/$name"
+                if (active.files.any { it.path == path }) { chosen[name] = active.directory.resolve(path); continue }
+                val source = others.mapNotNull { pack -> pack.files.firstOrNull { it.path == path }?.let { pack to it } }
+                    .sortedByDescending { it.second.size }
+                    .firstOrNull { (pack, _) ->
+                        try { verifyFiles(pack, listOf(path), checkpoint); true }
+                        catch (cancelled: CancellationException) { throw cancelled }
+                        catch (_: Exception) { false }
+                    } ?: continue
+                chosen[name] = source.first.directory.resolve(path)
+                used += source.first
+                val corner = listOf(lat to lon, lat + 1 to lon, lat to lon + 1, lat + 1 to lon + 1)
+                    .maxOf { (a, b) -> Geography.distance(point, GeoPoint(a.toDouble(), b.toDouble())) }
+                reach = max(reach, min(maxRadiusM, corner))
+            }
+        val borrowed = used.size > 1
+        val terrain = HgtTerrain(if (borrowed) null else active.bounds) { lat, lon -> chosen[HgtTerrain.tileName(lat, lon)] }
+        val radius = if (borrowed) reach else active.radiusM
+        // The search box is square; drop its corner tiles that the circle of sight never reaches.
+        val tiles = chosen.keys.filterTo(HashSet()) { name ->
+            val (lat, lon) = FarView.tileCorner(name)
+            val nearest = GeoPoint(point.latitude.coerceIn(lat.toDouble(), lat + 1.0), point.longitude.coerceIn(lon.toDouble(), lon + 1.0))
+            Geography.distance(point, nearest) <= radius
+        }
+        return ViewTerrain(terrain, radius, used.toList(), tiles)
     }
 
     fun peaks(pack: RegionPack): List<Peak> {
@@ -126,6 +211,7 @@ class RegionStore(internal val root: Path) {
         require(pack.directory.canonical().parent == root.canonical())
         check(pack.directory.deleteRecursively()) { "Unable to delete region" }
         verifiedKeys.remove(pack.key)
+        verifiedFiles.removeAll { it.startsWith("${pack.key}/") }
         Unit
     }
 
@@ -138,6 +224,12 @@ class RegionStore(internal val root: Path) {
         fun bounds(key: String): GeoBounds = obj.getJsonObject(key).let {
             GeoBounds(it.getDouble("south"), it.getDouble("west"), it.getDouble("north"), it.getDouble("east"))
         }
+        val kind = when (obj.optString("kind", "area")) {
+            "area" -> PackKind.AREA
+            "far" -> PackKind.FAR
+            else -> throw IllegalArgumentException("Unsupported region kind")
+        }
+        val extends = if (kind == PackKind.FAR) obj.getString("extends").also { require(it.matches(Regex("[a-z0-9][a-z0-9-]{0,63}"))) } else null
         val terrainBounds = bounds("terrainBounds")
         val observerBounds = bounds("observerBounds")
         // Initial pack format uses rectangular regions away from the dateline/poles.
@@ -158,10 +250,26 @@ class RegionStore(internal val root: Path) {
             val size = f.getLong("size")
             val hash = f.getString("sha256")
             require(size in 1..MAX_BYTES && hash.matches(Regex("[a-f0-9]{64}")))
-            if (path.endsWith(".hgt")) require(size == 3601L * 3601 * 2) { "Only 1 arc-second HGT tiles are supported" }
+            // Hiking areas need full 1″ detail; a far-view ring is stored at 3″ (a ninth of the size) and nothing else.
+            if (path.endsWith(".hgt")) require(size == if (kind == PackKind.FAR) HgtTerrain.THREE_ARC_SECOND_BYTES else HgtTerrain.ONE_ARC_SECOND_BYTES) {
+                if (kind == PackKind.FAR) "Far-view tiles must be 3 arc-second HGT" else "Only 1 arc-second HGT tiles are supported"
+            }
             PackFile(path, size, hash)
         }
         require("peaks.json" in paths && "attribution.txt" in paths && paths.any { it.endsWith(".hgt") })
+        val name = obj.getString("name")
+        require(name.isNotBlank() && name.length <= 100)
+        fun pack() = RegionPack(directory, id, name, obj.getString("version"), terrainBounds, observerBounds,
+            radius, viewpoint, view.optDouble("headingDeg", 0.0).also { require(it.isFinite()) }, obj.getString("source"), records, kind, extends)
+        if (kind == PackKind.FAR) {
+            // A ring has holes where other packs already hold the tiles, so there is no full-coverage rule; every tile
+            // must still lie inside the declared terrain bounds.
+            for (path in paths.filter { it.endsWith(".hgt") }) {
+                val (lat, lon) = FarView.tileCorner(path.removePrefix("terrain/"))
+                require(lat >= -56 && lat < 60 && terrainBounds.south <= lat && terrainBounds.north >= lat + 1 && terrainBounds.west <= lon && terrainBounds.east >= lon + 1) { "Far-view tile outside its bounds" }
+            }
+            return pack()
+        }
         val angular = toDegrees(radius / Geography.EARTH_RADIUS_M) + 1.0 / 3600
         val lonMargin = angular / cos(toRadians(max(abs(observerBounds.south), abs(observerBounds.north)) + angular))
         val lowLat = floor(observerBounds.south - angular).toInt()
@@ -173,13 +281,12 @@ class RegionStore(internal val root: Path) {
         for (latitude in lowLat..highLat) for (longitude in lowLon..highLon) {
             require("terrain/${HgtTerrain.tileName(latitude, longitude)}" in paths) { "A tile needed by the viewing radius is missing" }
         }
-        val name = obj.getString("name")
-        require(name.isNotBlank() && name.length <= 100)
-        return RegionPack(directory, id, name, obj.getString("version"), terrainBounds, observerBounds,
-            radius, viewpoint, view.optDouble("headingDeg", 0.0).also { require(it.isFinite()) }, obj.getString("source"), records)
+        return pack()
     }
 
     companion object {
         const val MAX_BYTES = 4L * 1024 * 1024 * 1024
+        /** How far the view reaches when other packs' terrain surrounds the active area. */
+        const val FAR_VIEW_M = 150_000.0
     }
 }

@@ -88,7 +88,7 @@ class TerrainEngineTest {
         assertEquals(Visibility.UNCERTAIN, view.visibility)
         assertEquals(2000.0, view.geometryHeightM!!, 0.0)
         assertEquals(PeakReason.HEIGHT_MISMATCH, view.reason)
-        assertEquals(Geography.elevationAngle(observer.heightM, 2000.0, view.distanceM), view.elevationDeg!!, 0.0001)
+        assertEquals(Geography.elevationAngle(observer.heightM, 2000.0, view.distanceM, Geography.REFRACTION_K), view.elevationDeg!!, 0.0001)
     }
     @Test fun conflictingCatalogueHeightCannotMakeABlockedPeakDrawable() {
         val view = TerrainEngine().visibility(observer, peak.copy(publishedHeightM = 8000.0), terrain(ridge = true))

@@ -1,5 +1,6 @@
 package com.harsh.peakbud.feature.panorama
 
+import androidx.compose.ui.window.Dialog
 import com.harsh.peakbud.ui.text.*
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
@@ -63,6 +64,10 @@ import com.harsh.peakbud.core.geo.Geography
 import com.harsh.peakbud.core.model.*
 import com.harsh.peakbud.data.regions.RegionPack
 import com.harsh.peakbud.data.regions.CatalogRegion
+import com.harsh.peakbud.data.regions.PackKind
+import com.harsh.peakbud.data.regions.CoverageInstall
+import com.harsh.peakbud.feature.map.CoverageMap
+import com.harsh.peakbud.feature.map.ImportProgress
 import com.harsh.peakbud.device.*
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
@@ -94,6 +99,9 @@ fun PeakBudApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, rea
     var selectedPeak by remember { mutableStateOf<PeakView?>(null) }
     var attribution by remember { mutableStateOf<String?>(null) }
     var deletePack by remember { mutableStateOf<RegionPack?>(null) }
+    var extendPack by remember { mutableStateOf<RegionPack?>(null) }
+    // Opened from the Regions list as its own full-screen page.
+    var coverageMap by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val platform = LocalPlatformServices.current
     val device = remember(platform, readings) { readings ?: platform.deviceReadings }
@@ -159,7 +167,7 @@ fun PeakBudApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, rea
         else Column(Modifier.fillMaxSize().statusBarsPadding().padding(start = railSpace).padding(horizontal = TrailSpace.lg).padding(bottom = if (tab == 1 || compact) barSpace else TrailSpace.none),
             verticalArrangement = Arrangement.spacedBy(if (compact) TrailSpace.sm else TrailSpace.md)) {
             AppHeader(compact, when (tab) {
-                2 -> if (state.noRegion) strings(Str.peaks_pick_a_hiking_area_to_start) else if (state.isDemo) strings(Str.peaks_demo_landscape) else strings(Str.peaks_within_km_of_this_spot , distance(state.activePack?.radiusM ?: 0.0, state, strings))
+                2 -> if (state.noRegion) strings(Str.peaks_pick_a_hiking_area_to_start) else if (state.isDemo) strings(Str.peaks_demo_landscape) else strings(Str.peaks_within_km_of_this_spot , distance(state.scene?.radiusM ?: state.activePack?.radiusM ?: 0.0, state, strings))
                 3 -> strings(Str.hiking_areas_download_once_works_offline)
                 else -> currentPlace(state, strings)
             }, contextIcon = if (tab == 1) Res.drawable.ic_my_location else null) { settings = true }
@@ -195,7 +203,7 @@ fun PeakBudApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, rea
                     LaunchedEffect(cell, state.catalog.size, state.placeName) { model.planNearby() }
                     Regions(state, Modifier.weight(1f), barSpace, model::downloadRegion,
                     { model.selectRegion(it); tab = 1 }, { deletePack = it }, { pack -> scope.launch { attribution = runCatching { model.attribution(pack) }.getOrDefault(strings(Str.credits_couldn_t_be_loaded)) } }, model::cancelImport,
-                    model::discardDownload, { downloadArea = true })
+                    model::discardDownload, { downloadArea = true }, { coverageMap = true }) { extendPack = it }
                 }
             }
         }
@@ -210,6 +218,7 @@ fun PeakBudApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, rea
         }
     }
     if (manual) ViewpointDialog(state, { manual = false }) { point, ground -> model.manualViewpoint(point, ground); manual = false }
+    if (coverageMap) CoverageMapScreen(state, model, onDelete = { deletePack = it }) { coverageMap = false }
     if (settings) SettingsDialog(state, model, onTutorial = { settings = false; tutorial = true }) { settings = false }
     // First launch: show the walkthrough once; finishing or skipping it is saved in DataStore.
     LaunchedEffect(state.tutorialSeen) { if (state.tutorialSeen == false) tutorial = true }
@@ -245,7 +254,11 @@ fun PeakBudApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, rea
         })
     }
     attribution?.let { text -> AlertDialog(onDismissRequest = { attribution = null }, containerColor = MaterialTheme.colorScheme.surface, title = { Text(strings(Str.map_and_peak_credits)) }, text = { Text(text, Modifier.verticalScroll(rememberScrollState())) }, confirmButton = { TextButton(onClick = { attribution = null }) { Text(strings(Str.done)) } }) }
-    deletePack?.let { pack -> AlertDialog(onDismissRequest = { deletePack = null }, containerColor = MaterialTheme.colorScheme.surface, title = { Text(strings(Str.delete , pack.name)) }, text = { Text(strings(Str.its_maps_and_peak_names_will_be_removed_from_this_phone_you_can_download_it)) }, confirmButton = { TextButton(onClick = { model.deleteRegion(pack); deletePack = null }) { Text(strings(Str.delete_2)) } }, dismissButton = { TextButton(onClick = { deletePack = null }) { Text(strings(Str.keep)) } }) }
+    extendPack?.let { pack ->
+        val plan = remember(pack.key, state.packs) { model.planFarView(pack) }
+        ExtendViewDialog(pack, plan, { extendPack = null }) { extendPack = null; model.extendView(it) }
+    }
+    deletePack?.let { pack -> AlertDialog(onDismissRequest = { deletePack = null }, containerColor = MaterialTheme.colorScheme.surface, title = { Text(strings(Str.delete , if (pack.kind == PackKind.FAR) strings(Str.far_view_name, pack.name) else pack.name)) }, text = { Text(strings(Str.its_maps_and_peak_names_will_be_removed_from_this_phone_you_can_download_it)) }, confirmButton = { TextButton(onClick = { model.deleteRegion(pack); deletePack = null }) { Text(strings(Str.delete_2)) } }, dismissButton = { TextButton(onClick = { deletePack = null }) { Text(strings(Str.keep)) } }) }
 }
 
 /**
@@ -893,7 +906,7 @@ private fun SectionLabel(text: String, modifier: Modifier = Modifier) {
 
 @Composable
 private fun Regions(state: PanoramaState, modifier: Modifier, bottomSpace: Dp, onDownload: (CatalogRegion) -> Unit, onSelect: (RegionPack?) -> Unit, onDelete: (RegionPack) -> Unit, onAttribution: (RegionPack) -> Unit, onCancel: () -> Unit,
-                    onDiscard: (CatalogRegion) -> Unit, onFindArea: () -> Unit) {
+                    onDiscard: (CatalogRegion) -> Unit, onFindArea: () -> Unit, onMap: () -> Unit, onExtend: (RegionPack) -> Unit) {
     val strings = rememberTrailStrings()
     var query by rememberSaveable { mutableStateOf("") }
     val words = query.trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
@@ -907,11 +920,24 @@ private fun Regions(state: PanoramaState, modifier: Modifier, bottomSpace: Dp, o
     val (onDevice, unsorted) = catalog.partition { installedFor(it) != null }
     val available = if (distances.isEmpty() || words.isNotEmpty()) unsorted else unsorted.sortedBy { distances[it.id] }
     val nearby = state.nearby?.takeIf { plan -> words.isEmpty() && state.packs.none { it.id == plan.id } }
-    val legacy = state.packs.filter { pack -> state.catalog.none { it.id == pack.id && it.version == pack.version } && matches(pack.name) }
+    val legacy = state.packs.filter { pack -> pack.kind == PackKind.AREA && state.catalog.none { it.id == pack.id && it.version == pack.version } && matches(pack.name) }
+    // Far-view packs are not places to stand; they are listed only to show their size and to delete them.
+    val far = state.packs.filter { it.kind == PackKind.FAR && matches(it.name, strings(Str.far_view_name, it.name)) }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(TrailSpace.sm)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(TrailSpace.sm)) {
             Text(strings(Str.limited_area_coverage), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             FilledTonalButton(enabled = state.importing == null, onClick = onFindArea) { Text(strings(Str.download_an_area)) }
+        }
+        Surface(onClick = onMap, shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
+            Row(Modifier.padding(horizontal = TrailSpace.lg, vertical = TrailSpace.md), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(TrailSpace.md)) {
+                Icon(painterResource(Res.drawable.ic_map), null, tint = MaterialTheme.colorScheme.primary)
+                Column(Modifier.weight(1f)) {
+                    Text(strings(Str.coverage_map), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                    Text(strings(Str.coverage_map_detail), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Icon(painterResource(Res.drawable.ic_chevron_right), null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
         OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true, shape = CircleShape,
             placeholder = { Text(strings(Str.search_keywords)) },
@@ -920,19 +946,7 @@ private fun Regions(state: PanoramaState, modifier: Modifier, bottomSpace: Dp, o
             colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = MaterialTheme.colorScheme.surface, unfocusedContainerColor = MaterialTheme.colorScheme.surface,
                 unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant))
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(TrailSpace.sm), contentPadding = PaddingValues(bottom = bottomSpace + TrailSpace.sm)) {
-            state.importing?.let {
-                item {
-                    Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.primaryContainer) {
-                        Column(Modifier.padding(TrailSpace.lg), verticalArrangement = Arrangement.spacedBy(TrailSpace.sm)) {
-                            LinearProgressIndicator(Modifier.fillMaxWidth())
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(it, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-                                TextButton(onClick = onCancel, contentPadding = PaddingValues(horizontal = TrailSpace.sm)) { Text(strings(Str.cancel)) }
-                            }
-                        }
-                    }
-                }
-            }
+            state.importing?.let { item { ImportProgress(it, onCancel) } }
             if (catalog.isEmpty() && legacy.isEmpty()) item { EmptyState(strings(Str.no_hiking_areas_match , query)) }
             val nearbyUnavailable = here != null && words.isEmpty() && nearby == null && state.packs.none { it.id.startsWith("nearby-") }
             if (nearby != null || nearbyUnavailable) item { SectionLabel(strings(Str.near_you)) }
@@ -956,13 +970,14 @@ private fun Regions(state: PanoramaState, modifier: Modifier, bottomSpace: Dp, o
                 Text(strings(Str.nearby_unavailable), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = TrailSpace.xs))
             }
-            if (onDevice.isNotEmpty() || legacy.isNotEmpty()) item { SectionLabel(strings(Str.downloaded)) }
+            if (onDevice.isNotEmpty() || legacy.isNotEmpty() || far.isNotEmpty()) item { SectionLabel(strings(Str.downloaded)) }
             items(onDevice, key = { it.id }) { region ->
                 val installed = installedFor(region)!!
                 val active = installed.key == state.activePack?.key
                 RegionCard(region.name, strings(Str.region_subtitle, region.country, region.description), strings(Str.peaks_up_to_km_away , distance(region.radiusKm * 1000.0, state, strings)), if (active) strings(Str.in_use) else strings(Str.ready),
                     MaterialTheme.colorScheme.primary, highlighted = active,
                     menu = { close ->
+                        DropdownMenuItem(text = { Text(strings(Str.extend_view)) }, leadingIcon = { Icon(painterResource(Res.drawable.ic_landscape), null) }, enabled = state.importing == null, onClick = { close(); onExtend(installed) })
                         DropdownMenuItem(text = { Text(strings(Str.map_credits)) }, leadingIcon = { Icon(painterResource(Res.drawable.ic_info), null) }, onClick = { close(); onAttribution(installed) })
                         DropdownMenuItem(text = { Text(strings(Str.delete_2)) }, leadingIcon = { Icon(painterResource(Res.drawable.ic_delete), null) }, enabled = state.importing == null, onClick = { close(); onDelete(installed) })
                     }) {
@@ -974,12 +989,20 @@ private fun Regions(state: PanoramaState, modifier: Modifier, bottomSpace: Dp, o
                 val active = pack.key == state.activePack?.key
                 RegionCard(pack.name, null, null, if (active) strings(Str.in_use) else strings(Str.ready), MaterialTheme.colorScheme.primary, highlighted = active,
                     menu = { close ->
+                        DropdownMenuItem(text = { Text(strings(Str.extend_view)) }, leadingIcon = { Icon(painterResource(Res.drawable.ic_landscape), null) }, enabled = state.importing == null, onClick = { close(); onExtend(pack) })
                         DropdownMenuItem(text = { Text(strings(Str.map_credits)) }, leadingIcon = { Icon(painterResource(Res.drawable.ic_info), null) }, onClick = { close(); onAttribution(pack) })
                         DropdownMenuItem(text = { Text(strings(Str.delete_2)) }, leadingIcon = { Icon(painterResource(Res.drawable.ic_delete), null) }, enabled = state.importing == null, onClick = { close(); onDelete(pack) })
                     }) {
                     if (active) FilledTonalButton(onClick = { onSelect(pack) }, contentPadding = PaddingValues(horizontal = TrailSpace.lg)) { Text(strings(Str.open)) }
                     else Button(onClick = { onSelect(pack) }, contentPadding = PaddingValues(horizontal = TrailSpace.lg)) { Text(strings(Str.use)) }
                 }
+            }
+            items(far, key = { it.key }) { pack ->
+                RegionCard(strings(Str.far_view_name, pack.name), strings(Str.far_view_subtitle, pack.name), storageSize(pack.terrainBytes, strings), null, MaterialTheme.colorScheme.primary,
+                    menu = { close ->
+                        DropdownMenuItem(text = { Text(strings(Str.map_credits)) }, leadingIcon = { Icon(painterResource(Res.drawable.ic_info), null) }, onClick = { close(); onAttribution(pack) })
+                        DropdownMenuItem(text = { Text(strings(Str.delete_2)) }, leadingIcon = { Icon(painterResource(Res.drawable.ic_delete), null) }, enabled = state.importing == null, onClick = { close(); onDelete(pack) })
+                    }) { Icon(painterResource(Res.drawable.ic_landscape), null, tint = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
             if (available.isNotEmpty()) item { SectionLabel(if (words.isNotEmpty()) strings(Str.results)
                 else if (distances.isNotEmpty()) strings.quantity(Plurals.explore_area_count, available.size, available.size) + " · " + strings(Str.closest_first)
@@ -1015,6 +1038,29 @@ private fun Regions(state: PanoramaState, modifier: Modifier, bottomSpace: Dp, o
                         else Icon(painterResource(Res.drawable.ic_chevron_right), null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
+            }
+        }
+    }
+}
+
+/** The coverage map as its own full-screen page, opened from the Regions list; back or the arrow closes it. */
+@Composable
+private fun CoverageMapScreen(state: PanoramaState, model: PanoramaViewModel, onDelete: (RegionPack) -> Unit, onClose: () -> Unit) {
+    val strings = rememberTrailStrings()
+    Dialog(onDismissRequest = onClose, properties = fullScreenDialogProperties()) {
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            TrailSystemBars(MaterialTheme.colorScheme.background.luminance() > .5f)
+            Column(Modifier.fillMaxSize().systemBarsPadding()) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = TrailSpace.xs, vertical = TrailSpace.xs), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onClose) { Icon(painterResource(Res.drawable.ic_arrow_back), contentDescription = strings(Str.back)) }
+                    Text(strings(Str.coverage_map), style = MaterialTheme.typography.titleLarge)
+                }
+                CoverageMap(state, Modifier.weight(1f).padding(horizontal = TrailSpace.sm), TrailSpace.sm, model::coverageChoice, { install ->
+                    when (install) {
+                        is CoverageInstall.Area -> model.downloadArea(install.area)
+                        is CoverageInstall.Far -> model.extendView(install.plan)
+                    }
+                }, onDelete, model::cancelImport)
             }
         }
     }

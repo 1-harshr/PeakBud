@@ -13,8 +13,14 @@ import okio.Path
 /** HGT access with four open files, 48 MiB of height blocks and 4 MiB of read buffers.
  * Numeric tile keys and cursors for the last tile/block avoid repeated lookup and
  * string allocation on the millions of adjacent samples along sightlines.
+ *
+ * Tiles are 1 arc-second (3601 × 3601) or 3 arc-second (1201 × 1201), told apart by file length. [locate] finds the
+ * file for a 1° tile, or null when no installed pack has it; that ground is missing, never flat.
+ * [bounds], when given, limits coverage to one pack's rectangle.
  */
-class HgtTerrain(private val directory: Path, private val bounds: GeoBounds) : Terrain {
+class HgtTerrain(private val bounds: GeoBounds?, private val locate: (latitude: Int, longitude: Int) -> Path?) : Terrain {
+    /** One pack's terrain directory. */
+    constructor(directory: Path, bounds: GeoBounds) : this(bounds, { latitude, longitude -> directory.resolve(tileName(latitude, longitude)) })
     override val datum = VerticalDatum.EGM96
     override val resolutionM = 30.0
     override val heightErrorM = 15.0 // Conservative prototype estimate, not a dataset accuracy guarantee.
@@ -27,7 +33,7 @@ class HgtTerrain(private val directory: Path, private val bounds: GeoBounds) : T
     private var lastTile: Tile? = null
 
     override fun sample(point: GeoPoint): TerrainSample = lock.withLock {
-        if (!bounds.contains(point)) return@withLock TerrainSample.OutsideCoverage
+        if (bounds?.contains(point) == false) return@withLock TerrainSample.OutsideCoverage
         val latitude = floor(point.latitude).toInt().coerceAtMost(89)
         val normalizedLongitude = if (point.longitude == 180.0) -180.0 else point.longitude
         val longitude = floor(normalizedLongitude).toInt()
@@ -44,8 +50,8 @@ class HgtTerrain(private val directory: Path, private val bounds: GeoBounds) : T
                 if (key in corrupt) { invalid = true; continue }
                 if (key in absent) continue
                 tiles[key] ?: run {
-                    val file = directory.resolve(tileName(lat, lon))
-                    if (!file.isFile) { absent += key; null }
+                    val file = locate(lat, lon)
+                    if (file == null || !file.isFile) { absent += key; null }
                     else try { Tile(file).also { tiles[key] = it } }
                     catch (_: Exception) { corrupt += key; invalid = true; null }
                 }
@@ -65,7 +71,8 @@ class HgtTerrain(private val directory: Path, private val bounds: GeoBounds) : T
 
     private class Tile(file: Path) : AutoCloseable {
         val side = when (file.length()) {
-            3601L * 3601 * 2 -> 3601
+            ONE_ARC_SECOND_BYTES -> 3601
+            THREE_ARC_SECOND_BYTES -> 1201
             else -> error("Invalid HGT length: ${file.name}")
         }
         private val input: FileHandle = fileSystem.openReadOnly(file)
@@ -121,6 +128,8 @@ class HgtTerrain(private val directory: Path, private val bounds: GeoBounds) : T
     }
 
     companion object {
+        const val ONE_ARC_SECOND_BYTES = 3601L * 3601 * 2
+        const val THREE_ARC_SECOND_BYTES = 1201L * 1201 * 2
         fun tileName(latitude: Int, longitude: Int): String =
             "${if (latitude >= 0) "N" else "S"}${abs(latitude).toString().padStart(2, '0')}" +
                 "${if (longitude >= 0) "E" else "W"}${abs(longitude).toString().padStart(3, '0')}.hgt"

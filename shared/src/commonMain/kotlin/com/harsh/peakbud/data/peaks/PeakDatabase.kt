@@ -15,6 +15,15 @@ data class PeakRecord(
     fun toPeak() = Peak(sourceId, name, GeoPoint(latitude, longitude), publishedHeightM, source)
 }
 
+/**
+ * One peak per source id across overlapping packs (neighbouring areas and a far-view ring often list the same summit).
+ * Keeps the record from the earliest pack in [preferredKeys], so the active area's own catalogue wins.
+ */
+fun distinctPeaks(records: List<PeakRecord>, preferredKeys: List<String>): List<Peak> {
+    val rank = preferredKeys.withIndex().associate { it.value to it.index }
+    return records.groupBy { it.sourceId }.values.map { same -> same.minBy { rank[it.packKey] ?: Int.MAX_VALUE }.toPeak() }
+}
+
 @Entity(tableName = "regions")
 data class RegionRecord(@PrimaryKey val packKey: String, val regionId: String, val name: String, val version: String)
 
@@ -22,6 +31,9 @@ data class RegionRecord(@PrimaryKey val packKey: String, val regionId: String, v
 interface PeakDao {
     @Query("SELECT * FROM peaks WHERE packKey = :key AND latitude BETWEEN :south AND :north AND longitude BETWEEN :west AND :east")
     suspend fun candidates(key: String, south: Double, west: Double, north: Double, east: Double): List<PeakRecord>
+    /** Peaks of several packs in one rectangle; the same summit may come back once per pack, see [distinctPeaks]. */
+    @Query("SELECT * FROM peaks WHERE packKey IN (:keys) AND latitude BETWEEN :south AND :north AND longitude BETWEEN :west AND :east")
+    suspend fun candidatesIn(keys: List<String>, south: Double, west: Double, north: Double, east: Double): List<PeakRecord>
     @Query("SELECT * FROM regions WHERE packKey = :key") suspend fun region(key: String): RegionRecord?
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insert(peaks: List<PeakRecord>)
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insertRegion(region: RegionRecord)

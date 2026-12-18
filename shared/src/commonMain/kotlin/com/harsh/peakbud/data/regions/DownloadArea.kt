@@ -4,6 +4,7 @@ import com.harsh.peakbud.core.model.GeoBounds
 import com.harsh.peakbud.core.model.GeoPoint
 import com.harsh.peakbud.core.toDegrees
 import com.harsh.peakbud.core.toRadians
+import com.harsh.peakbud.data.download.HttpStatusException
 import com.harsh.peakbud.data.download.RegionDownloader
 import com.harsh.peakbud.data.terrain.HgtTerrain
 import com.harsh.peakbud.platform.*
@@ -22,7 +23,9 @@ import okio.use
 
 /** Small, user-selected downloads independent of the bundled catalogue. */
 data class DownloadArea(val point: GeoPoint, val name: String, val observer: GeoBounds,
-                        val terrain: GeoBounds, val search: GeoBounds, val tiles: List<String>) {
+                        val terrain: GeoBounds, val search: GeoBounds, val tiles: List<String>,
+                        /** Viewing radius written to the manifest; smaller for a one-tile area picked on the map far north. */
+                        val radiusM: Double = RADIUS_M) {
     val installedBytes: Long get() = tiles.size * CatalogRegion.HGT_BYTES
     companion object {
         const val RADIUS_M = 30_000.0
@@ -65,21 +68,8 @@ class AreaInstaller(
         try {
             checkpoint()
             progress(InstallProgress(InstallStage.PREPARE, area.name))
-            val box = area.search
-            val query = formatUs("[out:json][timeout:25];node[\"natural\"=\"peak\"][\"name\"](%.7f,%.7f,%.7f,%.7f);out body;", box.south, box.west, box.north, box.east)
-            var namesAvailable = false
-            var peaks = JsonArray(emptyList())
-            for (endpoint in listOf("https://overpass.private.coffee/api/interpreter", "https://overpass-api.de/api/interpreter")) {
-                checkpoint()
-                try {
-                    peaks = parsePeaks(fetchText("$endpoint?data=${formUrlEncode(query)}", 8_388_608, checkpoint), box)
-                    namesAvailable = true
-                    break
-                } catch (cancelled: CancellationException) { throw cancelled }
-                catch (_: Exception) { /* Terrain remains useful when the public name service is unavailable. */ }
-            }
-            val terrainCredits = fetchText("https://raw.githubusercontent.com/tilezen/joerd/master/docs/attribution.md", 1_000_000, checkpoint)
-            require(terrainCredits.isNotBlank())
+            val (peaks, namesAvailable) = namedPeaks(area.search, 25, checkpoint)
+            val terrainCredits = terrainCredits(checkpoint)
             val credits = """${area.name}
                 |User-selected offline area, Mapzen/Tilezen Skadi terrain (WGS84 / EGM96, 1 arc-second HGT).
                 |Terrain: https://registry.opendata.aws/terrain-tiles/
@@ -116,7 +106,7 @@ class AreaInstaller(
             val id = "custom-" + nameUuid("${area.point.latitude},${area.point.longitude}".encodeToByteArray())
             val manifest = buildJsonObject {
                 put("schemaVersion", 1); put("id", id); put("name", area.name); put("version", "1")
-                put("horizontalCrs", "EPSG:4326"); put("verticalDatum", "EGM96"); put("radiusM", DownloadArea.RADIUS_M)
+                put("horizontalCrs", "EPSG:4326"); put("verticalDatum", "EGM96"); put("radiusM", area.radiusM)
                 put("observerBounds", Vicinity.bounds(area.observer)); put("terrainBounds", Vicinity.bounds(area.terrain))
                 put("viewpoint", buildJsonObject { put("latitude", area.point.latitude); put("longitude", area.point.longitude) })
                 put("source", "Mapzen/Tilezen Skadi; OpenStreetMap contributors (ODbL)"); put("files", JsonArray(files))
@@ -126,6 +116,95 @@ class AreaInstaller(
             }
             // Retain completed tile transfers for retry after any earlier failure, then clear them on success.
             area.tiles.forEach { runCatching { downloader.discard(DownloadArea.tileUrl(it)) } }
+            return AreaInstallResult(pack, namesAvailable)
+        } finally { directory.deleteRecursively() }
+    }
+
+    /** Named OpenStreetMap peaks in [box], and whether the public service answered at all. */
+    private fun namedPeaks(box: GeoBounds, timeoutS: Int, checkpoint: () -> Unit): Pair<JsonArray, Boolean> {
+        val query = formatUs("[out:json][timeout:%d];node[\"natural\"=\"peak\"][\"name\"](%.7f,%.7f,%.7f,%.7f);out body;", timeoutS, box.south, box.west, box.north, box.east)
+        for (endpoint in listOf("https://overpass.private.coffee/api/interpreter", "https://overpass-api.de/api/interpreter")) {
+            checkpoint()
+            try { return parsePeaks(fetchText("$endpoint?data=${formUrlEncode(query)}", 8_388_608, checkpoint), box) to true }
+            catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) { /* Terrain remains useful when the public name service is unavailable. */ }
+        }
+        return JsonArray(emptyList()) to false
+    }
+
+    private fun terrainCredits(checkpoint: () -> Unit): String =
+        fetchText("https://raw.githubusercontent.com/tilezen/joerd/master/docs/attribution.md", 1_000_000, checkpoint).also { require(it.isNotBlank()) }
+
+    /**
+     * Downloads the tiles of [plan] at full detail one at a time, keeps each only as a 3″ copy, and installs them with the
+     * far peaks as a FAR pack. Catalogue-pinned tiles are checked against their pinned checksum before use.
+     */
+    @OptIn(ExperimentalUuidApi::class)
+    fun installFarView(plan: FarViewPlan, checkpoint: () -> Unit = {}, progress: (InstallProgress) -> Unit = {}): AreaInstallResult {
+        workRoot.mkdirs()
+        require(usableSpace(workRoot) > plan.installedBytes * 2 + CatalogRegion.HGT_BYTES + 64_000_000) { "Not enough space for this area" }
+        val directory = workRoot.resolve("far-${Uuid.random()}").apply { check(mkdir()) }
+        try {
+            checkpoint()
+            progress(InstallProgress(InstallStage.PREPARE, plan.name))
+            // A ring is about 250 km across; give the public service more time than for a small area.
+            val (peaks, namesAvailable) = namedPeaks(plan.search, 90, checkpoint)
+            val credits = """Far view around ${plan.area.name}
+                |Distant terrain for the view from this hiking area, Mapzen/Tilezen Skadi (WGS84 / EGM96), downloaded at
+                |1 arc-second and stored at 3 arc-seconds (every third sample) on this device.
+                |Terrain: https://registry.opendata.aws/terrain-tiles/
+                |Catalogue-pinned tiles were checked against their pinned checksum; others record local hashes at installation.
+                |Peak data © OpenStreetMap contributors, ODbL: https://www.openstreetmap.org/copyright
+                |Peak-name service completed: $namesAvailable
+                |
+                |Terrain source attribution:
+                |${terrainCredits(checkpoint)}
+            """.trimMargin()
+            directory.resolve("peaks.json").writeText(peaks.toString())
+            directory.resolve("attribution.txt").writeText(credits)
+            val files = ArrayList<JsonElement>()
+            fun record(path: String) {
+                val file = directory.resolve(path)
+                files += buildJsonObject { put("path", path); put("size", file.length()); put("sha256", sha256(file, checkpoint)) }
+            }
+            plan.tiles.forEachIndexed { index, tile ->
+                checkpoint()
+                val pinned = plan.pinned["terrain/$tile"]
+                val address = pinned?.url ?: DownloadArea.tileUrl(tile)
+                val compressed = try {
+                    downloader.download(address, checkpoint, maxBytes = CatalogRegion.HGT_BYTES + 65_536) { received, total ->
+                        progress(InstallProgress(InstallStage.DOWNLOAD, plan.name, index + 1, plan.tiles.size, received, total ?: pinned?.downloadBytes ?: 0))
+                    }
+                } catch (missing: HttpStatusException) {
+                    // Cells picked on the coverage map may have no source tile; skip them rather than fail the rest.
+                    if (missing.status == 404 && pinned == null) return@forEachIndexed else throw missing
+                }
+                if (pinned != null && (compressed.length() != pinned.downloadBytes || sha256(compressed, checkpoint) != pinned.downloadSha256)) {
+                    downloader.discard(address)
+                    error("The download didn't match what we expected. Please try again later.")
+                }
+                val output = directory.resolve("terrain/$tile").apply { parent!!.mkdirs() }
+                try { downsampleTile(compressed, output, checkpoint) }
+                catch (cancelled: CancellationException) { throw cancelled }
+                catch (badTile: Exception) { downloader.discard(address); throw badTile }
+                // The 26 MB source is not needed once its 3″ copy exists.
+                downloader.discard(address)
+                record("terrain/$tile")
+            }
+            require(files.isNotEmpty()) { "No terrain exists for these tiles" }
+            record("peaks.json"); record("attribution.txt")
+            val area = plan.area
+            val manifest = buildJsonObject {
+                put("schemaVersion", 1); put("kind", "far"); put("extends", area.id)
+                put("id", "far-" + area.id.take(60)); put("name", plan.name); put("version", "1")
+                put("horizontalCrs", "EPSG:4326"); put("verticalDatum", "EGM96"); put("radiusM", FarView.RADIUS_M)
+                put("observerBounds", Vicinity.bounds(area.observerBounds)); put("terrainBounds", Vicinity.bounds(plan.terrain))
+                put("viewpoint", buildJsonObject { put("latitude", area.viewpoint.latitude); put("longitude", area.viewpoint.longitude) })
+                put("source", "Mapzen/Tilezen Skadi (3″ from 1″); OpenStreetMap contributors (ODbL)"); put("files", JsonArray(files))
+            }
+            val pack = store.installPrepared(manifest.toString(), checkpoint, progress) { staging, _ ->
+                directory.listFiles().orEmpty().forEach { file -> check(file.renameTo(staging.resolve(file.name))) }
+            }
             return AreaInstallResult(pack, namesAvailable)
         } finally { directory.deleteRecursively() }
     }

@@ -38,7 +38,9 @@ class TerrainEngine {
                         val slope = ray.slope(sample.heightM)
                         if (slope > highest) { highest = slope; distance = d }
                     }
-                    else -> complete = false
+                    // Past the area's own coverage the view reaches only as far as downloaded terrain does.
+                    TerrainSample.TileMissing, TerrainSample.OutsideCoverage -> if (d > settings.coverageM) break else complete = false
+                    TerrainSample.NoData -> complete = false
                 }
                 // Draft skyline only. Named targets use a finer, independent ray.
                 d += max(terrain.resolutionM, d * 0.004)
@@ -54,7 +56,10 @@ class TerrainEngine {
         var lastProgress = monotonicNanos()
         for (peak in candidates) {
             checkpoint()
-            views += visibility(observer, peak, terrain, checkpoint)
+            val view = visibility(observer, peak, terrain, checkpoint)
+            // A far peak whose terrain was never downloaded is not part of this view, rather than an "unknown" one.
+            if (view.visibility == Visibility.UNKNOWN && view.distanceM > settings.coverageM) continue
+            views += view
             if (onProgress != null && monotonicNanos() - lastProgress > progressMs * 1_000_000) {
                 lastProgress = monotonicNanos()
                 onProgress(MountainScene(observer, horizon, views.sortedBy { it.bearingDeg }, settings.radiusM))
@@ -73,7 +78,7 @@ class TerrainEngine {
         val ray = TerrainRay(observer, bearing)
         val summit = top?.second
             ?: return PeakView(peak, distance, bearing, null, null, Visibility.UNKNOWN, reason = PeakReason.NO_SUMMIT_DATA)
-        val angle = Geography.elevationAngle(observer.heightM, summit.heightM, distance)
+        val angle = Geography.elevationAngle(observer.heightM, summit.heightM, distance, Geography.REFRACTION_K)
         val step = (terrain.resolutionM / 3).coerceAtLeast(1.0)
         var maximum = Double.NEGATIVE_INFINITY
         var maximumSlope = Double.NEGATIVE_INFINITY
@@ -88,8 +93,9 @@ class TerrainEngine {
         val nearSkip = min(NEAR_SKIP_M, distance / 4)
         val summitSkip = if (distance > 1_000) 250.0 else terrain.resolutionM / 2
         var d = max(step, nearSkip)
+        var samples = 0
         while (d < distance - summitSkip) {
-            if ((d / step).toInt() % 128 == 0) checkpoint()
+            if (++samples % 128 == 0) checkpoint()
             when (val sample = terrain.sample(ray.pointAt(d))) {
                 is TerrainSample.Valid -> {
                     val slope = ray.slope(sample.heightM)
@@ -110,7 +116,9 @@ class TerrainEngine {
                 }
                 else -> missing = true
             }
-            d += step
+            // A third of a cell up to 20 km; then 0.05% of the distance (75 m at 150 km), where a crest missed by half a
+            // step changes its angle by far less than the 0.02° margin, and far tiles are only 90 m cells anyway.
+            d += max(step, d * FAR_STEP)
         }
         // Error budget at the limiting ridge and summit, rather than treating a
         // coherent DEM height offset as a new near-field wall at every sample.
@@ -157,6 +165,8 @@ class TerrainEngine {
         const val ERROR_CORRELATION_M = 2_000.0
         /** Ground this close to the phone is GPS and 30 m-cell noise, not a ridge. */
         const val NEAR_SKIP_M = 60.0
+        /** Named-peak sight lines lengthen their step in proportion to distance beyond about 20 km. */
+        const val FAR_STEP = 0.0005
     }
 }
 
@@ -183,6 +193,7 @@ internal fun snapToSummit(point: GeoPoint, terrain: Terrain, radiusM: Double = 2
 
 /** Per-ray constants and arc trig are shared by destination and height projection.
  * Compare slopes before converting to angles; the 300 km domain has a positive horizontal component.
+ * Heights are lifted by standard refraction, exactly as [Geography.elevationAngle] does for summits.
  * The cursor is private to one synchronous ray, never shared between calculations.
  */
 private class TerrainRay(observer: Observer, bearingDeg: Double) {
@@ -195,16 +206,18 @@ private class TerrainRay(observer: Observer, bearingDeg: Double) {
     private val observerRadius = Geography.EARTH_RADIUS_M + observer.heightM
     private var sinArc = 0.0
     private var cosArc = 1.0
+    private var lift = 0.0
     fun pointAt(distanceM: Double): GeoPoint {
         val arc = distanceM / Geography.EARTH_RADIUS_M
         sinArc = sin(arc); cosArc = cos(arc)
+        lift = Geography.refractionLift(distanceM)
         val sinDestination = (sinLatitude * cosArc + cosLatitude * sinArc * cosBearing).coerceIn(-1.0, 1.0)
         val destinationLatitude = asin(sinDestination)
         val destinationLongitude = longitude + atan2(sinBearing * sinArc * cosLatitude, cosArc - sinLatitude * sinDestination)
         return GeoPoint(toDegrees(destinationLatitude), Geography.wrap180(toDegrees(destinationLongitude)))
     }
     fun slope(heightM: Double): Double {
-        val radius = Geography.EARTH_RADIUS_M + heightM
+        val radius = Geography.EARTH_RADIUS_M + heightM + lift
         return (radius * cosArc - observerRadius) / (radius * sinArc)
     }
 }
