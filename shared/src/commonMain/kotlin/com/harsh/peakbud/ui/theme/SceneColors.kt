@@ -24,7 +24,11 @@ object TrailCameraColors {
     val alignedRing = steady
     /** Height half of camera peak pins. */
     val pinHeight = Color(0xFF2E8B6A)
+    /** "Maybe visible" peaks: dot and height half of their pins (with a dashed stick), and the Maybe status. */
     val uncertain = Color(0xFFFFC078)
+    val onUncertain = Color(0xFF3D2600)
+    /** Ring on the peak chosen in the Peaks list; distinct from the amber "maybe" and green "aligned" cues. */
+    val focusRing = Color(0xFF8CC8FF)
 }
 
 /** The sun on the drawn skyline. */

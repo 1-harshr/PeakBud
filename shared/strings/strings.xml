@@ -140,6 +140,8 @@
     <string name="display">Display</string>
     <string name="feet_and_miles">Feet and miles</string>
     <string name="show_heights_and_distances_in_imperial_units">Show heights and distances in imperial units</string>
+    <string name="follow_phone_tilt">Follow phone tilt</string>
+    <string name="follow_phone_tilt_detail">While Home follows your phone, hold it up and tilt it to look higher or lower</string>
     <string name="show_maybe_visible_peaks">Show maybe-visible peaks</string>
     <string name="include_peaks_that_terrain_might_hide">Include peaks that terrain might hide</string>
     <string name="phone_height">Standing height</string>
@@ -252,7 +254,7 @@
     <string name="bearing_unknown">---°</string>
     <string name="region_subtitle">%1$s · %2$s</string>
     <string name="peak_label_detail">%1$s · %2$s</string>
-    <string name="approximate_height">~%1$s</string>
+    <string name="approximate_height">About %1$s</string>
     <!-- Camera alignment -->
     <string name="align_with_camera">Align with camera</string>
     <string name="aligning">Aligning…</string>
@@ -321,9 +323,9 @@
     <string name="home_info_lines_title">Lines on the left</string>
     <string name="home_info_lines">How high above level something appears. 0° is eye level; 10° is about a fist held at arm\'s length. On gentle terrain heights are stretched so hills stay visible (the caption shows "heights ×2" for example); the angle lines always show true angles.</string>
     <string name="home_info_labels_title">Peak labels</string>
-    <string name="home_info_labels">Name, height and distance. A ? means a nearer ridge might hide it. Tap a label for details.</string>
+    <string name="home_info_labels">Name and height. An amber label on a dashed line means a nearer ridge might hide the peak. An outlined height is estimated from the map because no published height is known. Tap a label for details.</string>
     <string name="home_info_controls_title">Controls</string>
-    <string name="home_info_controls">Drag sideways to look around, drag up or down to move the view, and pinch to zoom in or out. The round buttons: locate puts you at your GPS position, the compass turns the view as you turn your phone, and the pin lets you look from another spot in the area. A filled button is on.</string>
+    <string name="home_info_controls">Drag sideways to look around, drag up or down to move the view, and pinch to zoom in or out. The round buttons: locate puts you at your GPS position, the compass turns the view as you turn your phone (and, held up, tilts it as you tilt the phone), and the pin lets you look from another spot in the area. A filled button is on.</string>
     <string name="got_it">Got it</string>
     <string name="use_my_location_chip">Use my location</string>
     <string name="follow_phone">Follow phone</string>

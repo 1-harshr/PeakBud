@@ -22,6 +22,7 @@ import androidx.compose.ui.semantics.semantics
 import com.harsh.peakbud.core.geo.Geography
 import com.harsh.peakbud.core.model.*
 import com.harsh.peakbud.core.projection.PanoramaProjector
+import com.harsh.peakbud.core.projection.TiltFollow
 import com.harsh.peakbud.core.projection.PanoramaOutline
 import com.harsh.peakbud.core.projection.toLabel
 import com.harsh.peakbud.core.sky.Sun
@@ -40,6 +41,19 @@ fun PanoramaCanvas(state: PanoramaState, modifier: Modifier, onPan: (Double) -> 
     val zoom by rememberUpdatedState(onZoom)
     // A viewport fraction preserves the framing across layout and orientation changes.
     var verticalOffset by rememberSaveable(state.activePack?.key, state.isDemo) { mutableFloatStateOf(0f) }
+    // Following the phone's direction also follows its tilt while it is held up (TiltFollow), if the setting is on.
+    // Turning that off folds the tilt shift into the drag offset, so the view stays where it was instead of jumping.
+    val followTilt = state.preferences.followTilt && state.followingCompass
+    val tiltGate = remember { androidx.compose.animation.core.Animatable(0f) }
+    val lastTiltShift = remember { floatArrayOf(0f) }  // fraction of the height, written while drawing
+    LaunchedEffect(followTilt) {
+        if (followTilt) tiltGate.animateTo(1f, androidx.compose.animation.core.tween(400))
+        else {
+            verticalOffset = (verticalOffset + lastTiltShift[0]).coerceIn(-.75f, .75f)
+            lastTiltShift[0] = 0f
+            tiltGate.snapTo(0f)
+        }
+    }
     val outline = remember(state.scene, state.preferences.showUncertain, state.focusedPeakId) {
         PanoramaOutline.build(state.scene?.horizon.orEmpty(),
             state.scene?.peaks.orEmpty().toLabel(state.preferences.showUncertain, state.focusedPeakId), state.focusedPeakId)
@@ -83,8 +97,15 @@ fun PanoramaCanvas(state: PanoramaState, modifier: Modifier, onPan: (Double) -> 
         val pxPerDeg = PanoramaProjector.fittedPxPerDeg(window, topY, bottomY, 100.0, w, fitEntireWindow = true) * (100.0 / state.fov)
         val verticalScale = pxPerDeg / (w / state.fov)
         val centreDeg = (window.lowDeg + window.highDeg) / 2
+        // Looking up moves the drawing down at true angular scale (as panning sideways does), not the stretched height
+        // scale: with heights ×8 a 12° tilt would otherwise push the whole skyline off screen. Everything drawn shifts
+        // together, so the angle lines stay truthful.
+        val tiltShift = if (tiltGate.value == 0f) 0f
+            else (TiltFollow.lookDeg(state.pitch) * (w / state.fov) / h * tiltGate.value).toFloat().coerceIn(-.3f, .3f)
+        lastTiltShift[0] = tiltShift
+        val offsetPx = (verticalOffset + tiltShift).coerceIn(-.75f, .75f) * h
         fun project(b: Double, e: Double) = PanoramaProjector.project(b, 0.0, heading, 0.0, w, h, state.fov).let {
-            com.harsh.peakbud.core.projection.ScreenPoint(it.x, ((topY + bottomY) / 2 + verticalOffset * h - (e - centreDeg) * pxPerDeg).toFloat())
+            com.harsh.peakbud.core.projection.ScreenPoint(it.x, ((topY + bottomY) / 2 + offsetPx - (e - centreDeg) * pxPerDeg).toFloat())
         }
         val axisMetrics = text.metrics(type.axisPx)
         val axisHeight = axisMetrics.descent - axisMetrics.ascent
@@ -151,17 +172,16 @@ fun PanoramaCanvas(state: PanoramaState, modifier: Modifier, onPan: (Double) -> 
         val occupied = mutableListOf<Rect>()
         val candidates = outline.peaks
             .mapNotNull { peak -> peak.elevationDeg?.let { e -> project(peak.bearingDeg, e).let { p ->
-            PinCandidate(peak, p.x, p.y, if (outline.focusedOffSkyline && peak.peak.id == state.focusedPeakId && peak.visibility == Visibility.UNCERTAIN)
-                strings(Str.peak_off_skyline, peak.peak.name) else pinName(peak, strings),
-                peak.peak.publishedHeightM?.let { height(it, state, strings) } ?: peak.geometryHeightM?.let { strings(Str.approximate_height, height(it, state, strings)) })
+            pinCandidate(peak, p.x, p.y, if (outline.focusedOffSkyline && peak.peak.id == state.focusedPeakId && peak.visibility == Visibility.UNCERTAIN)
+                strings(Str.peak_off_skyline, peak.peak.name) else pinName(peak, strings), state, strings)
         } } }.filter { it.x in TrailCanvas.labelMargin.toPx()..(w - TrailCanvas.labelMargin.toPx()) && it.y in compassBand..(h - footerClearance) }
         // Same still pins as the camera: dot on the summit, vertical stick, tilted name/height pill.
         val style = PinStyle(stick = palette.leader, dot = palette.marker, nameSurface = palette.labelSurface, nameText = palette.labelText,
             heightSurface = TrailCameraColors.pinHeight, heightText = Color.White)
         val textSize = type.detailPx * 1.05f; val pinTop = compassBand + TrailSpace.xs.toPx()
-        val focusStyle = style.copy(ring = TrailCameraColors.pinHeight)
         for (pin in PeakPins.place(this, text, candidates, textSize, pinTop)) {
-            val hit = PeakPins.draw(this, text, pin.x, pin.y, pin.name, pin.height, if (pin.item.peak.id == state.focusedPeakId) focusStyle else style, textSize, pinTop)
+            val hit = PeakPins.draw(this, text, pin.x, pin.y, pin.name, pin.height, pinStyleFor(pin.item, style, pin.item.peak.id == state.focusedPeakId),
+                textSize, pinTop, pin.heightEstimated)
             occupied += hit
             hits += hit to pin.item
         }
@@ -185,11 +205,23 @@ fun PanoramaCanvas(state: PanoramaState, modifier: Modifier, onPan: (Double) -> 
     }
 }
 
-/** Pin name: "?" when the view is borderline, "· hidden" for a focused peak behind a ridge. */
-internal fun pinName(peak: PeakView, strings: TrailStrings): String = when (peak.visibility) {
-    Visibility.UNCERTAIN -> peak.peak.name + " ?"
+/** Pin name, with "· hidden" for a focused peak behind a ridge. A maybe-visible peak is marked by [pinStyleFor]. */
+fun pinName(peak: PeakView, strings: TrailStrings): String = when (peak.visibility) {
     Visibility.OCCLUDED, Visibility.UNKNOWN -> strings(Str.peak_hidden, peak.peak.name)
     else -> peak.peak.name
+}
+
+/** A maybe-visible peak gets an amber dot and height with a dashed stick; the focused peak gets a ring. */
+fun pinStyleFor(peak: PeakView, base: PinStyle, focused: Boolean): PinStyle =
+    (if (peak.visibility == Visibility.UNCERTAIN) base.copy(dot = TrailCameraColors.uncertain, heightSurface = TrailCameraColors.uncertain,
+        heightText = TrailCameraColors.onUncertain, dashedStick = true) else base)
+        .let { if (focused) it.copy(ring = TrailCameraColors.focusRing) else it }
+
+/** Published height, else the terrain map's height there (drawn outlined, as an estimate). */
+fun pinCandidate(peak: PeakView, x: Float, y: Float, name: String, state: PanoramaState, strings: TrailStrings): PinCandidate<PeakView> {
+    val published = peak.peak.publishedHeightM
+    return PinCandidate(peak, x, y, name, (published ?: peak.geometryHeightM)?.let { height(it, state, strings) },
+        heightEstimated = published == null && peak.geometryHeightM != null)
 }
 
 /** Wall-clock time, refreshed every minute while shown. */

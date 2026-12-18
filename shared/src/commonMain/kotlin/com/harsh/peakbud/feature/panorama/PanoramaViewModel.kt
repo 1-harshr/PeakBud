@@ -40,6 +40,7 @@ data class PanoramaState(
     val point: GeoPoint = DemoTerrain.VIEWPOINT,
     val groundOverrideM: Double? = null,
     val heading: Double = 350.0,
+    /** Smoothed tilt of the phone's back (degrees above level), kept from the last reading where it pointed somewhere. */
     val pitch: Double = 0.0,
     val fov: Double = 100.0,
     val followingCompass: Boolean = false,
@@ -237,7 +238,6 @@ class PanoramaViewModel(
     fun pan(degrees: Double) {
         mutable.update { it.copy(heading = Geography.wrap360(it.heading + degrees), followingCompass = false) }
     }
-    fun setPitch(value: Double) { mutable.update { it.copy(pitch = value.coerceIn(-30.0, 30.0)) } }
     fun setFov(value: Double) { mutable.update { it.copy(fov = value.coerceIn(35.0, 120.0)) } }
     fun zoomBy(factor: Float) {
         if (factor.isFinite() && factor > 0f) mutable.update { it.copy(fov = (it.fov / factor).coerceIn(35.0, 120.0)) }
@@ -275,7 +275,8 @@ class PanoramaViewModel(
         val previous = lastSmoothedHeading
         val heading = if (previous == null) raw else Geography.wrap360(previous + Geography.wrap180(raw - previous) * 0.18)
         lastSmoothedHeading = heading
-        mutable.update { it.copy(heading = heading, pitch = it.pitch + (value.pitch - it.pitch) * 0.15,
+        // Lying flat, a phone reports 0° tilt; keep the last real tilt instead of easing through every angle to 0.
+        mutable.update { it.copy(heading = heading, pitch = if (value.cameraUsable && value.pitch.isFinite()) it.pitch + (value.pitch - it.pitch) * 0.15 else it.pitch,
             compassStatus = value.message, poseReliable = value.reliable, compassSource = value.source,
             cameraPose = if (value.cameraUsable) CameraPose(raw, value.pitch, value.roll) else null) }
     }

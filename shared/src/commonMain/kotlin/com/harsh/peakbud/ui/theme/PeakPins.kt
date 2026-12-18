@@ -7,6 +7,8 @@ import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.rotate
@@ -14,12 +16,18 @@ import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.unit.dp
 import kotlin.math.*
 
-/** Colours for one pin: the dot and stick, the name half and the height half of the pill. */
+/**
+ * Colours for one pin: the dot and stick, the name half and the height half of the pill. A [dashedStick] marks a
+ * peak that may be hidden (paired with a warning colour, so the meaning never rests on colour alone).
+ */
 data class PinStyle(val stick: Color, val dot: Color, val nameSurface: Color, val nameText: Color,
-                    val heightSurface: Color, val heightText: Color, val ring: Color? = null)
+                    val heightSurface: Color, val heightText: Color, val ring: Color? = null, val dashedStick: Boolean = false)
 
-/** A peak that may get a pin: its summit on screen and the text of its pill. */
-data class PinCandidate<T>(val item: T, val x: Float, val y: Float, val name: String, val height: String?)
+/**
+ * A peak that may get a pin: its summit on screen and the text of its pill. [heightEstimated] draws the height half
+ * outlined instead of filled: the height comes from the terrain map because no published height is known.
+ */
+data class PinCandidate<T>(val item: T, val x: Float, val y: Float, val name: String, val height: String?, val heightEstimated: Boolean = false)
 
 /**
  * Still, simple peak markers: a dot on the summit, a vertical stick of fixed length, and a pill tilted up and to the
@@ -95,11 +103,13 @@ object PeakPins {
     }
 
     /** Draws one pin with its dot at ([x], [y]); [top] is the highest y the pill may reach. Returns the tap area. */
-    fun draw(scope: DrawScope, text: CanvasText, x: Float, y: Float, name: String, height: String?, style: PinStyle, textSizePx: Float, top: Float): Rect = with(scope) {
+    fun draw(scope: DrawScope, text: CanvasText, x: Float, y: Float, name: String, height: String?, style: PinStyle, textSizePx: Float, top: Float,
+             heightEstimated: Boolean = false): Rect = with(scope) {
         val pad = padding.toPx(); val thick = pillHeight.toPx()
         val s = shape(text, textSizePx, y, name, height, top)
         val stickTop = s.stickTop; val nameWidth = s.nameWidth; val length = s.length
-        drawLine(style.stick, Offset(x, y), Offset(x, stickTop), 1.5.dp.toPx())
+        drawLine(style.stick, Offset(x, y), Offset(x, stickTop), 1.5.dp.toPx(),
+            pathEffect = if (style.dashedStick) PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx())) else null)
         drawCircle(Color.Black.copy(alpha = .25f), 5.5.dp.toPx(), Offset(x, y))
         drawCircle(style.dot, 4.dp.toPx(), Offset(x, y))
         style.ring?.let { drawCircle(it, 6.dp.toPx(), Offset(x, y), style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx())) }
@@ -111,12 +121,21 @@ object PeakPins {
                 val path = Path().apply { addRoundRect(RoundRect(Rect(0f, -r, length, r), CornerRadius(r, r))) }
                 clipPath(path) {
                     drawRect(style.nameSurface, Offset(0f, -r), androidx.compose.ui.geometry.Size(nameWidth, thick))
-                    if (height != null) drawRect(style.heightSurface, Offset(nameWidth, -r), androidx.compose.ui.geometry.Size(length - nameWidth, thick))
+                    if (height != null) {
+                        if (heightEstimated) {
+                            // Outlined: same colour family, but visibly "not a published figure".
+                            val stroke = 2.dp.toPx()
+                            drawRect(style.nameSurface, Offset(nameWidth, -r), androidx.compose.ui.geometry.Size(length - nameWidth, thick))
+                            drawPath(path, style.heightSurface, style = Stroke(stroke * 2))
+                            drawRect(style.nameSurface, Offset(0f, -r), androidx.compose.ui.geometry.Size(nameWidth, thick))
+                            drawLine(style.heightSurface, Offset(nameWidth, -r), Offset(nameWidth, r), stroke)
+                        } else drawRect(style.heightSurface, Offset(nameWidth, -r), androidx.compose.ui.geometry.Size(length - nameWidth, thick))
+                    }
                 }
                 val metrics = text.metrics(textSizePx)
                 val baseline = -(metrics.ascent + metrics.descent) / 2
                 text.draw(this, name, pad, baseline, textSizePx, style.nameText)
-                if (height != null) text.draw(this, height, nameWidth + pad, baseline, textSizePx, style.heightText)
+                if (height != null) text.draw(this, height, nameWidth + pad, baseline, textSizePx, if (heightEstimated) style.nameText else style.heightText)
             }
         }
 

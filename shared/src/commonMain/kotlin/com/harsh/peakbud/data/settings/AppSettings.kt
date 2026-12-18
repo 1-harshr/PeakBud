@@ -7,11 +7,13 @@ import androidx.datastore.preferences.core.Preferences as StoredPreferences
 
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
 
-data class Preferences(val useFeet: Boolean = false, val showUncertain: Boolean = true, val phoneHeightM: Double = 1.6, val demoMode: Boolean = false, val shareDiagnostics: Boolean = true, val themeMode: ThemeMode = ThemeMode.SYSTEM)
+data class Preferences(val useFeet: Boolean = false, val showUncertain: Boolean = true, val phoneHeightM: Double = 1.6, val demoMode: Boolean = false, val shareDiagnostics: Boolean = true, val themeMode: ThemeMode = ThemeMode.SYSTEM,
+                       /** Home moves up and down as the raised phone tilts, while it follows the phone's direction. */
+                       val followTilt: Boolean = true)
 
 /** [store] must be the process-wide instance for its file (DataStore forbids two). See AppGraph. */
 class AppSettings(private val store: DataStore<StoredPreferences>) {
-    val preferences = store.data.map { Preferences(it[FEET] ?: false, it[UNCERTAIN] ?: true, it[HEIGHT]?.takeIf { h -> h.isFinite() && h in .5..3.0 } ?: 1.6, it[DEMO] ?: false, it[DIAGNOSTICS] ?: true, runCatching { ThemeMode.valueOf(it[THEME] ?: "SYSTEM") }.getOrDefault(ThemeMode.SYSTEM)) }
+    val preferences = store.data.map { Preferences(it[FEET] ?: false, it[UNCERTAIN] ?: true, it[HEIGHT]?.takeIf { h -> h.isFinite() && h in .5..3.0 } ?: 1.6, it[DEMO] ?: false, it[DIAGNOSTICS] ?: true, runCatching { ThemeMode.valueOf(it[THEME] ?: "SYSTEM") }.getOrDefault(ThemeMode.SYSTEM), it[FOLLOW_TILT] ?: true) }
     val selectedRegion = store.data.map { it[REGION] }
     /** Whether the first-run tutorial was finished or skipped. Its own key, so preference updates never reset it. */
     val tutorialSeen = store.data.map { it[TUTORIAL_SEEN] ?: false }
@@ -19,7 +21,7 @@ class AppSettings(private val store: DataStore<StoredPreferences>) {
     suspend fun selectRegion(key: String?) { store.edit { if (key == null) it.remove(REGION) else it[REGION] = key } }
     suspend fun update(value: Preferences) {
         store.edit {
-            it[FEET] = value.useFeet; it[UNCERTAIN] = value.showUncertain; it[HEIGHT] = value.phoneHeightM; it[DEMO] = value.demoMode; it[DIAGNOSTICS] = value.shareDiagnostics; it[THEME] = value.themeMode.name
+            it[FEET] = value.useFeet; it[UNCERTAIN] = value.showUncertain; it[HEIGHT] = value.phoneHeightM; it[DEMO] = value.demoMode; it[DIAGNOSTICS] = value.shareDiagnostics; it[THEME] = value.themeMode.name; it[FOLLOW_TILT] = value.followTilt
         }
     }
     companion object {
@@ -32,6 +34,7 @@ class AppSettings(private val store: DataStore<StoredPreferences>) {
         private val REGION = stringPreferencesKey("selected-region")
         private val DEMO = booleanPreferencesKey("demo-mode")
         private val DIAGNOSTICS = booleanPreferencesKey("share-diagnostics")
+        private val FOLLOW_TILT = booleanPreferencesKey("follow-tilt")
         private val TUTORIAL_SEEN = booleanPreferencesKey("tutorial-seen")
     }
 }

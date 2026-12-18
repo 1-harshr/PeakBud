@@ -151,16 +151,15 @@ private fun CameraLabels(state: PanoramaState, pose: CameraPose, aligned: Boolea
             if (peak.peak.id in hiddenPeaks) return@mapNotNull null  // the camera shows something nearer covering this summit
             val point = CameraProjector.project(peak.bearingDeg, peak.elevationDeg ?: return@mapNotNull null, pose, lens) ?: return@mapNotNull null
             if (point.x !in 0f..size.width || point.y !in clearTop..clearBottom) return@mapNotNull null
-            PinCandidate(peak, point.x, point.y, pinName(peak, strings),
-                peak.peak.publishedHeightM?.let { height(it, state, strings) } ?: peak.geometryHeightM?.let { strings(Str.approximate_height, height(it, state, strings)) })
+            pinCandidate(peak, point.x, point.y, pinName(peak, strings), state, strings)
         }
         // Still pins: dot on the summit, vertical stick, tilted name/height pill. Camera-aligned pins get a green ring.
         val style = PinStyle(stick = Color.White, dot = Color.White, nameSurface = Color.White, nameText = Color(0xFF1B2B25),
             heightSurface = TrailCameraColors.pinHeight, heightText = Color.White, ring = if (aligned) TrailCameraColors.alignedRing else null)
         val textSize = type.detailPx * 1.05f
-        val focusStyle = style.copy(ring = TrailCameraColors.uncertain)
         for (pin in PeakPins.place(this, type.text, candidates, textSize, clearTop)) {
-            hits += PeakPins.draw(this, type.text, pin.x, pin.y, pin.name, pin.height, if (pin.item.peak.id == state.focusedPeakId) focusStyle else style, textSize, clearTop) to pin.item
+            hits += PeakPins.draw(this, type.text, pin.x, pin.y, pin.name, pin.height, pinStyleFor(pin.item, style, pin.item.peak.id == state.focusedPeakId),
+                textSize, clearTop, pin.heightEstimated) to pin.item
         }
         // The focused peak is out of frame: an arrow at the edge shows which way to turn.
         state.focusedPeak?.takeIf { f -> candidates.none { it.item.peak.id == f.peak.id } }?.let { focus ->
