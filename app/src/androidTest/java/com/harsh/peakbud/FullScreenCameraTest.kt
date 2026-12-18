@@ -10,7 +10,7 @@ import androidx.test.espresso.Espresso
 import androidx.test.platform.app.InstrumentationRegistry
 import com.harsh.peakbud.core.model.GeoPoint
 import com.harsh.peakbud.device.*
-import com.harsh.peakbud.feature.panorama.CameraPositionOverlay
+import com.harsh.peakbud.feature.panorama.LocationDetails
 import com.harsh.peakbud.feature.panorama.PanoramaState
 import com.harsh.peakbud.ui.theme.PeakBudTheme
 import kotlinx.coroutines.flow.emptyFlow
@@ -34,11 +34,10 @@ class FullScreenCameraTest {
         }
     }
 
-    @Test fun fullScreenKeepsCoordinatesAndExitsWithButtonAndBack() {
+    @Test fun fullScreenExitsWithButtonAndBack() {
         compose.onNodeWithContentDescription(text(Str.camera)).performClick()
         compose.onNodeWithContentDescription(text(Str.enter_full_screen)).performClick()
         compose.onNodeWithContentDescription(text(Str.exit_full_screen)).assertIsDisplayed()
-        compose.onNodeWithContentDescription(text(Str.camera_location_metadata)).assertIsDisplayed()
         compose.onNodeWithContentDescription(text(Str.home)).assertDoesNotExist()
         compose.onNodeWithContentDescription(text(Str.exit_full_screen)).performClick()
         compose.onNodeWithContentDescription(text(Str.enter_full_screen)).assertIsDisplayed()
@@ -46,16 +45,16 @@ class FullScreenCameraTest {
         compose.onNodeWithContentDescription(text(Str.enter_full_screen)).performClick()
         Espresso.pressBack()
         compose.onNodeWithContentDescription(text(Str.enter_full_screen)).assertIsDisplayed()
-        compose.onNodeWithContentDescription(text(Str.camera_location_metadata)).assertIsDisplayed()
     }
 
-    @Test fun metadataUsesDeviceFixAndMarksLastKnownPosition() {
+    /** The camera's coordinates moved from an overlay into Location details (the compass sheet and Home's header). */
+    @Test fun locationDetailsUseDeviceFixAndMarkLastKnownPosition() {
         val state = PanoramaState(followingGps = true, gpsFresh = false,
             gpsFix = PositionFix(GeoPoint(30.53, 79.57), 5f, 60, seaLevelAltitudeM = 3000.0))
         InstrumentationRegistry.getInstrumentation().runOnMainSync {
-            compose.activity.setContent { PeakBudTheme { CameraPositionOverlay(state) } }
+            compose.activity.setContent { PeakBudTheme { LocationDetails(state, cameraMode = true) } }
         }
-        compose.onNodeWithText("Lat 30.53000° · Lon 79.57000°").assertIsDisplayed()
+        compose.onNodeWithText("Your location · 30.53000, 79.57000").assertIsDisplayed()
         compose.onNodeWithText(text(Str.camera_last_known_location), substring = true).assertIsDisplayed()
     }
 }
