@@ -40,10 +40,20 @@ object Geography {
         return com.harsh.peakbud.core.model.GeoBounds(origin.latitude - angular, origin.longitude - longitudeMargin,
             origin.latitude + angular, origin.longitude + longitudeMargin)
     }
-    /** Spherical line of sight, including curvature once; no assumed atmospheric refraction. */
-    fun elevationAngle(observerHeightM: Double, targetHeightM: Double, distanceM: Double): Double {
+    /**
+     * Standard terrestrial refraction coefficient. Air bends sight lines down around the Earth, so a distant target
+     * drops by d²/2R × (1 − k) rather than the geometric d²/2R: about 100 m less at 100 km, 0.06° at that range.
+     */
+    const val REFRACTION_K = 0.13
+    /** Apparent rise of a target [distanceM] away from refraction [k], added to its height on the true sphere. */
+    fun refractionLift(distanceM: Double, k: Double = REFRACTION_K): Double = k * distanceM * distanceM / (2 * EARTH_RADIUS_M)
+    /**
+     * Spherical line of sight, including curvature once. [refraction] is 0 (purely geometric) unless given; the terrain
+     * engine passes [REFRACTION_K] so peaks and the skyline it draws use the same bent sight line.
+     */
+    fun elevationAngle(observerHeightM: Double, targetHeightM: Double, distanceM: Double, refraction: Double = 0.0): Double {
         val arc = distanceM / EARTH_RADIUS_M
-        val targetRadius = EARTH_RADIUS_M + targetHeightM
+        val targetRadius = EARTH_RADIUS_M + targetHeightM + refractionLift(distanceM, refraction)
         return toDegrees(atan2(targetRadius * cos(arc) - (EARTH_RADIUS_M + observerHeightM), targetRadius * sin(arc)))
     }
 }

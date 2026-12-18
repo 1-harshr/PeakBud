@@ -64,6 +64,8 @@ data class PanoramaState(
     val tutorialSeen: Boolean? = null,
     /** Peak chosen with "Show on Home" or "Find in camera": always labelled, ringed, and guided to on the camera. */
     val focusedPeakId: String? = null,
+    /** 1° tiles (like N30E079.hgt) the current view reads, from the terrain pool; the coverage map marks them in use. */
+    val viewTiles: Set<String> = emptySet(),
 ) {
     val focusedPeak: PeakView? get() = focusedPeakId?.let { id -> scene?.peaks?.firstOrNull { it.peak.id == id } }
     /** Fictional terrain is shown only while demo mode is switched on in Settings. */
@@ -97,6 +99,8 @@ class PanoramaViewModel(
     private var declination = 0.0
     private var namedPoint: GeoPoint? = null
     private var namingJob: Job? = null
+    /** Packs whose terrain or peaks the current view uses, so deleting any of them recalculates it. */
+    @kotlin.concurrent.Volatile private var viewKeys = emptySet<String>()
 
     init {
         viewModelScope.launch {
@@ -122,7 +126,7 @@ class PanoramaViewModel(
             mutable.update { it.copy(packs = packs, catalog = catalog) }
             refreshDownloads()
             val selected = runCatching { settings.selectedRegion.first() }.getOrNull()
-            selectRegion(packs.firstOrNull { it.key == selected })
+            selectRegion(packs.firstOrNull { it.key == selected && it.kind == PackKind.AREA })
             mutable.update { it.copy(initialized = true) }
         }
     }
@@ -131,7 +135,7 @@ class PanoramaViewModel(
         alignment.reset()
         calculation?.cancel()
         val input = mutable.value
-        if (input.noRegion) { mutable.update { it.copy(calculating = false, scene = null, message = null) }; return }
+        if (input.noRegion) { mutable.update { it.copy(calculating = false, scene = null, message = null, viewTiles = emptySet()) }; return }
         calculation = viewModelScope.launch {
             mutable.update { it.copy(calculating = true, scene = null, message = null) }
             try {
@@ -141,25 +145,27 @@ class PanoramaViewModel(
                     val context = currentCoroutineContext()
                     val pack = input.activePack
                     if (pack != null && !pack.observerBounds.contains(input.point)) throw ObservationMessage(strings(Str.you_re_outside_this_hiking_area_pick_an_area_that_covers_where_you_are_or_ch))
-                    if (pack != null) store.verify(pack) { context.ensureActive() }
-                    Telemetry.log("terrain verified in ${monotonicMillis() - calculationStarted} ms")
-                    val terrain: Terrain = if (pack == null) DemoTerrain() else HgtTerrain(pack.directory.resolve("terrain"), pack.bounds)
+                    // The active area plus any tiles other installed packs hold around it, each verified before use.
+                    val view = pack?.let { store.viewTerrain(it, input.point, input.packs) { context.ensureActive() } }
+                    viewKeys = view?.packs.orEmpty().map { it.key }.toSet()
+                    val tiles = view?.tiles.orEmpty()
+                    viewModelScope.launch { if (context.isActive) mutable.update { s -> s.copy(viewTiles = tiles) } }
+                    Telemetry.log("terrain verified in ${monotonicMillis() - calculationStarted} ms, ${view?.packs?.size ?: 0} packs, view ${((view?.radiusM ?: 0.0) / 1000).toInt()} km")
+                    val terrain: Terrain = view?.terrain ?: DemoTerrain()
                     terrain.use {
                         val sample = it.sample(input.point) as? TerrainSample.Valid
                             ?: throw ObservationMessage(strings(Str.there_s_no_map_data_for_this_spot_choose_a_spot_inside_the_hiking_area))
                         val observer = Observer(input.point, input.groundOverrideM ?: sample.heightM,
                             input.preferences.phoneHeightM, it.datum, if (input.followingGps) gpsAccuracyM else 0.0,
                             if (pack == null) 0.0 else 10.0)
-                        val peaks = if (pack == null) DemoTerrain.peaks else {
-                            if (database.peaks().region(pack.key) == null) {
-                                val records = store.peaks(pack)
-                                database.peaks().replace(pack.key,
-                                    records.map { p -> PeakRecord(pack.key, p.id, p.name, p.point.latitude, p.point.longitude, p.publishedHeightM, p.source) },
-                                    RegionRecord(pack.key, pack.id, pack.name, pack.version))
-                            }
-                            Geography.viewingBounds(input.point, pack.radiusM).let { b -> database.peaks().candidates(pack.key, b.south, b.west, b.north, b.east) }.map { p -> p.toPeak() }
+                        val peaks = if (view == null) DemoTerrain.peaks else {
+                            view.packs.forEach { source -> cachePeaks(source) }
+                            val keys = view.packs.map { source -> source.key }
+                            Geography.viewingBounds(input.point, view.radiusM).let { b -> distinctPeaks(database.peaks().candidatesIn(keys, b.south, b.west, b.north, b.east), keys) }
                         }
-                        TerrainEngine().calculate(observer, it, peaks, CalculationSettings(pack?.radiusM ?: 50_000.0),
+                        // The area's own radius is fully covered; borrowed terrain extends the view only where it reaches.
+                        val radius = view?.radiusM ?: 50_000.0
+                        TerrainEngine().calculate(observer, it, peaks, CalculationSettings(radius, coverageM = pack?.radiusM ?: radius),
                             // Publish partial scenes so nearby labels appear while distant peaks are still being checked.
                             onProgress = { partial ->
                                 // Serialize the cancellation check and publication with viewpoint/region changes
@@ -182,9 +188,18 @@ class PanoramaViewModel(
                 // Outside-area and no-data cases are expected (require/error); anything else is a bug worth reporting.
                 if (error is IllegalArgumentException || error is IllegalStateException) Telemetry.log("view not calculated: ${error.message}")
                 else Telemetry.error("calculate view", error)
-                mutable.update { it.copy(calculating = false, scene = null, message = (error as? ObservationMessage)?.message ?: strings(Str.couldn_t_work_out_the_view_from_here_please_try_again)) }
+                mutable.update { it.copy(calculating = false, scene = null, viewTiles = emptySet(), message = (error as? ObservationMessage)?.message ?: strings(Str.couldn_t_work_out_the_view_from_here_please_try_again)) }
             }
         }
+    }
+
+    /** Loads a pack's peak catalogue into the database once; later views read it from there. */
+    private suspend fun cachePeaks(pack: RegionPack) {
+        if (database.peaks().region(pack.key) != null) return
+        val records = store.peaks(pack)
+        database.peaks().replace(pack.key,
+            records.map { p -> PeakRecord(pack.key, p.id, p.name, p.point.latitude, p.point.longitude, p.publishedHeightM, p.source) },
+            RegionRecord(pack.key, pack.id, pack.name, pack.version))
     }
 
     /** "Align with camera": predict the skyline from the downloaded terrain and match camera frames against it. */
@@ -406,6 +421,38 @@ class PanoramaViewModel(
             }
         }
     }
+    /** Distant tiles missing around [area]; null when everything within [FarView.RADIUS_M] is already installed. */
+    fun planFarView(area: RegionPack): FarViewPlan? = FarView.plan(area, mutable.value.packs, mutable.value.catalog)
+    /** "Extend view distance": a separate far-view pack that the active area's view borrows terrain and peaks from. */
+    fun extendView(plan: FarViewPlan) {
+        if (importJob?.isCompleted == false) return
+        importJob = viewModelScope.launch {
+            mutable.update { it.copy(importing = strings(Str.starting_download_of, strings(Str.far_view_name, plan.name)), message = null) }
+            Telemetry.event("far_view_start", "tiles" to plan.tiles.size)
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    val context = currentCoroutineContext()
+                    AreaInstaller(platform.storageDir.resolve("preparing"), store, downloader)
+                        .installFarView(plan, { context.ensureActive() }) { progress -> mutable.update { it.copy(importing = progressText(progress)) } }
+                }
+                Telemetry.event("far_view_complete", "tiles" to plan.tiles.size)
+                mutable.update { it.copy(packs = (it.packs + result.pack).sortedBy { p -> p.name }, importing = null,
+                    message = if (result.peakNamesAvailable) strings(Str.far_view_ready, distance(RegionStore.FAR_VIEW_M, mutable.value, strings)) else strings(Str.far_view_names_unavailable)) }
+                refreshDownloads()
+                if (mutable.value.activePack != null) recalculate()
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (error: Exception) {
+                Telemetry.event("far_view_failed", "reason" to error::class.simpleName)
+                if (error !is IOException) Telemetry.error("far view", error)
+                mutable.update { it.copy(importing = null, message = strings(Str.far_view_failed)) }
+                refreshDownloads()
+            }
+        }
+    }
+    /** How a coverage-map selection would install: a new area, or a far view of the active one (see [Coverage.plan]). */
+    fun coverageChoice(selection: Set<TileCell>, areaName: String): CoverageChoice = mutable.value.let { input ->
+        Coverage.plan(selection, input.activePack, input.catalog, input.gpsFix?.point, areaName)
+    }
     /** Plan an around-me download for the current position (cheap; reads bundled peak snapshots only). */
     fun planNearby() {
         val input = mutable.value
@@ -439,6 +486,8 @@ class PanoramaViewModel(
                     database.peaks().remove(pack.key)
                 }
                 mutable.update { it.copy(packs = it.packs.filterNot { p -> p.key == pack.key }) }
+                // A neighbour or far-view pack may have lent the current view its terrain.
+                if (pack.key in viewKeys && mutable.value.activePack != null) recalculate()
             } catch (error: Exception) { Telemetry.error("delete ${pack.id}", error); mutable.update { it.copy(message = strings(Str.region_delete_failed)) } }
         }
     }

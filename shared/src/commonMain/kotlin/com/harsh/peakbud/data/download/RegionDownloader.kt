@@ -5,6 +5,9 @@ import com.harsh.peakbud.platform.*
 import okio.Path
 import okio.use
 
+/** The server answered, but not with the file: [status] tells "no such tile" (404) from an outage. */
+class HttpStatusException(val status: Int) : IllegalArgumentException("Download server returned HTTP $status")
+
 data class PendingDownload(val address: String, val host: String, val receivedBytes: Long, val totalBytes: Long?, val canResume: Boolean)
 
 /** User-initiated HTTPS downloads. Strong ETags protect byte-range resumptions. */
@@ -69,7 +72,7 @@ class RegionDownloader(
                     return@repeat
                 }
                 if (status == 416) { part.delete(); metadata.delete(); error("The paused download expired. Tap the download button to start again.") }
-                require(status == 200 || status == 206) { "Download server returned HTTP $status" }
+                if (status != 200 && status != 206) throw HttpStatusException(status)
                 require(connection.header("Content-Encoding").let { it == null || it.equals("identity", true) }) { "Unsupported download encoding" }
                 var start = 0L
                 var expected: Long? = connection.header("Content-Length")?.toLongOrNull()?.takeIf { it >= 0 }

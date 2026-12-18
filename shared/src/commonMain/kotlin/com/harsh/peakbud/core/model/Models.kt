@@ -82,9 +82,15 @@ data class PeakView(
 data class HorizonSample(val bearingDeg: Double, val elevationDeg: Double?, val distanceM: Double?, val complete: Boolean)
 data class MountainScene(val observer: Observer, val horizon: List<HorizonSample>, val peaks: List<PeakView>, val radiusM: Double)
 
-data class CalculationSettings(val radiusM: Double = 50_000.0, val angularStepDeg: Double = 0.5) {
+/**
+ * [coverageM] is the distance up to which terrain is known to be downloaded all around (the active area's radius).
+ * Beyond it, the view extends only as far as installed terrain reaches: a missing tile ends a sight line there instead of
+ * marking it incomplete, and distant peaks whose terrain is missing are left out rather than listed as unknown.
+ */
+data class CalculationSettings(val radiusM: Double = 50_000.0, val angularStepDeg: Double = 0.5, val coverageM: Double = radiusM) {
     init {
         require(radiusM.isFinite() && radiusM in 100.0..300_000.0)
+        require(coverageM.isFinite() && coverageM in 100.0..radiusM)
         require(angularStepDeg.isFinite() && angularStepDeg in 0.1..10.0)
     }
 }

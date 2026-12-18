@@ -11,6 +11,8 @@ import androidx.compose.ui.platform.LocalFocusManager
 import com.harsh.peakbud.ui.text.Str
 import com.harsh.peakbud.core.model.GeoPoint
 import com.harsh.peakbud.data.regions.DownloadArea
+import com.harsh.peakbud.data.regions.FarViewPlan
+import com.harsh.peakbud.data.regions.RegionPack
 import com.harsh.peakbud.device.AreaPlace
 import com.harsh.peakbud.platform.LocalPlatformServices
 import com.harsh.peakbud.platform.formatUs
@@ -79,4 +81,24 @@ fun DownloadAreaDialog(onDismiss: () -> Unit, onDownload: (DownloadArea) -> Unit
     }, confirmButton = {
         TextButton(enabled = selected != null && !loading, onClick = { selected?.let(onDownload) }) { Text(strings(Str.area_download_use)) }
     }, dismissButton = { TextButton(onClick = onDismiss) { Text(strings(Str.cancel)) } })
+}
+
+/** Confirms an "Extend view distance" download for [area], with its size, or says nothing is missing ([plan] null). */
+@Composable
+fun ExtendViewDialog(area: RegionPack, plan: FarViewPlan?, onDismiss: () -> Unit, onDownload: (FarViewPlan) -> Unit) {
+    val strings = rememberTrailStrings()
+    AlertDialog(onDismissRequest = onDismiss, title = { Text(strings(Str.extend_view)) }, text = {
+        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(TrailSpace.md)) {
+            if (plan == null) Text(strings(Str.extend_view_nothing_missing, area.name), style = MaterialTheme.typography.bodyMedium)
+            else {
+                Text(strings(Str.extend_view_intro, area.name), style = MaterialTheme.typography.bodyMedium)
+                Text(strings(if (plan.exactSize) Str.extend_view_size else Str.extend_view_size_estimate, plan.tiles.size,
+                    storageSize(plan.downloadBytes, strings), storageSize(plan.installedBytes, strings)), style = MaterialTheme.typography.titleSmall)
+                Text(strings(Str.area_sources_notice), style = MaterialTheme.typography.bodySmall)
+            }
+        }
+    }, confirmButton = {
+        if (plan == null) TextButton(onClick = onDismiss) { Text(strings(Str.done)) }
+        else TextButton(onClick = { onDownload(plan) }) { Text(strings(Str.extend_view_action)) }
+    }, dismissButton = { if (plan != null) TextButton(onClick = onDismiss) { Text(strings(Str.cancel)) } })
 }
