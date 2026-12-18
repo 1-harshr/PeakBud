@@ -28,9 +28,15 @@ object Vicinity {
 
     data class Suggestion(val region: CatalogRegion, val distanceM: Double)
 
-    /** Catalogue areas ordered by distance from [point] to their supported viewpoints (0 when inside). */
+    /**
+     * Catalogue areas ordered by distance from [point] to their supported viewpoints: 0 inside the observer box or
+     * anywhere a full view fits on the area's terrain (see [RegionPack.canStand]), so the area you are in reads "You're here".
+     */
     fun suggestions(point: GeoPoint, catalog: List<CatalogRegion>, limit: Int = 3): List<Suggestion> =
-        catalog.filter { it.offered }.map { Suggestion(it, distanceTo(point, observerBounds(it))) }.sortedBy { it.distanceM }.take(limit)
+        catalog.filter { it.offered }.map { region ->
+            val distance = distanceTo(point, observerBounds(region))
+            Suggestion(region, if (distance > 0 && standingBounds(region)?.contains(point) == true) 0.0 else distance)
+        }.sortedBy { it.distanceM }.take(limit)
 
     /** A plan for a pack centred on [point], or null if any needed tile is not pinned in the catalogue. */
     /** [readAsset] reads a bundled text asset such as "regions/jharkhand/peaks.json". */
@@ -103,6 +109,11 @@ object Vicinity {
     }
     private fun observerBounds(region: CatalogRegion) = parseJsonObject(region.manifest).getJsonObject("observerBounds").let {
         GeoBounds(it.getDouble("south"), it.getDouble("west"), it.getDouble("north"), it.getDouble("east"))
+    }
+    private fun standingBounds(region: CatalogRegion): GeoBounds? {
+        val manifest = parseJsonObject(region.manifest)
+        val terrain = manifest.getJsonObject("terrainBounds").let { GeoBounds(it.getDouble("south"), it.getDouble("west"), it.getDouble("north"), it.getDouble("east")) }
+        return standingArea(terrain, manifest.getDouble("radiusM"))?.takeIf { tilesComplete(terrain) { name -> region.tiles.any { it.path == "terrain/$name" } } }
     }
     private fun distanceTo(point: GeoPoint, box: GeoBounds): Double {
         if (box.contains(point)) return 0.0
