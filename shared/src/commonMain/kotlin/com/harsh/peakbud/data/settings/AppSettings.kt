@@ -11,6 +11,14 @@ data class Preferences(val useFeet: Boolean = false, val showUncertain: Boolean 
                        /** Home moves up and down as the raised phone tilts, while it follows the phone's direction. */
                        val followTilt: Boolean = true)
 
+/** Hints that teach a gesture and go away for good once the user has done it. */
+object Hint {
+    /** "drag to look around" in the Home skyline caption. */
+    const val DRAG_SKYLINE = "drag-skyline"
+    /** The coverage map's "tap tiles to select" hint. */
+    const val MAP_SELECT = "map-select"
+}
+
 /** [store] must be the process-wide instance for its file (DataStore forbids two). See AppGraph. */
 class AppSettings(private val store: DataStore<StoredPreferences>) {
     val preferences = store.data.map { Preferences(it[FEET] ?: false, it[UNCERTAIN] ?: true, it[HEIGHT]?.takeIf { h -> h.isFinite() && h in .5..3.0 } ?: 1.6, it[DEMO] ?: false, it[DIAGNOSTICS] ?: true, runCatching { ThemeMode.valueOf(it[THEME] ?: "SYSTEM") }.getOrDefault(ThemeMode.SYSTEM), it[FOLLOW_TILT] ?: true) }
@@ -18,6 +26,9 @@ class AppSettings(private val store: DataStore<StoredPreferences>) {
     /** Whether the first-run tutorial was finished or skipped. Its own key, so preference updates never reset it. */
     val tutorialSeen = store.data.map { it[TUTORIAL_SEEN] ?: false }
     suspend fun markTutorialSeen() { store.edit { it[TUTORIAL_SEEN] = true } }
+    /** One-time hints already dismissed by use (see [Hint]); its own key, like [tutorialSeen]. */
+    val hintsSeen = store.data.map { it[HINTS_SEEN].orEmpty() }
+    suspend fun markHintSeen(hint: String) { store.edit { it[HINTS_SEEN] = it[HINTS_SEEN].orEmpty() + hint } }
     suspend fun selectRegion(key: String?) { store.edit { if (key == null) it.remove(REGION) else it[REGION] = key } }
     suspend fun update(value: Preferences) {
         store.edit {
@@ -36,5 +47,6 @@ class AppSettings(private val store: DataStore<StoredPreferences>) {
         private val DIAGNOSTICS = booleanPreferencesKey("share-diagnostics")
         private val FOLLOW_TILT = booleanPreferencesKey("follow-tilt")
         private val TUTORIAL_SEEN = booleanPreferencesKey("tutorial-seen")
+        private val HINTS_SEEN = stringSetPreferencesKey("hints-seen")
     }
 }

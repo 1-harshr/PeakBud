@@ -46,27 +46,34 @@ class PanoramaNavigationTest {
     }
     private fun tab(id: StringRes) { compose.onNodeWithContentDescription(id.value).performClick() }
 
+    /** Choose spot, Share and the skyline guide live in Home's ⋮ menu beside the locate and follow-phone buttons. */
+    private fun chooseSpot() {
+        compose.onNodeWithContentDescription(Str.more_view_options.value).performClick()
+        compose.onNodeWithText(Str.choose_spot.value).performClick()
+    }
+
     @Test fun homeIsDefaultAndCameraRemainsAvailable() {
         compose.onNodeWithContentDescription(Str.home.value).assertIsDisplayed()
-        compose.onNodeWithContentDescription(Str.choose_spot.value).assertIsDisplayed()
+        compose.onNodeWithContentDescription(Str.use_my_location_chip.value).assertIsDisplayed()
+        compose.onNodeWithContentDescription(Str.more_view_options.value).assertIsDisplayed()
         tab(Str.camera)
         compose.onNodeWithContentDescription("Full screen").assertIsDisplayed()
         tab(Str.home)
-        compose.onNodeWithContentDescription(Str.choose_spot.value).assertIsDisplayed()
+        compose.onNodeWithContentDescription(Str.more_view_options.value).assertIsDisplayed()
     }
 
     @Test fun regionsOfferAnAreaDownloadBeyondTheCuratedList() {
         tab(Str.regions)
-        compose.onNodeWithText(Str.limited_area_coverage.value).assertIsDisplayed()
-        compose.onNodeWithText(Str.download_an_area.value).performClick()
+        compose.onNodeWithContentDescription(Str.coverage_map.value).assertIsDisplayed()
+        compose.onNodeWithContentDescription(Str.download_an_area.value).performClick()
         compose.onNodeWithText(Str.area_place_query.value).assertIsDisplayed()
         compose.onNodeWithText(Str.area_download_use.value).assertIsNotEnabled()
         compose.onNodeWithText(Str.cancel.value).performClick()
-        compose.onNodeWithText(Str.download_an_area.value).assertIsDisplayed()
+        compose.onNodeWithContentDescription(Str.download_an_area.value).assertIsDisplayed()
     }
 
     @Test fun manualViewpointAndCuratedRegionEntryPointsRemainAvailable() {
-        compose.onNodeWithContentDescription(Str.choose_spot.value).performClick()
+        chooseSpot()
         compose.onNodeWithText("Choose a spot").assertIsDisplayed()
         compose.onNodeWithText("Cancel").performClick()
         tab(Str.regions)
@@ -80,7 +87,7 @@ class PanoramaNavigationTest {
         compose.onNodeWithText("Import region ZIP").assertDoesNotExist()
         compose.onNodeWithText("Download from URL").assertDoesNotExist()
         Espresso.pressBack()
-        compose.onNodeWithContentDescription(Str.choose_spot.value).assertIsDisplayed()
+        compose.onNodeWithContentDescription(Str.more_view_options.value).assertIsDisplayed()
         compose.onNodeWithContentDescription("Settings").performClick()
         compose.onNodeWithText("Appearance").assertIsDisplayed()
     }

@@ -38,6 +38,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import com.harsh.peakbud.data.settings.Hint
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -61,16 +62,19 @@ import kotlin.math.*
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
 
-/** Colours of the coverage states, from the theme so light and dark both read. */
-private class CoverageColors(val inUse: Color, val downloaded: Color, val selected: Color, val unavailable: Color,
+/**
+ * Colours of the coverage states, from the theme so light and dark both read. The in-use fill is a bright mint rather
+ * than the theme's forest green: over the brown and white topographic base map a dark green tint all but disappears.
+ */
+private class CoverageColors(val inUse: Color, val inUseFill: Color, val downloaded: Color, val selected: Color, val unavailable: Color,
                              val grid: Color, val position: Color, val dim: Color)
 
 @Composable
 private fun coverageColors(): CoverageColors {
     val scheme = MaterialTheme.colorScheme
     val dark = scheme.background.luminance() < .5f
-    return CoverageColors(scheme.primary, scheme.secondary, scheme.tertiary, scheme.onSurface, scheme.onSurface.copy(alpha = .28f),
-        TrailCameraColors.focusRing, if (dark) Color.Black.copy(alpha = .3f) else Color.Transparent)
+    return CoverageColors(scheme.primary, TrailCameraColors.steady.copy(alpha = if (dark) .4f else .55f), scheme.secondary, scheme.tertiary, scheme.onSurface,
+        scheme.onSurface.copy(alpha = .28f), TrailCameraColors.focusRing, if (dark) Color.Black.copy(alpha = .3f) else Color.Transparent)
 }
 
 private val cameraSaver = Saver<MapCamera?, List<Double>>(save = { it?.let { c -> listOf(c.x, c.y, c.zoom) } ?: emptyList() },
@@ -86,7 +90,7 @@ private val selectionSaver = Saver<Set<TileCell>, List<Int>>(save = { cells -> c
  */
 @Composable
 fun CoverageMap(state: PanoramaState, modifier: Modifier, bottomSpace: Dp, plan: (Set<TileCell>, String) -> CoverageChoice,
-                onInstall: (CoverageInstall) -> Unit, onDelete: (RegionPack) -> Unit, onCancel: () -> Unit) {
+                onInstall: (CoverageInstall) -> Unit, onDelete: (RegionPack) -> Unit, onCancel: () -> Unit, onSelectHintUsed: () -> Unit = {}) {
     val strings = rememberTrailStrings()
     val tiles = remember { MapTiles.shared }
     val density = LocalDensity.current
@@ -95,6 +99,10 @@ fun CoverageMap(state: PanoramaState, modifier: Modifier, bottomSpace: Dp, plan:
     val colors = coverageColors()
     var size by remember { mutableStateOf(IntSize.Zero) }
     var camera by rememberSaveable(stateSaver = cameraSaver) { mutableStateOf<MapCamera?>(null) }
+    // Until the user pans or zooms, every layout change refits the home view: inside the full-screen dialog the first
+    // measured size can be a transient one, and fitting only once left the map showing the whole world.
+    var userMoved by rememberSaveable { mutableStateOf(false) }
+    var legend by rememberSaveable { mutableStateOf(false) }
     var selected by rememberSaveable(stateSaver = selectionSaver) { mutableStateOf(emptySet<TileCell>()) }
     var dragFrom by remember { mutableStateOf<TileCell?>(null) }
     var dragTo by remember { mutableStateOf<TileCell?>(null) }
@@ -108,8 +116,12 @@ fun CoverageMap(state: PanoramaState, modifier: Modifier, bottomSpace: Dp, plan:
     val width = size.width.toFloat(); val height = size.height.toFloat()
     val minZoom = MapCamera.minZoom(width, height, tilePx)
     val maxZoom = MapSource.MAX_ZOOM.toDouble()
-    fun home(): MapCamera = MapCamera.fit(homeBounds(state), width, height, tilePx, with(density) { TrailSpace.xxl.toPx() }, minZoom, 12.0)
-    LaunchedEffect(size) { if (size.width > 0 && size.height > 0) camera = camera?.let { it.copy(zoom = it.zoom.coerceIn(minZoom, maxZoom)) } ?: home() }
+    // Padding clears the legend, zoom buttons and hint that float over the map edges.
+    fun home(): MapCamera = MapCamera.fit(homeBounds(state), width, height, tilePx, with(density) { (TrailSize.touchTarget + TrailSpace.lg).toPx() }, minZoom, 12.0)
+    val homeArea = homeBounds(state)
+    LaunchedEffect(size, homeArea) {
+        if (size.width > 0 && size.height > 0) camera = camera?.takeIf { userMoved }?.let { it.copy(zoom = it.zoom.coerceIn(minZoom, maxZoom)) } ?: home()
+    }
     // Fetch only what is on screen, nearest the centre first; leaving the map abandons queued tiles.
     LaunchedEffect(tiles, tilePx) {
         snapshotFlow { camera to size }.collect { (view, area) ->
@@ -171,8 +183,10 @@ fun CoverageMap(state: PanoramaState, modifier: Modifier, bottomSpace: Dp, plan:
                             val event = awaitPointerEvent()
                             val zoom = event.calculateZoom(); val pan = event.calculatePan()
                             val view = currentCamera
-                            if (view != null && (zoom != 1f || pan != Offset.Zero))
+                            if (view != null && (zoom != 1f || pan != Offset.Zero)) {
+                                userMoved = true
                                 camera = view.zoomAround(zoom, event.calculateCentroid(useCurrent = false), width, height, tilePx, minZoom, maxZoom).panBy(pan.x, pan.y, tilePx)
+                            }
                             event.changes.forEach { if (it.positionChanged()) it.consume() }
                         } while (event.changes.any { it.pressed })
                     }
@@ -187,13 +201,12 @@ fun CoverageMap(state: PanoramaState, modifier: Modifier, bottomSpace: Dp, plan:
 
         Column(Modifier.align(Alignment.TopStart).padding(TrailSpace.sm).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(TrailSpace.xs)) {
             state.importing?.let { ImportProgress(it, onCancel) }
-            Row(verticalAlignment = Alignment.Top) {
-                Legend(colors, Modifier.weight(1f, fill = false))
-                Spacer(Modifier.weight(1f))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.SpaceBetween) {
+                Legend(colors, legend, { legend = !legend }, Modifier.weight(1f, fill = false))
                 Column(verticalArrangement = Arrangement.spacedBy(TrailSpace.xs)) {
-                    MapIconButton(Res.drawable.ic_add, strings(Str.map_zoom_in)) { camera = camera?.zoomAround(2f, Offset(width / 2, height / 2), width, height, tilePx, minZoom, maxZoom) }
-                    MapIconButton(Res.drawable.ic_remove, strings(Str.map_zoom_out)) { camera = camera?.zoomAround(.5f, Offset(width / 2, height / 2), width, height, tilePx, minZoom, maxZoom) }
-                    MapIconButton(Res.drawable.ic_my_location, strings(Str.map_recenter)) { camera = home() }
+                    MapIconButton(Res.drawable.ic_add, strings(Str.map_zoom_in)) { userMoved = true; camera = camera?.zoomAround(2f, Offset(width / 2, height / 2), width, height, tilePx, minZoom, maxZoom) }
+                    MapIconButton(Res.drawable.ic_remove, strings(Str.map_zoom_out)) { userMoved = true; camera = camera?.zoomAround(.5f, Offset(width / 2, height / 2), width, height, tilePx, minZoom, maxZoom) }
+                    MapIconButton(Res.drawable.ic_my_location, strings(Str.map_recenter)) { userMoved = false; camera = home() }
                 }
             }
             if (tiles.unavailable) Surface(Modifier.align(Alignment.CenterHorizontally), shape = CircleShape, color = MaterialTheme.colorScheme.inverseSurface, contentColor = MaterialTheme.colorScheme.inverseOnSurface) {
@@ -202,14 +215,19 @@ fun CoverageMap(state: PanoramaState, modifier: Modifier, bottomSpace: Dp, plan:
         }
 
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = TrailSpace.sm).padding(bottom = bottomSpace), verticalArrangement = Arrangement.spacedBy(TrailSpace.xs)) {
-            if (selection.isEmpty()) Surface(shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.surface.copy(alpha = .92f)) {
-                Text(strings(Str.map_hint), Modifier.padding(horizontal = TrailSpace.md, vertical = TrailSpace.sm), style = MaterialTheme.typography.bodySmall)
+            // The how-to hint shows until the first selection, then never again.
+            if (selection.isEmpty()) {
+                if (state.hintsSeen?.contains(Hint.MAP_SELECT) == false) Surface(shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.surface.copy(alpha = .92f)) {
+                    Text(strings(Str.map_hint), Modifier.padding(horizontal = TrailSpace.md, vertical = TrailSpace.sm), style = MaterialTheme.typography.bodySmall)
+                }
             } else SelectionBar(selection, plan(selection, strings(Str.coverage_as_area)), state, { selected = emptySet() }) { confirm = true }
             Text(strings(MapSource.attribution), Modifier.align(Alignment.End).background(MaterialTheme.colorScheme.surface.copy(alpha = .8f), MaterialTheme.shapes.extraSmall)
                 .padding(horizontal = TrailSpace.xs), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
         }
     }
 
+    val selecting = selection.isNotEmpty()
+    LaunchedEffect(selecting) { if (selecting) onSelectHintUsed() }
     if (confirm && selection.isNotEmpty()) CoverageDownloadDialog(selection, state, plan, { confirm = false }) { install ->
         confirm = false; selected = emptySet(); onInstall(install)
     }
@@ -219,9 +237,16 @@ fun CoverageMap(state: PanoramaState, modifier: Modifier, bottomSpace: Dp, plan:
 private const val TAP = 1
 private const val TRANSFORM = 2
 
-/** What the map opens on: the active area's view circle and the user's position, or just one of them. */
+/**
+ * What the map opens on: the whole 1° tiles the view reads (so their in-use fill and the grid lines show), the active
+ * area's view circle and the user's position, or whichever of those exist.
+ */
 private fun homeBounds(state: PanoramaState): GeoBounds {
     val points = ArrayList<GeoPoint>()
+    for (name in state.viewTiles) TileCell.of(name).let { cell ->
+        points += GeoPoint(cell.lat.toDouble().coerceIn(-85.0, 85.0), cell.lon.toDouble())
+        points += GeoPoint((cell.lat + 1.0).coerceIn(-85.0, 85.0), (cell.lon + 1.0).coerceAtMost(180.0))
+    }
     state.activePack?.let { pack ->
         val radius = state.scene?.radiusM ?: pack.radiusM
         val box = Geography.viewingBounds(state.point, radius)
@@ -288,8 +313,8 @@ private fun DrawScope.drawCoverage(view: MapCamera, tilePx: Float, colors: Cover
         val rect = view.cellRect(TileCell.of(name), w, h, tilePx)
         if (!visible(rect)) continue
         if (name in inUse) {
-            drawRect(colors.inUse.copy(alpha = .45f), rect.topLeft, rect.size)
-            drawRect(colors.inUse, rect.topLeft, rect.size, style = Stroke(2 * density))
+            drawRect(colors.inUseFill, rect.topLeft, rect.size)
+            drawRect(colors.inUse, rect.topLeft, rect.size, style = Stroke(2.5f * density))
         } else {
             drawRect(colors.downloaded.copy(alpha = .2f), rect.topLeft, rect.size)
             drawRect(colors.downloaded.copy(alpha = .7f), rect.topLeft, rect.size, style = Stroke(density))
@@ -335,21 +360,33 @@ private fun DrawScope.hatched(rect: Rect, color: Color, density: Float) {
     }
 }
 
+/** A small "Legend" chip that opens into the key on tap, so the key does not sit on the map all the time. */
 @Composable
-private fun Legend(colors: CoverageColors, modifier: Modifier) {
+private fun Legend(colors: CoverageColors, open: Boolean, onToggle: () -> Unit, modifier: Modifier) {
     val strings = rememberTrailStrings()
-    Surface(modifier, shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.surface.copy(alpha = .92f)) {
-        Column(Modifier.padding(horizontal = TrailSpace.sm, vertical = TrailSpace.xs), verticalArrangement = Arrangement.spacedBy(TrailSpace.xxs)) {
-            LegendRow(strings(Str.legend_in_use)) { drawRect(colors.inUse.copy(alpha = .45f)); drawRect(colors.inUse, style = Stroke(2 * density)) }
-            LegendRow(strings(Str.legend_downloaded)) { drawRect(colors.downloaded.copy(alpha = .2f)); drawRect(colors.downloaded.copy(alpha = .7f), style = Stroke(density)) }
-            LegendRow(strings(Str.legend_downloadable)) { drawRect(colors.grid, style = Stroke(density)) }
-            LegendRow(strings(Str.legend_selected)) {
-                drawRect(colors.selected.copy(alpha = .35f))
-                drawRect(colors.selected, style = Stroke(2 * density, pathEffect = PathEffect.dashPathEffect(floatArrayOf(3 * density, 2 * density))))
+    Surface(onClick = onToggle, modifier = modifier,
+        shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.surface.copy(alpha = .92f)) {
+        Column(Modifier.heightIn(min = TrailSize.touchTarget).padding(horizontal = TrailSpace.sm, vertical = TrailSpace.xs), verticalArrangement = Arrangement.spacedBy(TrailSpace.xxs)) {
+            Row(Modifier.heightIn(min = TrailSize.touchTarget - TrailSpace.md), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(TrailSpace.xs)) {
+                Text(strings(Str.legend), style = MaterialTheme.typography.labelLarge)
+                Icon(painterResource(if (open) Res.drawable.ic_expand_less else Res.drawable.ic_expand_more), null, Modifier.size(TrailSize.iconSmall))
             }
-            LegendRow(strings(Str.legend_unavailable)) { hatched(Rect(Offset.Zero, size), colors.unavailable, density) }
+            if (open) LegendRows(colors)
         }
     }
+}
+
+@Composable
+private fun LegendRows(colors: CoverageColors) {
+    val strings = rememberTrailStrings()
+    LegendRow(strings(Str.legend_in_use)) { drawRect(colors.inUseFill); drawRect(colors.inUse, style = Stroke(2 * density)) }
+    LegendRow(strings(Str.legend_downloaded)) { drawRect(colors.downloaded.copy(alpha = .2f)); drawRect(colors.downloaded.copy(alpha = .7f), style = Stroke(density)) }
+    LegendRow(strings(Str.legend_downloadable)) { drawRect(colors.grid, style = Stroke(density)) }
+    LegendRow(strings(Str.legend_selected)) {
+        drawRect(colors.selected.copy(alpha = .35f))
+        drawRect(colors.selected, style = Stroke(2 * density, pathEffect = PathEffect.dashPathEffect(floatArrayOf(3 * density, 2 * density))))
+    }
+    LegendRow(strings(Str.legend_unavailable)) { hatched(Rect(Offset.Zero, size), colors.unavailable, density) }
 }
 
 @Composable
