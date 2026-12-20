@@ -10,10 +10,12 @@ import kotlin.math.min
 /**
  * Picks the downloaded area to use when a GPS fix lands outside the active one.
  *
- * It is deliberately reluctant: a coarse fix never switches, and the phone must be clearly past the
- * active area's edge (by [MIN_MARGIN_M] or the fix's accuracy, whichever is larger), so walking along
- * a border or a GPS wobble does not flip between areas. Among areas that contain the fix, the one the
- * phone is deepest inside wins, because it has terrain furthest in every direction.
+ * An area's edge is the edge of where a view can be worked out from it ([RegionPack.canStand]): its
+ * observer box or its standing area, whichever reaches further. It is deliberately reluctant: a coarse
+ * fix never switches, and the phone must be clearly past the active area's edge (by [MIN_MARGIN_M] or
+ * the fix's accuracy, whichever is larger), so walking along a border or a GPS wobble does not flip
+ * between areas. Among areas the phone can stand in, the one it is deepest inside wins, because it has
+ * terrain furthest in every direction.
  */
 object AutoSwitch {
     /** Fixes less accurate than this never trigger a switch. */
@@ -24,12 +26,23 @@ object AutoSwitch {
     fun choose(point: GeoPoint, accuracyM: Double, active: RegionPack?, packs: List<RegionPack>): RegionPack? {
         if (!accuracyM.isFinite() || accuracyM > MAX_ACCURACY_M) return null
         val margin = max(MIN_MARGIN_M, accuracyM)
-        if (active != null && active.kind == PackKind.AREA && depthM(active.observerBounds, point) > -margin) return null
+        if (active != null && active.kind == PackKind.AREA && standDepthM(active, point) > -margin) return null
         return packs.asSequence()
             .filter { it.kind == PackKind.AREA && it.key != active?.key }
-            .map { it to depthM(it.observerBounds, point) }
+            .map { it to standDepthM(it, point) }
             .filter { (_, depth) -> depth >= 0.0 }
             .maxByOrNull { (_, depth) -> depth }?.first
+    }
+
+    /**
+     * Metres from [point] to the edge of where [pack] can be stood in: its observer box or its standing area.
+     * Positive exactly when [RegionPack.canStand] is true; inside both boxes it is the deeper of the two, a safe
+     * lower bound for the union.
+     */
+    fun standDepthM(pack: RegionPack, point: GeoPoint): Double {
+        val observer = depthM(pack.observerBounds, point)
+        val standing = pack.standingBounds?.let { depthM(it, point) } ?: return observer
+        return max(observer, standing)
     }
 
     /** Metres from [point] to the nearest edge of [bounds]: positive inside, negative outside. */

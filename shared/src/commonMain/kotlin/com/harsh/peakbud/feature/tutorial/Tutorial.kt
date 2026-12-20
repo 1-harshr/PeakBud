@@ -238,7 +238,7 @@ private fun DemoHome(scene: MountainScene?, preferences: Preferences, modifier: 
     val heading by pan.animateFloat(300f, 420f, infiniteRepeatable(tween(16_000, easing = LinearEasing), RepeatMode.Reverse), label = "heading")
     Box(modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
         if (scene != null) PanoramaCanvas(PanoramaState(scene = scene, initialized = true, heading = Geography.wrap360(heading.toDouble()), fov = 90.0,
-            preferences = preferences.copy(demoMode = true)), Modifier.fillMaxSize(), onPan = {}, onPeak = {})
+            preferences = preferences.copy(demoMode = true)), Modifier.fillMaxSize(), onPan = {}, onPeak = {}, dragHint = true)
         // The canvas caption already reads "Demo landscape"; a badge here would cover the compass scale.
     }
 }
@@ -257,13 +257,16 @@ private fun DemoPeaks(scene: MountainScene?, preferences: Preferences, modifier:
                         Text(listOfNotNull(peak.peak.publishedHeightM?.let { height(it, state, strings) }, distance(peak.distanceM, state, strings)).joinToString(" · "),
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    val (label, tone) = when (peak.visibility) {
-                        Visibility.TERRAIN_VISIBLE -> strings(Str.in_view) to MaterialTheme.colorScheme.primary
+                    // As on the Peaks tab, only exceptions get a pill; peaks in view need none.
+                    val pill = when (peak.visibility) {
+                        Visibility.TERRAIN_VISIBLE -> null
                         Visibility.UNCERTAIN -> strings(Str.maybe) to MaterialTheme.colorScheme.tertiary
                         else -> strings(Str.hidden) to MaterialTheme.colorScheme.onSurfaceVariant
                     }
-                    Surface(shape = CircleShape, color = tone.copy(alpha = .12f), contentColor = tone) {
-                        Text(label, Modifier.padding(horizontal = TrailSpace.sm, vertical = TrailSpace.xxs), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
+                    pill?.let { (label, tone) ->
+                        Surface(shape = CircleShape, color = tone.copy(alpha = .12f), contentColor = tone) {
+                            Text(label, Modifier.padding(horizontal = TrailSpace.sm, vertical = TrailSpace.xxs), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
+                        }
                     }
                 }
             }

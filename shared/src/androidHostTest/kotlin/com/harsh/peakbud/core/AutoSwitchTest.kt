@@ -3,6 +3,7 @@ package com.harsh.peakbud.core
 import com.harsh.peakbud.core.model.GeoBounds
 import com.harsh.peakbud.core.model.GeoPoint
 import com.harsh.peakbud.data.regions.AutoSwitch
+import com.harsh.peakbud.data.regions.PackFile
 import com.harsh.peakbud.data.regions.PackKind
 import com.harsh.peakbud.data.regions.RegionPack
 import org.junit.Assert.assertEquals
@@ -53,6 +54,23 @@ class AutoSwitchTest {
 
     @Test fun picksAnAreaWhenNoneIsActive() =
         assertEquals("west", AutoSwitch.choose(GeoPoint(46.25, 7.25), 10.0, null, packs)?.id)
+
+    @Test fun theStandingAreaCountsAsInside() {
+        // Like Zermatt: a tight observer box on two complete 1° tiles, so the standing area reaches far beyond it.
+        fun tile(name: String) = PackFile("terrain/$name", 3601L * 3601 * 2, "0".repeat(64))
+        val zermatt = RegionPack("/regions/zermatt".toPath(), "zermatt", "Zermatt", "1", GeoBounds(45.0, 7.0, 47.0, 8.0),
+            GeoBounds(45.96, 7.72, 46.02, 7.8), 15_000.0, GeoPoint(45.9836, 7.7843), 0.0, "test",
+            listOf(tile("N45E007.hgt"), tile("N46E007.hgt")))
+        val outsideBoxButStandable = GeoPoint(46.3, 7.5)
+        assertTrue(zermatt.canStand(outsideBoxButStandable))
+        assertTrue(AutoSwitch.standDepthM(zermatt, outsideBoxButStandable) > 0)
+        // Walking there with Zermatt active keeps it; arriving from elsewhere switches to it.
+        val elsewhere = pack("elsewhere", GeoBounds(44.0, 9.0, 44.5, 9.5))
+        assertNull(AutoSwitch.choose(outsideBoxButStandable, 10.0, zermatt, listOf(zermatt, elsewhere)))
+        assertEquals("zermatt", AutoSwitch.choose(outsideBoxButStandable, 10.0, elsewhere, listOf(zermatt, elsewhere))?.id)
+        // Past the standing area (view would leave the terrain) it is no longer a candidate.
+        assertTrue(AutoSwitch.standDepthM(zermatt, GeoPoint(46.95, 7.5)) < 0)
+    }
 
     @Test fun depthIsPositiveInsideAndNegativeOutside() {
         val box = GeoBounds(46.0, 7.0, 46.5, 7.5)

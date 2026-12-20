@@ -68,6 +68,10 @@ data class PanoramaState(
     val viewTiles: Set<String> = emptySet(),
     /** The area GPS just switched away from, so Home can offer Undo; cleared by Undo, dismissing, or a manual pick. */
     val switchedFrom: RegionPack? = null,
+    /** Why there is no view from [point] in the active area; shown once, inside the skyline, with ways out. */
+    val spotProblem: SpotProblem? = null,
+    /** One-time hints already used up (see [Hint]); null until DataStore has been read, so none flash for returning users. */
+    val hintsSeen: Set<String>? = null,
 ) {
     val focusedPeak: PeakView? get() = focusedPeakId?.let { id -> scene?.peaks?.firstOrNull { it.peak.id == id } }
     /** Fictional terrain is shown only while demo mode is switched on in Settings. */
@@ -76,7 +80,14 @@ data class PanoramaState(
     val noRegion: Boolean get() = activePack == null && !preferences.demoMode
 }
 
-private class ObservationMessage(message: String) : IllegalArgumentException(message)
+enum class SpotProblem {
+    /** The viewpoint is outside the active area's observer box and standing area ([RegionPack.canStand]). */
+    OUTSIDE_AREA,
+    /** The area has no terrain sample at the viewpoint. */
+    NO_DATA,
+}
+
+private class SpotException(val problem: SpotProblem) : IllegalArgumentException(problem.name)
 
 class PanoramaViewModel(
     private val platform: PlatformServices = AppGraph.services,
@@ -109,6 +120,9 @@ class PanoramaViewModel(
             launch {
                 settings.tutorialSeen.catch { emit(true) }.collect { seen -> mutable.update { it.copy(tutorialSeen = seen) } }
             }
+            launch {
+                settings.hintsSeen.catch { emit(setOf(Hint.DRAG_SKYLINE, Hint.MAP_SELECT)) }.collect { seen -> mutable.update { it.copy(hintsSeen = seen) } }
+            }
             settings.preferences.catch { e -> Telemetry.error("settings read", e); mutable.update { it.copy(message = strings(Str.settings_read_failed)) }; emit(Preferences()) }
                 .collect { value ->
                     val previous = mutable.value.preferences
@@ -137,16 +151,16 @@ class PanoramaViewModel(
         alignment.reset()
         calculation?.cancel()
         val input = mutable.value
-        if (input.noRegion) { mutable.update { it.copy(calculating = false, scene = null, message = null, viewTiles = emptySet()) }; return }
+        if (input.noRegion) { mutable.update { it.copy(calculating = false, scene = null, message = null, spotProblem = null, viewTiles = emptySet()) }; return }
         calculation = viewModelScope.launch {
-            mutable.update { it.copy(calculating = true, scene = null, message = null) }
+            mutable.update { it.copy(calculating = true, scene = null, message = null, spotProblem = null) }
             try {
                 // HGT is a bounded file-backed reader. Keep mixed file/CPU work off Main.
                 val calculationStarted = monotonicMillis()
                 val scene = withContext(Dispatchers.IO) {
                     val context = currentCoroutineContext()
                     val pack = input.activePack
-                    if (pack != null && !pack.observerBounds.contains(input.point)) throw ObservationMessage(strings(Str.you_re_outside_this_hiking_area_pick_an_area_that_covers_where_you_are_or_ch))
+                    if (pack != null && !pack.canStand(input.point)) throw SpotException(SpotProblem.OUTSIDE_AREA)
                     // The active area plus any tiles other installed packs hold around it, each verified before use.
                     val view = pack?.let { store.viewTerrain(it, input.point, input.packs) { context.ensureActive() } }
                     viewKeys = view?.packs.orEmpty().map { it.key }.toSet()
@@ -156,7 +170,7 @@ class PanoramaViewModel(
                     val terrain: Terrain = view?.terrain ?: DemoTerrain()
                     terrain.use {
                         val sample = it.sample(input.point) as? TerrainSample.Valid
-                            ?: throw ObservationMessage(strings(Str.there_s_no_map_data_for_this_spot_choose_a_spot_inside_the_hiking_area))
+                            ?: throw SpotException(SpotProblem.NO_DATA)
                         val observer = Observer(input.point, input.groundOverrideM ?: sample.heightM,
                             input.preferences.phoneHeightM, it.datum, if (input.followingGps) gpsAccuracyM else 0.0,
                             if (pack == null) 0.0 else 10.0)
@@ -190,7 +204,10 @@ class PanoramaViewModel(
                 // Outside-area and no-data cases are expected (require/error); anything else is a bug worth reporting.
                 if (error is IllegalArgumentException || error is IllegalStateException) Telemetry.log("view not calculated: ${error.message}")
                 else Telemetry.error("calculate view", error)
-                mutable.update { it.copy(calculating = false, scene = null, viewTiles = emptySet(), message = (error as? ObservationMessage)?.message ?: strings(Str.couldn_t_work_out_the_view_from_here_please_try_again)) }
+                // A spot problem is explained once, inside the skyline; only unexpected failures use the banner.
+                val problem = (error as? SpotException)?.problem
+                mutable.update { it.copy(calculating = false, scene = null, viewTiles = emptySet(), spotProblem = problem,
+                    message = if (problem != null) null else strings(Str.couldn_t_work_out_the_view_from_here_please_try_again)) }
             }
         }
     }
@@ -222,12 +239,19 @@ class PanoramaViewModel(
         Telemetry.event("tutorial_closed")
         viewModelScope.launch { runCatching { settings.markTutorialSeen() }.onFailure { Telemetry.error("tutorial seen write", it) } }
     }
+    /** A one-time hint was acted on (dragged the skyline, selected a map tile); persisted so it never shows again. */
+    fun markHintSeen(hint: String) {
+        val seen = mutable.value.hintsSeen ?: return
+        if (hint in seen) return
+        mutable.update { it.copy(hintsSeen = seen + hint) }
+        viewModelScope.launch { runCatching { settings.markHintSeen(hint) }.onFailure { Telemetry.error("hint seen write", it) } }
+    }
     /** Warm the terrain prediction for the current direction while the Camera tab is open. */
     fun prefetchAlignment(hfovDeg: Double?) {
         val input = mutable.value
         val pack = input.activePack ?: return
         val pose = input.cameraPose ?: return
-        if (hfovDeg == null || hfovDeg !in 20.0..120.0 || !pack.observerBounds.contains(input.point)) return
+        if (hfovDeg == null || hfovDeg !in 20.0..120.0 || !pack.canStand(input.point)) return
         alignment.prefetch(CameraAlignmentController.Target(pack, input.point, input.groundOverrideM ?: input.scene?.observer?.groundHeightM,
             input.preferences.phoneHeightM, hfovDeg), pose.heading)
     }
@@ -242,13 +266,14 @@ class PanoramaViewModel(
         alignment.reset()
         yawTrim = 0.0
         lastSmoothedHeading = null
-        lastGpsPoint = null
+        val here = standingPoint(pack, mutable.value)
+        lastGpsPoint = here
         Telemetry.event("region_open", "region" to (pack?.id ?: "demo"))
-        mutable.update { it.copy(switchedFrom = null) }
         Telemetry.key("region", pack?.id ?: "none")
-        mutable.update { it.copy(activePack = pack, point = pack?.viewpoint ?: DemoTerrain.VIEWPOINT,
-            heading = pack?.headingDeg ?: 350.0, groundOverrideM = null, followingGps = false, followingCompass = false,
-            gpsStatus = null, gpsFresh = false, cameraPose = null, compassStatus = null, message = null, labelTrim = 0.0, focusedPeakId = null) }
+        mutable.update { it.copy(activePack = pack, point = here ?: pack?.viewpoint ?: DemoTerrain.VIEWPOINT,
+            heading = pack?.headingDeg ?: 350.0, groundOverrideM = null, followingGps = here != null, followingCompass = false,
+            gpsStatus = if (here != null) it.gpsStatus else null, gpsFresh = here != null && it.gpsFresh,
+            cameraPose = null, compassStatus = null, message = null, labelTrim = 0.0, focusedPeakId = null, switchedFrom = null) }
         recalculate()
         viewModelScope.launch { runCatching { settings.selectRegion(pack?.key) } }
     }
@@ -266,7 +291,7 @@ class PanoramaViewModel(
         recalculate()
         viewModelScope.launch { runCatching { settings.selectRegion(pack.key) } }
     }
-    /** Undo an automatic switch: go back and stop following GPS, so it does not switch again straight away. */
+    /** Undo an automatic switch: go back. Following continues only if the old area still covers the fix, so it does not switch again straight away. */
     fun undoAutoSwitch() { mutable.value.switchedFrom?.takeIf { it.key != mutable.value.activePack?.key }?.let(::selectRegion) ?: dismissAutoSwitch() }
     fun dismissAutoSwitch() { mutable.update { it.copy(switchedFrom = null) } }
     fun focus(peakId: String?) { mutable.update { it.copy(focusedPeakId = peakId) } }
@@ -336,7 +361,6 @@ class PanoramaViewModel(
             mutable.update { it.copy(gpsFresh = false, gpsStatus = strings(Str.location_is_s_old_updating , age)) }
         }
     }
-    fun stopGps() { alignment.reset(); mutable.update { it.copy(followingGps = false) } }
     fun gps(status: LocationStatus) {
         if (!mutable.value.followingGps) return
         when (status) {
@@ -533,12 +557,20 @@ class PanoramaViewModel(
     }
 }
 
+/**
+ * Opening [pack] while the phone's location is followed and stands inside it keeps following: the view is from the
+ * current fix (returned), so downloading or switching to the area you are in never turns location off. Otherwise null:
+ * the pack's own viewpoint is used and location following stops.
+ */
+internal fun standingPoint(pack: RegionPack?, state: PanoramaState): GeoPoint? =
+    state.gpsFix?.point?.takeIf { pack != null && state.followingGps && pack.canStand(it) }
+
 /** The camera screen and the matcher must refer to a current, tracked observer and pose. */
 internal fun PanoramaState.alignmentBlocker(hfovDeg: Double?): AlignmentProblem? = when {
     activePack == null -> AlignmentProblem.NO_TERRAIN
     hfovDeg == null || hfovDeg !in 20.0..120.0 -> AlignmentProblem.NO_CAMERA
     !followingGps || !gpsFresh || gpsFix == null || gpsFix.accuracyM > 50 -> AlignmentProblem.ROUGH_LOCATION
     !followingCompass || cameraPose == null -> AlignmentProblem.HOLD_UPRIGHT
-    !activePack.observerBounds.contains(point) -> AlignmentProblem.NO_TERRAIN
+    !activePack.canStand(point) -> AlignmentProblem.NO_TERRAIN
     else -> null
 }

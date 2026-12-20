@@ -29,8 +29,12 @@ import com.harsh.peakbud.core.sky.Sun
 import kotlin.math.*
 
 @Composable
+/**
+ * [dragHint] adds "drag to look around" to the caption until the user has dragged once ([onDragged]); after that the
+ * caption only says how far peaks are shown. Stretched heights are explained in the info dialog, not the caption.
+ */
 fun PanoramaCanvas(state: PanoramaState, modifier: Modifier, onPan: (Double) -> Unit, onPeak: (PeakView) -> Unit, onZoom: (Float) -> Unit = {},
-                   compassStartInset: androidx.compose.ui.unit.Dp = TrailSpace.none) {
+                   compassStartInset: androidx.compose.ui.unit.Dp = TrailSpace.none, dragHint: Boolean = false, onDragged: () -> Unit = {}) {
     val strings = rememberTrailStrings()
     val palette = LocalTrailSceneColors.current
     val type = peakLabelTypography()
@@ -39,6 +43,7 @@ fun PanoramaCanvas(state: PanoramaState, modifier: Modifier, onPan: (Double) -> 
     val pan by rememberUpdatedState(onPan)
     val select by rememberUpdatedState(onPeak)
     val zoom by rememberUpdatedState(onZoom)
+    val dragged by rememberUpdatedState(onDragged)
     // A viewport fraction preserves the framing across layout and orientation changes.
     var verticalOffset by rememberSaveable(state.activePack?.key, state.isDemo) { mutableFloatStateOf(0f) }
     // Following the phone's direction also follows its tilt while it is held up (TiltFollow), if the setting is on.
@@ -72,6 +77,7 @@ fun PanoramaCanvas(state: PanoramaState, modifier: Modifier, onPan: (Double) -> 
         .semantics { contentDescription = strings(Str.mountain_panorama_drag_horizontally_to_look_around_peak_details_are_also_ava) }
         // Drag in either direction; two fingers can pan and pinch together.
         .pointerInput(Unit) { detectTransformGestures { _, panBy, zoomBy, _ ->
+            if (panBy != Offset.Zero) dragged()
             if (panBy.x != 0f && size.width > 0) pan(-panBy.x / size.width * currentState.fov)
             if (panBy.y != 0f && size.height > 0) {
                 verticalOffset = (verticalOffset + panBy.y / size.height).coerceIn(-.75f, .75f)
@@ -95,7 +101,6 @@ fun PanoramaCanvas(state: PanoramaState, modifier: Modifier, onPan: (Double) -> 
         // Fit at the default field of view, then magnify both axes together. Refitting at
         // the current zoom would shrink the terrain and cancel vertical magnification.
         val pxPerDeg = PanoramaProjector.fittedPxPerDeg(window, topY, bottomY, 100.0, w, fitEntireWindow = true) * (100.0 / state.fov)
-        val verticalScale = pxPerDeg / (w / state.fov)
         val centreDeg = (window.lowDeg + window.highDeg) / 2
         // Looking up moves the drawing down at true angular scale (as panning sideways does), not the stretched height
         // scale: with heights ×8 a 12° tilt would otherwise push the whole skyline off screen. Everything drawn shifts
@@ -195,8 +200,8 @@ fun PanoramaCanvas(state: PanoramaState, modifier: Modifier, onPan: (Double) -> 
             if (y > skylineAtEdge - (TrailSpace.xxs).toPx()) continue
             if (occupied.none { it.overlaps(box) }) text.draw(this, label, (TrailSpace.md).toPx(), y - (TrailCanvas.marker).toPx(), type.axisPx, palette.axis)
         }
-        val baseCaption = if (state.isDemo) strings(Str.demo_landscape_drag_to_look_around) else strings(Str.showing_peaks_up_to_km_drag_to_look_around , distance(state.scene?.radiusM ?: state.activePack?.radiusM ?: 0.0, state, strings))
-        val bottom = if (verticalScale > 1.2) strings(Str.heights_stretched_caption, baseCaption, formatUs("%.1f", verticalScale)) else baseCaption
+        val range = if (state.isDemo) strings(Str.demo_landscape) else strings(Str.peaks_up_to, roundedDistance(state.scene?.radiusM ?: state.activePack?.radiusM ?: 0.0, state, strings))
+        val bottom = if (dragHint) strings(Str.caption_drag_to_look_around, range) else range
         val footer = text.ellipsize(bottom, type.axisPx, w - TrailCanvas.labelPadding.toPx() * 2)
         val footerTop = h - footerHeight - TrailSpace.xs.toPx()
         drawRoundRect(palette.labelSurface, Offset(TrailSpace.sm.toPx(), footerTop),

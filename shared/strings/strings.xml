@@ -1,5 +1,4 @@
 <resources>
-    <string name="region_download_storage_range">%1$s download · %2$s on device · peaks up to %3$s away</string>
     <string name="storage_gb">%1$.1f GB</string>
     <string name="storage_mb">%1$d MB</string>
     <string name="progress_reuse_terrain">Using saved terrain (%1$d of %2$d)…</string>
@@ -7,12 +6,7 @@
     <string name="nudge_right">1° ›</string>
     <string name="enter_full_screen">Full screen</string>
     <string name="exit_full_screen">Exit full screen</string>
-    <string name="camera_location_metadata">Camera location metadata</string>
-    <string name="camera_coordinates">Lat %1$s° · Lon %2$s°</string>
-    <string name="camera_coordinates_waiting">Lat / Lon · waiting for GPS…</string>
-    <string name="camera_coordinates_off">Lat / Lon · location is off</string>
     <string name="camera_last_known_location">Last known location</string>
-    <string name="camera_altitude">Altitude %1$s</string>
     <string name="app_name">PeakBud</string>
     <string name="splash_made_by">Made with ❤️ by musa_fir</string>
     <string name="splash_version">Version %1$s</string>
@@ -72,9 +66,6 @@
     <string name="regions">Regions</string>
     <string name="location_off">Location off</string>
     <string name="finding_your_location">Finding your location…</string>
-    <string name="following_your_phone">Following your phone</string>
-    <string name="drag_to_turn">Drag to turn</string>
-    <string name="locate">Locate</string>
     <string name="hide_details">Hide details</string>
     <string name="show_details">Show details</string>
     <string name="compass_2">compass</string>
@@ -95,7 +86,6 @@
     <string name="tracing_the_ridgelines">Tracing the ridgelines…</string>
     <string name="pick_a_hiking_area_to_see_the_mountains_around_you">Pick a hiking area to see the mountains around you.</string>
     <string name="choose_region">Choose region</string>
-    <string name="this_spot_is_outside_the_hiking_area_choose_a_spot_inside_it">This spot is outside the hiking area. Choose a spot inside it.</string>
     <string name="my_location">My location</string>
     <string name="choose_spot">Choose spot</string>
     <string name="width">Width</string>
@@ -107,7 +97,6 @@
     <string name="finding_nearby_peaks">Finding nearby peaks…</string>
     <string name="choose_a_hiking_area_in_regions_to_list_its_peaks">Choose a hiking area in Regions to list its peaks.</string>
     <string name="no_peaks_found_from_this_spot">No peaks found from this spot.</string>
-    <string name="in_view">In view</string>
     <string name="maybe">Maybe</string>
     <string name="hidden">Hidden</string>
     <string name="no_data">No data</string>
@@ -116,9 +105,7 @@
     <string name="cancel">Cancel</string>
     <string name="no_hiking_areas_match">No hiking areas match \"%1$s\".</string>
     <string name="downloaded">Downloaded</string>
-    <string name="peaks_up_to_km_away">Peaks up to %1$s away</string>
     <string name="in_use">In use</string>
-    <string name="ready">Ready</string>
     <string name="map_credits">Map credits</string>
     <string name="open">Open</string>
     <string name="use">Use</string>
@@ -194,8 +181,6 @@
     <string name="couldn_t_start_the_camera_check_camera_access_in_android_settings_or_use_hom">Couldn\'t start the camera. Check camera access in Android settings, or use Home.</string>
     <string name="live_mountain_peak_labels_details_are_also_available_in_peaks">Live mountain peak labels. Details are also available in Peaks.</string>
     <string name="mountain_panorama_drag_horizontally_to_look_around_peak_details_are_also_ava">Mountain panorama. Drag sideways to look around, drag up or down to move the view, and pinch to zoom in or out. Peak details are also available in the Peaks tab.</string>
-    <string name="demo_landscape_drag_to_look_around">Demo landscape · drag to look around</string>
-    <string name="showing_peaks_up_to_km_drag_to_look_around">Peaks up to %1$s · drag to look around</string>
     <string name="turn_on_precise_location_so_peak_labels_line_up_you_can_also_choose_a_spot_o">Turn on precise location so peak labels line up. You can also choose a spot on Home.</string>
     <string name="location_is_off_turn_it_on_in_android_settings">Location is off. Turn it on in Android settings.</string>
     <string name="finding_your_location_open_sky_helps">Finding your location. Open sky helps.</string>
@@ -206,7 +191,6 @@
     <string name="compass_and_motion_sensors">compass and motion sensors</string>
     <string name="compass_and_tilt_sensor">compass and tilt sensor</string>
     <string name="couldn_t_start_the_compass_drag_the_view_on_home_to_look_around">Couldn\'t start the compass. Drag the view on Home to look around.</string>
-    <string name="you_re_outside_this_hiking_area_pick_an_area_that_covers_where_you_are_or_ch">You\'re outside this hiking area. Pick an area that covers where you are, or choose a spot inside it on Home.</string>
     <string name="there_s_no_map_data_for_this_spot_choose_a_spot_inside_the_hiking_area">There\'s no map data for this spot. Choose a spot inside the hiking area.</string>
     <string name="couldn_t_work_out_the_view_from_here_please_try_again">Couldn\'t work out the view from here. Please try again.</string>
     <string name="peakbud_needs_precise_location_to_line_up_peaks_turn_it_on_in_android_settin">PeakBud needs precise location to line up peaks. Turn it on in Android settings, or choose a spot on Home.</string>
@@ -217,7 +201,7 @@
     <string name="cancelling">Cancelling…</string>
     <string name="removing_paused_download">Removing paused download…</string>
     <string name="appearance">Appearance</string>
-    <string name="theme_system">Use device setting</string>
+    <string name="theme_system">Device</string>
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>
     <string name="appearance_description">Choose the app appearance. Camera labels stay readable in every mode.</string>
@@ -251,8 +235,6 @@
     <string name="region_delete_failed">Couldn\'t delete this hiking area. Please try again.</string>
     <string name="download_discard_failed">Couldn\'t remove the paused download. Please try again.</string>
     <string name="region_download_failed">Couldn\'t install this area. Check your connection and free storage, then resume the download.</string>
-    <string name="bearing_unknown">---°</string>
-    <string name="region_subtitle">%1$s · %2$s</string>
     <string name="peak_label_detail">%1$s · %2$s</string>
     <string name="approximate_height">About %1$s</string>
     <!-- Camera alignment -->
@@ -321,19 +303,17 @@
     <string name="home_info_strip_title">Strip along the top</string>
     <string name="home_info_strip">The direction you\'re looking. N is north and the numbers are compass bearings; the small mark in the middle is straight ahead.</string>
     <string name="home_info_lines_title">Lines on the left</string>
-    <string name="home_info_lines">How high above level something appears. 0° is eye level; 10° is about a fist held at arm\'s length. On gentle terrain heights are stretched so hills stay visible (the caption shows "heights ×2" for example); the angle lines always show true angles.</string>
+    <string name="home_info_lines">How high above level something appears. 0° is eye level; 10° is about a fist held at arm\'s length. On gentle terrain heights are stretched so hills stay visible; the angle lines always show true angles.</string>
     <string name="home_info_labels_title">Peak labels</string>
     <string name="home_info_labels">Name and height. An amber label on a dashed line means a nearer ridge might hide the peak. An outlined height is estimated from the map because no published height is known. Tap a label for details.</string>
     <string name="home_info_controls_title">Controls</string>
-    <string name="home_info_controls">Drag sideways to look around, drag up or down to move the view, and pinch to zoom in or out. The round buttons: locate puts you at your GPS position, the compass turns the view as you turn your phone (and, held up, tilts it as you tilt the phone), and the pin lets you look from another spot in the area. A filled button is on.</string>
+    <string name="home_info_controls">Drag sideways to look around, drag up or down to move the view, and pinch to zoom in or out. The round buttons: locate puts you at your GPS position (tap it again to find yourself anew), and the compass turns the view as you turn your phone (and, held up, tilts it as you tilt the phone). A filled button is on. The ⋮ button holds Share, Choose spot to look from another spot in the area, and this guide. Tap your place at the top for location details.</string>
     <string name="got_it">Got it</string>
     <string name="use_my_location_chip">Use my location</string>
     <string name="follow_phone">Follow phone</string>
-    <string name="heights_stretched_caption">%1$s · heights ×%2$s</string>
     <string name="demo_viewpoint">Demo viewpoint · your real location isn\'t used</string>
-    <string name="limited_area_coverage">Our ready-made areas cover selected places. Download your own area for anywhere else we support.</string>
     <string name="download_an_area">Download an area</string>
-    <string name="area_search_intro">Search for your destination or enter latitude, longitude. PeakBud fetches terrain and available peak names for a 30 km view, then saves the area for offline use.</string>
+    <string name="area_search_intro">For anywhere the ready-made areas don\'t cover: search for your destination or enter latitude, longitude. PeakBud fetches terrain and available peak names for a 30 km view, then saves the area for offline use.</string>
     <string name="area_place_query">Place or coordinates</string>
     <string name="area_search_action">Search places</string>
     <string name="area_use_location">My location</string>
@@ -361,7 +341,6 @@
     <string name="far_view_names_unavailable">Distant terrain is saved, but the peak-name service was unavailable. Delete the far view and download it again later to add far peak names.</string>
     <string name="switched_area">You\'re in %1$s now, so Home switched to it</string>
     <string name="coverage_map">Coverage map</string>
-    <string name="coverage_map_detail">See what\'s downloaded and in use, and download more by tapping the map</string>
     <string name="back">Back</string>
     <string name="map_attribution">Map data © OpenStreetMap contributors, SRTM | Map style © OpenTopoMap (CC-BY-SA)</string>
     <string name="map_unavailable_offline">Map unavailable offline</string>
@@ -398,4 +377,13 @@
         <item quantity="one">%1$d tile selected</item>
         <item quantity="other">%1$d tiles selected</item>
     </plurals>
+    <string name="location_details">Location details</string>
+    <string name="more_view_options">More view options</string>
+    <string name="outside_area">This spot is outside %1$s. Choose an area that covers it, or a spot inside this one.</string>
+    <string name="peaks_up_to">Peaks up to %1$s</string>
+    <string name="caption_drag_to_look_around">%1$s · drag to look around</string>
+    <string name="distance_kilometres_whole">%1$d km</string>
+    <string name="distance_miles_whole">%1$d mi</string>
+    <string name="legend">Legend</string>
+    <string name="area_country_and_range">%1$s · peaks up to %2$s</string>
 </resources>

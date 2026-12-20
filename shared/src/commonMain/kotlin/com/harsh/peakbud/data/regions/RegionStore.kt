@@ -39,6 +39,44 @@ data class RegionPack(
 ) {
     val key: String get() = directory.name
     val terrainBytes: Long get() = files.filter { it.path.endsWith(".hgt") }.sumOf { it.size }
+
+    /**
+     * Where a full view still fits inside this pack's own terrain: [bounds] inset by [radiusM]. Catalogue observer boxes
+     * are drawn tight around a few trailheads (Zermatt's ends at 46.02°N, the village is at 46.0207°N), while the
+     * terrain usually reaches much further, so standing a few hundred metres outside the box is fine. Null for far-view
+     * packs, when the inset collapses, or when a tile inside [bounds] is missing (then only [observerBounds] is trusted).
+     */
+    val standingBounds: GeoBounds? by lazy {
+        if (kind != PackKind.AREA) return@lazy null
+        val paths = files.mapTo(HashSet()) { it.path }
+        standingArea(bounds, radiusM)?.takeIf { tilesComplete(bounds) { name -> "terrain/$name" in paths } }
+    }
+
+    /** Whether the view from [point] can be worked out from this area: inside its observer box or its [standingBounds]. */
+    fun canStand(point: GeoPoint): Boolean = kind == PackKind.AREA && (observerBounds.contains(point) || standingBounds?.contains(point) == true)
+}
+
+/**
+ * [terrain] shrunk by [radiusM] on every side, so a circle of that radius around any point inside stays on the terrain.
+ * The angular margin adds 1″ for sample rounding; the longitude margin uses the larger |latitude| of the inset box, where
+ * a degree of longitude is shortest. Null when nothing is left.
+ */
+/** Whether [has] holds every 1° tile (by name, like N46E007.hgt) that [bounds] touches. */
+internal fun tilesComplete(bounds: GeoBounds, has: (String) -> Boolean): Boolean =
+    (floor(bounds.south).toInt() until ceil(bounds.north).toInt()).all { lat ->
+        (floor(bounds.west).toInt() until ceil(bounds.east).toInt()).all { lon -> has(HgtTerrain.tileName(lat, lon)) }
+    }
+
+fun standingArea(terrain: GeoBounds, radiusM: Double): GeoBounds? {
+    val angular = toDegrees(radiusM / Geography.EARTH_RADIUS_M) + 1.0 / 3600
+    val south = terrain.south + angular; val north = terrain.north - angular
+    if (south >= north) return null
+    val cosLat = cos(toRadians(max(abs(south), abs(north))))
+    if (cosLat <= 0) return null
+    val lonMargin = angular / cosLat
+    val west = terrain.west + lonMargin; val east = terrain.east - lonMargin
+    if (west >= east) return null
+    return GeoBounds(south, west, north, east)
 }
 
 /**
