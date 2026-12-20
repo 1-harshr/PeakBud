@@ -154,6 +154,8 @@ class AreaInstaller(
                 |1 arc-second and stored at 3 arc-seconds (every third sample) on this device.
                 |Terrain: https://registry.opendata.aws/terrain-tiles/
                 |Catalogue-pinned tiles were checked against their pinned checksum; others record local hashes at installation.
+                |Distant tiles were chosen by what may be seen from the area, using a relief summary built from USGS GMTED2010
+                |(public domain): https://www.usgs.gov/coastal-changes-and-impacts/gmted2010
                 |Peak data © OpenStreetMap contributors, ODbL: https://www.openstreetmap.org/copyright
                 |Peak-name service completed: $namesAvailable
                 |
@@ -197,7 +199,7 @@ class AreaInstaller(
             val manifest = buildJsonObject {
                 put("schemaVersion", 1); put("kind", "far"); put("extends", area.id)
                 put("id", "far-" + area.id.take(60)); put("name", plan.name); put("version", "1")
-                put("horizontalCrs", "EPSG:4326"); put("verticalDatum", "EGM96"); put("radiusM", FarView.RADIUS_M)
+                put("horizontalCrs", "EPSG:4326"); put("verticalDatum", "EGM96"); put("radiusM", plan.reachM)
                 put("observerBounds", Vicinity.bounds(area.observerBounds)); put("terrainBounds", Vicinity.bounds(plan.terrain))
                 put("viewpoint", buildJsonObject { put("latitude", area.viewpoint.latitude); put("longitude", area.viewpoint.longitude) })
                 put("source", "Mapzen/Tilezen Skadi (3″ from 1″); OpenStreetMap contributors (ODbL)"); put("files", JsonArray(files))

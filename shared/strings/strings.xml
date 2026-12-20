@@ -329,10 +329,12 @@
     <string name="progress_download_unknown">Downloading %1$s · %2$d MB received · tile %3$d of %4$d</string>
     <string name="area_names_unavailable">Your terrain is saved, but the peak-name service was unavailable. You can explore the skyline now; download this area again later to retry the names.</string>
     <string name="extend_view">Extend view distance</string>
-    <string name="extend_view_intro">See and name mountains up to 150 km away from %1$s. PeakBud downloads only the distant terrain that isn\'t on this phone yet, keeps it at lower detail, and adds the far peak names. It\'s saved separately, so you can delete it on its own.</string>
+    <string name="extend_view_intro">From %1$s you may see mountains up to %2$s away. PeakBud downloads only the distant terrain that could be in view and isn\'t on this phone yet, keeps it at lower detail, and adds the far peak names. It\'s saved separately, so you can delete it on its own.</string>
     <string name="extend_view_size">%1$d distant tiles · %2$s download · %3$s on device</string>
     <string name="extend_view_size_estimate">%1$d distant tiles · about %2$s download · %3$s on device</string>
-    <string name="extend_view_nothing_missing">All terrain within 120 km of %1$s is already on this phone, so distant mountains already show where it reaches.</string>
+    <string name="extend_view_nothing_missing">Everything you may see from %1$s is already on this phone, so distant mountains already show.</string>
+    <string name="extend_view_working">Working out how far you can see from %1$s…</string>
+    <string name="far_offer">You may see mountains up to %1$s away from here. Add the distant terrain (about %2$s)?</string>
     <string name="extend_view_action">Download</string>
     <string name="far_view_name">Far view · %1$s</string>
     <string name="far_view_subtitle">Distant terrain and peaks for the view from %1$s</string>
