@@ -181,6 +181,15 @@ fun PeakBudApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, rea
                     }
                 }
             }
+            state.switchedFrom?.let { _ ->
+                Surface(color = MaterialTheme.colorScheme.secondaryContainer, contentColor = MaterialTheme.colorScheme.onSecondaryContainer, shape = MaterialTheme.shapes.medium) {
+                    Row(Modifier.padding(start = TrailSpace.lg, top = TrailSpace.xxs, bottom = TrailSpace.xxs), verticalAlignment = Alignment.CenterVertically) {
+                        Text(strings(Str.switched_area, state.activePack?.name.orEmpty()), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                        TextButton(onClick = model::undoAutoSwitch) { Text(strings(Str.undo)) }
+                        IconButton(onClick = model::dismissAutoSwitch) { Icon(painterResource(Res.drawable.ic_close), contentDescription = strings(Str.dismiss)) }
+                    }
+                }
+            }
             when (tab) {
                 // The bearing is on the skyline's compass ruler and location detail sits behind the header, so the skyline
                 // gets the whole height.

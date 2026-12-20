@@ -339,6 +339,7 @@
     <string name="far_view_ready">Distant terrain is ready. Home now shows mountains up to %1$s away where it reaches.</string>
     <string name="far_view_failed">Couldn\'t download the distant terrain. Check your connection and free storage, then try again. Completed tile transfers are kept for retry.</string>
     <string name="far_view_names_unavailable">Distant terrain is saved, but the peak-name service was unavailable. Delete the far view and download it again later to add far peak names.</string>
+    <string name="switched_area">You\'re in %1$s now, so Home switched to it</string>
     <string name="coverage_map">Coverage map</string>
     <string name="back">Back</string>
     <string name="map_attribution">Map data © OpenStreetMap contributors, SRTM | Map style © OpenTopoMap (CC-BY-SA)</string>

@@ -66,6 +66,8 @@ data class PanoramaState(
     val focusedPeakId: String? = null,
     /** 1° tiles (like N30E079.hgt) the current view reads, from the terrain pool; the coverage map marks them in use. */
     val viewTiles: Set<String> = emptySet(),
+    /** The area GPS just switched away from, so Home can offer Undo; cleared by Undo, dismissing, or a manual pick. */
+    val switchedFrom: RegionPack? = null,
     /** Why there is no view from [point] in the active area; shown once, inside the skyline, with ways out. */
     val spotProblem: SpotProblem? = null,
     /** One-time hints already used up (see [Hint]); null until DataStore has been read, so none flash for returning users. */
@@ -271,10 +273,27 @@ class PanoramaViewModel(
         mutable.update { it.copy(activePack = pack, point = here ?: pack?.viewpoint ?: DemoTerrain.VIEWPOINT,
             heading = pack?.headingDeg ?: 350.0, groundOverrideM = null, followingGps = here != null, followingCompass = false,
             gpsStatus = if (here != null) it.gpsStatus else null, gpsFresh = here != null && it.gpsFresh,
-            cameraPose = null, compassStatus = null, message = null, labelTrim = 0.0, focusedPeakId = null) }
+            cameraPose = null, compassStatus = null, message = null, labelTrim = 0.0, focusedPeakId = null, switchedFrom = null) }
         recalculate()
         viewModelScope.launch { runCatching { settings.selectRegion(pack?.key) } }
     }
+    /** GPS moved the phone into another downloaded area: use it without leaving GPS or compass following. */
+    private fun switchArea(pack: RegionPack, point: GeoPoint) {
+        val previous = mutable.value.activePack
+        calculation?.cancel()
+        alignment.reset()
+        yawTrim = 0.0
+        lastGpsPoint = point
+        Telemetry.event("region_auto_switch", "region" to pack.id)
+        Telemetry.key("region", pack.id)
+        mutable.update { it.copy(activePack = pack, point = point, groundOverrideM = null, cameraPose = null, labelTrim = 0.0,
+            focusedPeakId = null, switchedFrom = previous ?: pack) }
+        recalculate()
+        viewModelScope.launch { runCatching { settings.selectRegion(pack.key) } }
+    }
+    /** Undo an automatic switch: go back. Following continues only if the old area still covers the fix, so it does not switch again straight away. */
+    fun undoAutoSwitch() { mutable.value.switchedFrom?.takeIf { it.key != mutable.value.activePack?.key }?.let(::selectRegion) ?: dismissAutoSwitch() }
+    fun dismissAutoSwitch() { mutable.update { it.copy(switchedFrom = null) } }
     fun focus(peakId: String?) { mutable.update { it.copy(focusedPeakId = peakId) } }
     fun pan(degrees: Double) {
         mutable.update { it.copy(heading = Geography.wrap360(it.heading + degrees), followingCompass = false) }
@@ -365,6 +384,9 @@ class PanoramaViewModel(
                     }
                 }
                 if (mutable.value.isDemo) return // Keep fictional terrain at its fictional viewpoint.
+                AutoSwitch.choose(fix.point, fix.accuracyM.toDouble(), mutable.value.activePack, mutable.value.packs)?.let { next ->
+                    switchArea(next, fix.point); return
+                }
                 val previous = lastGpsPoint
                 if (previous == null || Geography.distance(previous, fix.point) >= maxOf(30.0, gpsAccuracyM)) {
                     lastGpsPoint = fix.point
