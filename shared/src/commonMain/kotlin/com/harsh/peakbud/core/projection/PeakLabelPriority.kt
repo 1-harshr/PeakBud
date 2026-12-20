@@ -23,3 +23,31 @@ fun Iterable<PeakView>.toLabel(showUncertain: Boolean, focusedId: String?): List
     val rest = filter { it.peak.id != focusedId && (it.visibility == Visibility.TERRAIN_VISIBLE || showUncertain && it.visibility == Visibility.UNCERTAIN) }
     return listOfNotNull(focused) + rest.inLabelPriority()
 }
+
+/**
+ * The peaks Simple mode shows: the ones relevant to a casual user. For now that means peaks the terrain says are in view
+ * ([Visibility.TERRAIN_VISIBLE]) whose summit appears at or above eye level ([PeakView.elevationDeg] >= 0°, the engine's
+ * angle from the observer with curvature and refraction, so a slightly higher summit far away that sinks below the
+ * horizon is left out). On a summit or ridge top few peaks rise above you, so when fewer than [MIN_SIMPLE_PEAKS] qualify
+ * the [FALLBACK_SIMPLE_PEAKS] highest visible peaks (by summit height) are shown instead, keeping the main landmarks.
+ *
+ * This definition is a product choice and open to change; Home labels, the Peaks list and Camera labels all use it.
+ */
+fun simplePeaks(peaks: Iterable<PeakView>): List<PeakView> {
+    val visible = peaks.filter { it.visibility == Visibility.TERRAIN_VISIBLE }
+    val aboveEyeLevel = visible.filter { (it.elevationDeg ?: return@filter false) >= 0.0 }
+    if (aboveEyeLevel.size >= MIN_SIMPLE_PEAKS) return aboveEyeLevel
+    return visible.sortedByDescending { it.peak.publishedHeightM ?: it.geometryHeightM ?: Double.NEGATIVE_INFINITY }.take(FALLBACK_SIMPLE_PEAKS)
+}
+const val MIN_SIMPLE_PEAKS = 3
+const val FALLBACK_SIMPLE_PEAKS = 5
+
+/**
+ * Peaks to label in either mode. Simple mode labels only [simplePeaks] (a focused peak only if it is one of them); Full
+ * mode is [toLabel] with the user's own choices.
+ */
+fun Iterable<PeakView>.toLabel(showUncertain: Boolean, focusedId: String?, simple: Boolean): List<PeakView> =
+    if (simple) simplePeaks(this).toLabel(showUncertain = false, focusedId) else toLabel(showUncertain, focusedId)
+
+/** Simple mode's Peaks list: [simplePeaks], nearest first. */
+fun Iterable<PeakView>.simplePeakList(): List<PeakView> = simplePeaks(this).sortedBy { it.distanceM }

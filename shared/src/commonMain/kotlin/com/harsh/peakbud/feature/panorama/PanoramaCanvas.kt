@@ -59,9 +59,9 @@ fun PanoramaCanvas(state: PanoramaState, modifier: Modifier, onPan: (Double) -> 
             tiltGate.snapTo(0f)
         }
     }
-    val outline = remember(state.scene, state.preferences.showUncertain, state.focusedPeakId) {
+    val outline = remember(state.scene, state.preferences.showUncertain, state.preferences.simpleMode, state.focusedPeakId) {
         PanoramaOutline.build(state.scene?.horizon.orEmpty(),
-            state.scene?.peaks.orEmpty().toLabel(state.preferences.showUncertain, state.focusedPeakId), state.focusedPeakId)
+            state.scene?.peaks.orEmpty().toLabel(state.preferences.showUncertain, state.focusedPeakId, state.preferences.simpleMode), state.focusedPeakId)
     }
     // Fit the terrain, labelled peaks and eye-level horizon together, easing as you pan.
     val target = remember(outline, state.heading, state.fov) {
