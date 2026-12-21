@@ -514,7 +514,8 @@ class PanoramaViewModel(
      */
     private fun offerFarView(pack: RegionPack, point: GeoPoint) {
         val input = mutable.value
-        if (pack.kind != PackKind.AREA || input.isDemo) return
+        // Simple mode has no far views to manage in Regions, so it isn't offered there.
+        if (pack.kind != PackKind.AREA || input.isDemo || input.preferences.simpleMode) { mutable.update { it.copy(farOffer = null) }; return }
         val seen = input.hintsSeen ?: return
         if (Hint.farView(pack.key) in seen) { mutable.update { it.copy(farOffer = null) }; return }
         val packs = input.packs.map { it.key }.toSet()
