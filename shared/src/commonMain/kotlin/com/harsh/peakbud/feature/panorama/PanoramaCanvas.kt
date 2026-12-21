@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.contentDescription
@@ -37,6 +38,10 @@ fun PanoramaCanvas(state: PanoramaState, modifier: Modifier, onPan: (Double) -> 
                    compassStartInset: androidx.compose.ui.unit.Dp = TrailSpace.none, dragHint: Boolean = false, onDragged: () -> Unit = {}) {
     val strings = rememberTrailStrings()
     val palette = LocalTrailSceneColors.current
+    // Classic draws everything; the Simple UI's theme turns the extras off (see SceneChrome).
+    val chrome = com.harsh.peakbud.ui.simple.theme.LocalSceneChrome.current
+    // Keeps the Simple eye-line label clear of the navigation rail and a side camera cutout in landscape.
+    val safeLeft = with(androidx.compose.ui.platform.LocalDensity.current) { com.harsh.peakbud.ui.simple.theme.LocalViewStartInset.current.toPx() }
     val type = peakLabelTypography()
     val hits = remember { mutableListOf<Pair<Rect, PeakView>>() }
     val currentState by rememberUpdatedState(state)
@@ -59,9 +64,22 @@ fun PanoramaCanvas(state: PanoramaState, modifier: Modifier, onPan: (Double) -> 
             tiltGate.snapTo(0f)
         }
     }
-    val outline = remember(state.scene, state.preferences.showUncertain, state.preferences.simpleMode, state.focusedPeakId) {
+    val outline = remember(state.scene, state.preferences.showUncertain, state.preferences.simpleMode, state.focusedPeakId, state.preferences.heightFilter, chrome) {
         PanoramaOutline.build(state.scene?.horizon.orEmpty(),
-            state.scene?.peaks.orEmpty().toLabel(state.preferences.showUncertain, state.focusedPeakId, state.preferences.simpleMode), state.focusedPeakId)
+            // The Simple UI labels the peaks its height filter keeps; Classic its own choice, as before.
+            if (chrome.simplePins != null) com.harsh.peakbud.ui.simple.simpleUiLabels(state.scene, state.preferences.heightFilter, state.focusedPeakId)
+            else state.scene?.peaks.orEmpty().toLabel(state.preferences.showUncertain, state.focusedPeakId, state.preferences.simpleMode), state.focusedPeakId)
+    }
+    // Simple UI: ridges by distance band, drawn far to near (core/projection/DepthLayers). Classic keeps one fill.
+    val depthLayers = remember(outline, state.scene, chrome) {
+        if (chrome.depth == null) emptyList()
+        else state.scene?.let { scene -> scene.depth?.let { com.harsh.peakbud.core.projection.DepthLayers.bands(scene.horizon, it, outline.horizon) } }.orEmpty()
+    }
+    // Per band, the bearings where its top is not a real ridge (a slope running on past the band): no crest line there.
+    val notRidges = remember(state.scene, chrome) {
+        val scene = state.scene; val depth = scene?.depth
+        if (chrome.depth == null || depth == null) emptyList()
+        else List(depth.count) { band -> scene.horizon.indices.filter { !depth.isRidge(band, it) }.mapTo(HashSet()) { Geography.wrap360(scene.horizon[it].bearingDeg) } }
     }
     // Fit the terrain, labelled peaks and eye-level horizon together, easing as you pan.
     val target = remember(outline, state.heading, state.fov) {
@@ -97,7 +115,9 @@ fun PanoramaCanvas(state: PanoramaState, modifier: Modifier, onPan: (Double) -> 
         val heading = state.heading
         // Highest point in view sits at 45% of the height (room above for pins), lowest at 75% (ground below).
         val window = PanoramaProjector.VerticalWindow(windowLow.toDouble(), windowHigh.toDouble())
-        val topY = h * .45f; val bottomY = h * .75f
+        // Simple UI in landscape: little height, so give the relief more of it (labels need only two short rows above).
+        val wideSimple = chrome.simplePins != null && w > h
+        val topY = h * (if (wideSimple) .36f else .45f); val bottomY = h * (if (wideSimple) .76f else .75f)
         // Fit at the default field of view, then magnify both axes together. Refitting at
         // the current zoom would shrink the terrain and cancel vertical magnification.
         val pxPerDeg = PanoramaProjector.fittedPxPerDeg(window, topY, bottomY, 100.0, w, fitEntireWindow = true) * (100.0 / state.fov)
@@ -127,7 +147,7 @@ fun PanoramaCanvas(state: PanoramaState, modifier: Modifier, onPan: (Double) -> 
         var angleIndex = (-20 / stepDeg).toInt()
         while (angleIndex * stepDeg <= 40) {
             val angle = angleIndex * stepDeg; angleIndex++
-            if (angle == 0.0) continue // Eye level has its own distinct reference above the terrain layer.
+            if (angle == 0.0 || !chrome.angleGrid) continue // Eye level has its own distinct reference above the terrain layer.
             val y = project(heading, angle).y
             if (y in (compassBand + (TrailSpace.md).toPx())..(h - footerClearance)) {
                 drawLine(palette.grid, Offset(0f, y), Offset(w, y), 1f)
@@ -135,6 +155,7 @@ fun PanoramaCanvas(state: PanoramaState, modifier: Modifier, onPan: (Double) -> 
             }
         }
         for (b in 0 until 360 step 15) {
+            if (!chrome.compassRuler) break
             val x = project(b.toDouble(), 0.0).x
             if (x !in compassStartInset.toPx()..w) continue
             drawLine(palette.axis, Offset(x, 0f), Offset(x, (TrailSpace.md).toPx()), 1f)
@@ -157,15 +178,48 @@ fun PanoramaCanvas(state: PanoramaState, modifier: Modifier, onPan: (Double) -> 
                 drawCircle(TrailSun.disc, r, Offset(p.x, p.y))
             }
         }
-        for (segment in segments) {
+        val depthColors = chrome.depth
+        if (depthColors == null || depthLayers.isEmpty()) for (segment in segments) {
             if (segment.size < 2) continue
             val path = Path()
             path.moveTo(segment.first().second.x, segment.first().second.y)
             segment.drop(1).forEach { (_, point) -> path.lineTo(point.x, point.y) }
             path.lineTo(segment.last().second.x, h); path.lineTo(segment.first().second.x, h); path.close()
             drawPath(path, Brush.verticalGradient(listOf(palette.ridgeTop, palette.ridgeBottom), startY = h * .3f, endY = h))
+        } else {
+            val depth = state.scene!!.depth!!
+            val radius = state.scene!!.radiusM
+            fun bandHaze(band: Int) = com.harsh.peakbud.ui.simple.theme.SimpleDepth.haze(com.harsh.peakbud.ui.simple.theme.SimpleDepth.bandDistance(depth.startsM[band], depth.endM(band, radius)))
+            fun fill(ridge: List<List<Pair<HorizonSample, com.harsh.peakbud.core.projection.ScreenPoint>>>, haze: Float, crestBand: Int?) {
+                val (top, bottom) = depthColors.fill(haze)
+                val skip = crestBand?.let { notRidges.getOrNull(it) }
+                val crest = depthColors.crestFor(haze); val stroke = 1.dp.toPx()
+                for (segment in ridge) {
+                    if (segment.size < 2) continue
+                    val path = Path()
+                    path.moveTo(segment.first().second.x, segment.first().second.y)
+                    segment.drop(1).forEach { (_, point) -> path.lineTo(point.x, point.y) }
+                    path.lineTo(segment.last().second.x, h); path.lineTo(segment.first().second.x, h); path.close()
+                    drawPath(path, Brush.verticalGradient(listOf(top, bottom), startY = h * .3f, endY = h))
+                    // Thin light crest, broken where the band's top is only its far boundary, not a ridge.
+                    if (skip != null) segment.zipWithNext { (a, pa), (b, pb) ->
+                        if (Geography.wrap360(a.bearingDeg) !in skip && Geography.wrap360(b.bearingDeg) !in skip)
+                            drawLine(crest, Offset(pa.x, pa.y), Offset(pb.x, pb.y), stroke, cap = StrokeCap.Round)
+                    }
+                }
+            }
+            // The outermost skyline first, so the union of the bands always ends exactly at it.
+            fill(segments, bandHaze(depthLayers.lastIndex), crestBand = null)
+            for (band in depthLayers.indices.reversed()) fill(PanoramaProjector.horizonSegments(depthLayers[band], heading, state.fov)
+                .map { segment -> segment.map { sample -> sample to project(sample.bearingDeg, sample.elevationDeg!!) } }, bandHaze(band), crestBand = band)
         }
-        if (state.scene != null) {
+        // Simple UI: the "your height" line at eye level; peaks above it are higher than you.
+        chrome.eyeLine?.let { eye ->
+            val y = project(heading, 0.0).y
+            if (state.scene != null && y in compassBand..h) com.harsh.peakbud.ui.simple.theme.SimplePins.drawEyeLine(this, text, Offset(0f, y), Offset(w, y),
+                com.harsh.peakbud.ui.simple.eyeLineLabel(state, strings), eye, type.axisPx, inset = safeLeft)
+        }
+        if (state.scene != null && chrome.levelHorizon) {
             val horizonY = project(heading, 0.0).y
             if (horizonY in compassBand..(h - footerClearance)) drawLevelHorizon(
                 com.harsh.peakbud.core.projection.ScreenLine(com.harsh.peakbud.core.projection.ScreenPoint(0f, horizonY),
@@ -173,7 +227,7 @@ fun PanoramaCanvas(state: PanoramaState, modifier: Modifier, onPan: (Double) -> 
                 strings(Str.level_horizon), type.axisPx, text)
         }
         if (w <= TrailCanvas.labelPadding.toPx() * 2) return@Canvas
-        drawLine(palette.axis, Offset(w / 2, (TrailSpace.xxl).toPx()), Offset(w / 2, (TrailCanvas.compassBand + TrailSpace.sm).toPx()), (TrailSpace.xxs).toPx())
+        if (chrome.compassRuler) drawLine(palette.axis, Offset(w / 2, (TrailSpace.xxl).toPx()), Offset(w / 2, (TrailCanvas.compassBand + TrailSpace.sm).toPx()), (TrailSpace.xxs).toPx())
         val occupied = mutableListOf<Rect>()
         val candidates = outline.peaks
             .mapNotNull { peak -> peak.elevationDeg?.let { e -> project(peak.bearingDeg, e).let { p ->
@@ -184,11 +238,35 @@ fun PanoramaCanvas(state: PanoramaState, modifier: Modifier, onPan: (Double) -> 
         val style = PinStyle(stick = palette.leader, dot = palette.marker, nameSurface = palette.labelSurface, nameText = palette.labelText,
             heightSurface = TrailCameraColors.pinHeight, heightText = Color.White)
         val textSize = type.detailPx * 1.05f; val pinTop = compassBand + TrailSpace.xs.toPx()
-        for (pin in PeakPins.place(this, text, candidates, textSize, pinTop)) {
+        chrome.simplePins?.let { colors ->
+            // Simple UI: upright name cards instead of tilted name/height pills.
+            val named = com.harsh.peakbud.ui.simple.withHeightDifference(candidates, state, strings)
+            com.harsh.peakbud.ui.simple.theme.SimplePins.draw(this, text, named, type.titlePx, pinTop, colors, stickColor = palette.leader,
+                scale = { if (chrome.depth != null) com.harsh.peakbud.ui.simple.theme.SimpleDepth.pinTextScale(it.distanceM) else 1f }, start = safeLeft) { it.peak.id == state.focusedPeakId }
+                .forEach { (hit, peak) -> occupied += hit; hits += hit to peak }
+        }
+        if (chrome.simplePins == null) for (pin in PeakPins.place(this, text, candidates, textSize, pinTop)) {
             val hit = PeakPins.draw(this, text, pin.x, pin.y, pin.name, pin.height, pinStyleFor(pin.item, style, pin.item.peak.id == state.focusedPeakId),
                 textSize, pinTop, pin.heightEstimated)
             occupied += hit
             hits += hit to pin.item
+        }
+        // Simple UI: faint compass letters along the top at their true bearings, skipped where a label or the rail is.
+        val quiet = chrome.eyeLine
+        if (chrome.compassLetters && quiet != null && state.scene != null) {
+            val letters = listOf(Str.n, Str.ne, Str.e, Str.se, Str.s, Str.sw, Str.w, Str.nw)
+            val px = type.axisPx * .9f
+            val m = text.metrics(px)
+            val baseline = TrailSpace.md.toPx() - m.ascent
+            val pad = TrailSpace.xs.toPx()
+            com.harsh.peakbud.ui.simple.theme.SimplePins.COMPASS_BEARINGS.forEachIndexed { i, bearing ->
+                val label = strings(letters[i])
+                val tw = text.width(label, px)
+                val x = project(bearing, 0.0).x - tw / 2
+                val box = Rect(x - pad, baseline + m.ascent - pad, x + tw + pad, baseline + m.descent + pad)
+                if (box.left < safeLeft || box.right > w || occupied.any { it.overlaps(box) }) return@forEachIndexed
+                com.harsh.peakbud.ui.simple.theme.SimplePins.drawQuietText(this, text, label, x, baseline, px, quiet)
+            }
         }
         // Labels sit against the sky only: skip any covered by a card or by the terrain at the left edge.
         val edgeX = TrailSpace.md.toPx()
@@ -200,6 +278,7 @@ fun PanoramaCanvas(state: PanoramaState, modifier: Modifier, onPan: (Double) -> 
             if (y > skylineAtEdge - (TrailSpace.xxs).toPx()) continue
             if (occupied.none { it.overlaps(box) }) text.draw(this, label, (TrailSpace.md).toPx(), y - (TrailCanvas.marker).toPx(), type.axisPx, palette.axis)
         }
+        if (!chrome.caption) return@Canvas
         val range = if (state.isDemo) strings(Str.demo_landscape) else strings(Str.peaks_up_to, roundedDistance(state.scene?.radiusM ?: state.activePack?.radiusM ?: 0.0, state, strings))
         val bottom = if (dragHint) strings(Str.caption_drag_to_look_around, range) else range
         val footer = text.ellipsize(bottom, type.axisPx, w - TrailCanvas.labelPadding.toPx() * 2)

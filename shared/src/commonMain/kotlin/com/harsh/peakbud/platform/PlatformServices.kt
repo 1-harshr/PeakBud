@@ -89,5 +89,12 @@ expect fun PlatformBackHandler(enabled: Boolean, onBack: () -> Unit)
 @Composable
 expect fun SystemBarsEffect(lightBackground: Boolean, immersive: Boolean = false)
 
+/**
+ * Holds the screen in landscape (either way round, following the sensor) while composed with [enabled]; the previous
+ * orientation behaviour returns when it leaves. Used by the Simple UI only; Classic never calls it.
+ */
+@Composable
+expect fun LandscapeLock(enabled: Boolean)
+
 /** A dialog that fills the window and draws behind the system bars. */
 expect fun fullScreenDialogProperties(): androidx.compose.ui.window.DialogProperties

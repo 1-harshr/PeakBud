@@ -85,7 +85,7 @@ fun CameraPanel(state: PanoramaState, modifier: Modifier, onRegions: () -> Unit,
     }
     Box(modifier.onSizeChanged { viewport = it }.clipToBounds().background(Color.Black)) {
         if (permission) CameraPreview(Modifier.fillMaxSize(), { lens = it }, { cameraStatus = it }, alignment, rawPose) { state.scene?.peaks.orEmpty() }
-        if (permission && cameraStatus == null && state.followingCompass && pose != null && lens != null)
+        if (permission && cameraStatus == null && state.followingCompass && pose != null && lens != null && com.harsh.peakbud.ui.simple.theme.LocalSceneChrome.current.levelHorizon)
             CameraHorizon(pose, lens!!, Modifier.fillMaxSize())
         if (notice == null) CameraLabels(state, pose!!, aligned, hiddenPeaks, lens!!, Modifier.fillMaxSize(), safeTop, safeBottom, onBackgroundTap, onDragNudge, onDragEnd, onPeak)
         else if (fullScreen) Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { onBackgroundTap() } }
@@ -137,16 +137,30 @@ private fun CameraLabels(state: PanoramaState, pose: CameraPose, aligned: Boolea
     val background by rememberUpdatedState(onBackgroundTap)
     val nudge by rememberUpdatedState(onDragNudge)
     val dragEnd by rememberUpdatedState(onDragEnd)
+    val chrome = com.harsh.peakbud.ui.simple.theme.LocalSceneChrome.current
+    val safeLeft = with(androidx.compose.ui.platform.LocalDensity.current) { com.harsh.peakbud.ui.simple.theme.LocalViewStartInset.current.toPx() }
     Canvas(modifier.semantics { contentDescription = strings(Str.live_mountain_peak_labels_details_are_also_available_in_peaks) }
         .pointerInput(Unit) { detectTapGestures { p -> hits.lastOrNull { it.first.contains(p) }?.let { selected(it.second) } ?: background() } }
         // Drag sideways to line labels up with the real ridges; degrees follow the lens's horizontal scale.
         .pointerInput(lens) { detectHorizontalDragGestures(onDragEnd = { dragEnd() }) { change, dx -> change.consume(); nudge(-toDegrees(kotlin.math.atan(dx / lens.fx))) } }) {
         hits.clear()
         if (size.width <= TrailSpace.lg.toPx() * 2 || size.height <= 0) return@Canvas
-        val peaks = state.scene?.peaks.orEmpty().toLabel(state.preferences.showUncertain, state.focusedPeakId, state.preferences.simpleMode)
+        val peaks = if (chrome.simplePins != null) com.harsh.peakbud.ui.simple.simpleUiLabels(state.scene, state.preferences.heightFilter, state.focusedPeakId)
+            else state.scene?.peaks.orEmpty().toLabel(state.preferences.showUncertain, state.focusedPeakId, state.preferences.simpleMode)
         // Overlays cover the top and bottom; dots stay inside the clear area.
         val clearTop = safeTop.toPx() + TrailCanvas.labelMargin.toPx()
         val clearBottom = size.height - safeBottom.toPx()
+        // Simple UI: the "your height" line at eye level across the camera view (follows the phone's roll).
+        chrome.eyeLine?.let { eye ->
+            val a = CameraProjector.project(pose.heading - 10, 0.0, pose, lens); val b = CameraProjector.project(pose.heading + 10, 0.0, pose, lens)
+            if (a != null && b != null && kotlin.math.abs(b.x - a.x) > 1f) {
+                val slope = (b.y - a.y) / (b.x - a.x)
+                val y0 = a.y - a.x * slope; val y1 = y0 + size.width * slope
+                if (maxOf(y0, y1) > clearTop && minOf(y0, y1) < clearBottom)
+                    com.harsh.peakbud.ui.simple.theme.SimplePins.drawEyeLine(this, type.text, Offset(0f, y0), Offset(size.width, y1),
+                        com.harsh.peakbud.ui.simple.eyeLineLabel(state, strings), eye, type.axisPx, inset = safeLeft)
+            }
+        }
         val candidates = peaks.mapNotNull { peak ->
             if (peak.peak.id in hiddenPeaks) return@mapNotNull null  // the camera shows something nearer covering this summit
             val point = CameraProjector.project(peak.bearingDeg, peak.elevationDeg ?: return@mapNotNull null, pose, lens) ?: return@mapNotNull null
@@ -157,7 +171,12 @@ private fun CameraLabels(state: PanoramaState, pose: CameraPose, aligned: Boolea
         val style = PinStyle(stick = Color.White, dot = Color.White, nameSurface = Color.White, nameText = Color(0xFF1B2B25),
             heightSurface = TrailCameraColors.pinHeight, heightText = Color.White, ring = if (aligned) TrailCameraColors.alignedRing else null)
         val textSize = type.detailPx * 1.05f
-        for (pin in PeakPins.place(this, type.text, candidates, textSize, clearTop)) {
+        // Simple UI: upright name cards (names only) instead of tilted name/height pills.
+        chrome.simplePins?.let { colors ->
+            hits += com.harsh.peakbud.ui.simple.theme.SimplePins.draw(this, type.text, com.harsh.peakbud.ui.simple.withHeightDifference(candidates, state, strings),
+                type.titlePx, clearTop, colors, start = safeLeft) { it.peak.id == state.focusedPeakId }.map { (rect, peak) -> rect to peak }
+        }
+        if (chrome.simplePins == null) for (pin in PeakPins.place(this, type.text, candidates, textSize, clearTop)) {
             hits += PeakPins.draw(this, type.text, pin.x, pin.y, pin.name, pin.height, pinStyleFor(pin.item, style, pin.item.peak.id == state.focusedPeakId),
                 textSize, clearTop, pin.heightEstimated) to pin.item
         }
