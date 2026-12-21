@@ -192,6 +192,15 @@ fun PeakBudApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, rea
                     }
                 }
             }
+            if (tab == 1) state.farOffer?.let { offer ->
+                Surface(color = MaterialTheme.colorScheme.secondaryContainer, contentColor = MaterialTheme.colorScheme.onSecondaryContainer, shape = MaterialTheme.shapes.medium) {
+                    Row(Modifier.padding(start = TrailSpace.lg, top = TrailSpace.xxs, bottom = TrailSpace.xxs), verticalAlignment = Alignment.CenterVertically) {
+                        Text(strings(Str.far_offer, distance(offer.reachM, state, strings), storageSize(offer.downloadBytes, strings)), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                        TextButton(onClick = { model.extendView(offer) }, enabled = state.importing == null) { Text(strings(Str.extend_view_action)) }
+                        IconButton(onClick = model::dismissFarOffer) { Icon(painterResource(Res.drawable.ic_close), contentDescription = strings(Str.dismiss)) }
+                    }
+                }
+            }
             when (tab) {
                 // The bearing is on the skyline's compass ruler and location detail sits behind the header, so the skyline
                 // gets the whole height.
@@ -260,8 +269,11 @@ fun PeakBudApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, rea
     }
     attribution?.let { text -> AlertDialog(onDismissRequest = { attribution = null }, containerColor = MaterialTheme.colorScheme.surface, title = { Text(strings(Str.map_and_peak_credits)) }, text = { Text(text, Modifier.verticalScroll(rememberScrollState())) }, confirmButton = { TextButton(onClick = { attribution = null }) { Text(strings(Str.done)) } }) }
     extendPack?.let { pack ->
-        val plan = remember(pack.key, state.packs) { model.planFarView(pack) }
-        ExtendViewDialog(pack, plan, { extendPack = null }) { extendPack = null; model.extendView(it) }
+        // Traces sight lines over 150 km, so it is worked out off the main thread; from where you are if you're in this area.
+        val from = state.point.takeIf { state.activePack?.key == pack.key }
+        val lookup by produceState<Pair<com.harsh.peakbud.data.regions.FarViewPlan?, Boolean>>(null to true, pack.key, state.packs) { value = model.planFarView(pack, from) to false }
+        val (plan, working) = lookup
+        ExtendViewDialog(pack, plan, working, plan?.let { distance(it.reachM, state, strings) }, { extendPack = null }) { extendPack = null; model.extendView(it) }
     }
     deletePack?.let { pack -> AlertDialog(onDismissRequest = { deletePack = null }, containerColor = MaterialTheme.colorScheme.surface, title = { Text(strings(Str.delete , if (pack.kind == PackKind.FAR) strings(Str.far_view_name, pack.name) else pack.name)) }, text = { Text(strings(Str.its_maps_and_peak_names_will_be_removed_from_this_phone_you_can_download_it)) }, confirmButton = { TextButton(onClick = { model.deleteRegion(pack); deletePack = null }) { Text(strings(Str.delete_2)) } }, dismissButton = { TextButton(onClick = { deletePack = null }) { Text(strings(Str.keep)) } }) }
 }

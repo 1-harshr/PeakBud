@@ -36,6 +36,8 @@ object Hint {
     const val DRAG_SKYLINE = "drag-skyline"
     /** The coverage map's "tap tiles to select" hint. */
     const val MAP_SELECT = "map-select"
+    /** Home's offer of distant terrain for one area, dismissed with "not now". */
+    fun farView(areaKey: String) = "far-offer:$areaKey"
 }
 
 /** [store] must be the process-wide instance for its file (DataStore forbids two). See AppGraph. */

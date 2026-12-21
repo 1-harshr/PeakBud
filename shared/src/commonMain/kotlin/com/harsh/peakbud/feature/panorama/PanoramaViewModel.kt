@@ -72,6 +72,8 @@ data class PanoramaState(
     val spotProblem: SpotProblem? = null,
     /** One-time hints already used up (see [Hint]); null until DataStore has been read, so none flash for returning users. */
     val hintsSeen: Set<String>? = null,
+    /** Distant terrain that may be seen from here but is not on the phone, offered once per area on Home (see [ViewReach]). */
+    val farOffer: FarViewPlan? = null,
 ) {
     val focusedPeak: PeakView? get() = focusedPeakId?.let { id -> scene?.peaks?.firstOrNull { it.peak.id == id } }
     /** Fictional terrain is shown only while demo mode is switched on in Settings. */
@@ -198,6 +200,7 @@ class PanoramaViewModel(
                 ensureActive()
                 Telemetry.log("terrain calculated ${scene.peaks.size} candidates in ${monotonicMillis() - calculationStarted} ms")
                 mutable.update { it.copy(scene = scene, calculating = false) }
+                input.activePack?.let { pack -> offerFarView(pack, input.point) }
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (error: Exception) {
                 ensureActive() // A cancelled observer/region must not publish a stale failure.
@@ -273,7 +276,8 @@ class PanoramaViewModel(
         mutable.update { it.copy(activePack = pack, point = here ?: pack?.viewpoint ?: DemoTerrain.VIEWPOINT,
             heading = pack?.headingDeg ?: 350.0, groundOverrideM = null, followingGps = here != null, followingCompass = false,
             gpsStatus = if (here != null) it.gpsStatus else null, gpsFresh = here != null && it.gpsFresh,
-            cameraPose = null, compassStatus = null, message = null, labelTrim = 0.0, focusedPeakId = null, switchedFrom = null) }
+            cameraPose = null, compassStatus = null, message = null, labelTrim = 0.0, focusedPeakId = null, switchedFrom = null,
+            farOffer = it.farOffer?.takeIf { offer -> offer.area.key == pack?.key }) }
         recalculate()
         viewModelScope.launch { runCatching { settings.selectRegion(pack?.key) } }
     }
@@ -287,7 +291,7 @@ class PanoramaViewModel(
         Telemetry.event("region_auto_switch", "region" to pack.id)
         Telemetry.key("region", pack.id)
         mutable.update { it.copy(activePack = pack, point = point, groundOverrideM = null, cameraPose = null, labelTrim = 0.0,
-            focusedPeakId = null, switchedFrom = previous ?: pack) }
+            focusedPeakId = null, switchedFrom = previous ?: pack, farOffer = null) }
         recalculate()
         viewModelScope.launch { runCatching { settings.selectRegion(pack.key) } }
     }
@@ -471,8 +475,65 @@ class PanoramaViewModel(
             }
         }
     }
-    /** Distant tiles missing around [area]; null when everything within [FarView.RADIUS_M] is already installed. */
-    fun planFarView(area: RegionPack): FarViewPlan? = FarView.plan(area, mutable.value.packs, mutable.value.catalog)
+    /** The bundled worldwide relief table ([Relief]); null if it can't be read, and then far views fall back to a ring. */
+    private val relief: Relief? by lazy {
+        runCatching { Relief.read(platform.openAsset(Relief.ASSET)) }.onFailure { Telemetry.error("relief table", it) }.getOrNull()
+    }
+
+    /**
+     * Distant tiles that may be seen from [from] (or, when [area] can't be stood in there, from its viewpoint) and that no
+     * installed pack holds; null when nothing is missing. Works from the downloaded terrain around the spot and the
+     * bundled relief table (see [ViewReach]); without the table, or without ground at the spot, every tile of a ring.
+     */
+    suspend fun planFarView(area: RegionPack, from: GeoPoint? = null): FarViewPlan? {
+        val input = mutable.value
+        val point = from?.takeIf { area.canStand(it) } ?: area.viewpoint
+        return withContext(Dispatchers.IO) {
+            val context = currentCoroutineContext()
+            val reach = relief?.let { table ->
+                try {
+                    store.viewTerrain(area, point, input.packs) { context.ensureActive() }.terrain.use { terrain ->
+                        val ground = (terrain.sample(point) as? TerrainSample.Valid)?.heightM ?: return@use null
+                        val started = monotonicMillis()
+                        ViewReach.visibleTiles(point, ground + input.preferences.phoneHeightM, terrain, table) { context.ensureActive() }
+                            .also { Telemetry.log("view reach ${(it.reachM / 1000).toInt()} km, ${it.tiles.size} tiles in ${monotonicMillis() - started} ms") }
+                    }
+                } catch (cancelled: CancellationException) { throw cancelled }
+                catch (error: Exception) { Telemetry.error("plan far view", error); null }
+            }
+            FarView.plan(area, input.packs, input.catalog, reach)
+        }
+    }
+
+    private var farOfferJob: Job? = null
+    /** Where the last offer was worked out: the area, the installed packs then, and the spot. */
+    private var farOfferFrom: Triple<String, Set<String>, GeoPoint>? = null
+    /**
+     * Offer distant terrain on Home once a view is ready, unless it was dismissed for [pack]. Worked out again only after
+     * moving a kilometre or installing or deleting something, since it traces sight lines across 150 km.
+     */
+    private fun offerFarView(pack: RegionPack, point: GeoPoint) {
+        val input = mutable.value
+        // Simple mode has no far views to manage in Regions, so it isn't offered there.
+        if (pack.kind != PackKind.AREA || input.isDemo || input.preferences.simpleMode) { mutable.update { it.copy(farOffer = null) }; return }
+        val seen = input.hintsSeen ?: return
+        if (Hint.farView(pack.key) in seen) { mutable.update { it.copy(farOffer = null) }; return }
+        val packs = input.packs.map { it.key }.toSet()
+        val last = farOfferFrom
+        if (last != null && last.first == pack.key && last.second == packs && Geography.distance(last.third, point) < 1_000.0) return
+        farOfferFrom = Triple(pack.key, packs, point)
+        farOfferJob?.cancel()
+        farOfferJob = viewModelScope.launch {
+            val plan = runCatching { planFarView(pack, point) }.getOrElse { if (it is CancellationException) throw it; null }
+            if (mutable.value.activePack?.key == pack.key) mutable.update { it.copy(farOffer = plan) }
+        }
+    }
+    /** "Not now" on the Home offer: it stays away for this area; Extend view distance in Regions still works. */
+    fun dismissFarOffer() {
+        val offer = mutable.value.farOffer ?: return
+        mutable.update { it.copy(farOffer = null) }
+        markHintSeen(Hint.farView(offer.area.key))
+    }
     /** "Extend view distance": a separate far-view pack that the active area's view borrows terrain and peaks from. */
     fun extendView(plan: FarViewPlan) {
         if (importJob?.isCompleted == false) return
@@ -486,8 +547,8 @@ class PanoramaViewModel(
                         .installFarView(plan, { context.ensureActive() }) { progress -> mutable.update { it.copy(importing = progressText(progress)) } }
                 }
                 Telemetry.event("far_view_complete", "tiles" to plan.tiles.size)
-                mutable.update { it.copy(packs = (it.packs + result.pack).sortedBy { p -> p.name }, importing = null,
-                    message = if (result.peakNamesAvailable) strings(Str.far_view_ready, distance(RegionStore.FAR_VIEW_M, mutable.value, strings)) else strings(Str.far_view_names_unavailable)) }
+                mutable.update { it.copy(packs = (it.packs + result.pack).sortedBy { p -> p.name }, importing = null, farOffer = null,
+                    message = if (result.peakNamesAvailable) strings(Str.far_view_ready, distance(plan.reachM, mutable.value, strings)) else strings(Str.far_view_names_unavailable)) }
                 refreshDownloads()
                 if (mutable.value.activePack != null) recalculate()
             } catch (cancelled: CancellationException) { throw cancelled }
@@ -529,6 +590,9 @@ class PanoramaViewModel(
     fun deleteRegion(pack: RegionPack) {
         Telemetry.event("region_delete", "region" to pack.id)
         if (mutable.value.activePack?.key == pack.key) selectRegion(null)
+        // Deleting a far view is a clear "not now": don't offer it straight back on Home.
+        if (pack.kind == PackKind.FAR) mutable.value.packs.filter { it.kind == PackKind.AREA && it.id == pack.extends }
+            .forEach { markHintSeen(Hint.farView(it.key)) }
         viewModelScope.launch {
             try {
                 withContext(Dispatchers.IO) {

@@ -87,6 +87,26 @@ Before hiking, cold-start the app in airplane mode and open a downloaded region.
 Verify that your viewpoint is inside its advertised coverage. GPS satellite
 fixes and camera/compass use do not require a terrain web service.
 
+## Distant terrain: planned by what can be seen
+
+An area download holds full-detail terrain for a 30 km view. Terrain farther out
+comes as a separate far-view pack, and only the tiles that may be visible from
+where you stand are planned:
+
+- `ViewReach` traces sight lines every quarter degree out to 150 km, with the
+  Earth's curve and normal refraction. Downloaded terrain is used where it exists
+  (its height error taken in favour of seeing more); elsewhere the bundled relief
+  table gives each 1/8° cell's highest ground (plus 100 m) as something that might
+  show and its lowest as something that might block. A tile is left out only when
+  nothing in it can rise above the nearer ground.
+- Home offers the result once per area when a view is ready ("You may see
+  mountains up to … away"), and **Extend view distance** in Regions shows the same
+  plan. Deep valleys get no offer; summits get the far ranges.
+- The relief table is `shared/assets/regions/relief.bin.gz` (about 0.8 MB), built
+  by `tools/relief/build_relief.py` from the USGS GMTED2010 30″ maximum and
+  minimum statistics (public domain). If it can't be read, the plan falls back to
+  every tile within 120 km.
+
 ## Archive contract
 
 ```text

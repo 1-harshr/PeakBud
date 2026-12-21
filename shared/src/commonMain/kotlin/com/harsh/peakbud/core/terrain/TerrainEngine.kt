@@ -181,13 +181,13 @@ class TerrainEngine {
         return toDegrees(atan2(error, max(distanceM, 1.0)))
     }
 
-    private companion object {
+    companion object {
         /** Distance over which terrain height errors stop being shared with the observer's own ground. */
-        const val ERROR_CORRELATION_M = 2_000.0
+        private const val ERROR_CORRELATION_M = 2_000.0
         /** Ground this close to the phone is GPS and 30 m-cell noise, not a ridge. */
         const val NEAR_SKIP_M = 60.0
         /** Named-peak sight lines lengthen their step in proportion to distance beyond about 20 km. */
-        const val FAR_STEP = 0.0005
+        private const val FAR_STEP = 0.0005
     }
 }
 

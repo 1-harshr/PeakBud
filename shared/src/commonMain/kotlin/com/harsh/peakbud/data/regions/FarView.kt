@@ -16,11 +16,12 @@ import okio.buffer
 import okio.use
 
 /**
- * "Extend view distance" for one hiking area: the 1° tiles within [FarView.RADIUS_M] of its viewpoints that no installed
- * pack holds yet, plus the far peaks. Installed as a separate FAR pack that only feeds the terrain pool.
+ * "Extend view distance" for one hiking area: distant 1° tiles that no installed pack holds yet, plus the far peaks.
+ * Installed as a separate FAR pack that only feeds the terrain pool. [reachM] is how far the view may reach with it:
+ * the farthest ground that may be seen when the plan comes from [ViewReach], otherwise the ring's radius.
  */
 data class FarViewPlan(val area: RegionPack, val name: String, val terrain: GeoBounds, val search: GeoBounds,
-                       val tiles: List<String>, val pinned: Map<String, CatalogTile>) {
+                       val tiles: List<String>, val pinned: Map<String, CatalogTile>, val reachM: Double = FarView.RADIUS_M) {
     /** Stored at 3 arc-seconds: 2.9 MB a tile instead of 26 MB. */
     val installedBytes: Long get() = tiles.size * HgtTerrain.THREE_ARC_SECOND_BYTES
     /** Skadi serves full-detail tiles only; exact where the catalogue pins a tile, an estimate otherwise. */
@@ -29,7 +30,7 @@ data class FarViewPlan(val area: RegionPack, val name: String, val terrain: GeoB
 }
 
 object FarView {
-    /** Ring radius around the area's viewpoints. With the 150 km view cap this covers what is usually visible. */
+    /** Ring radius around the area's viewpoints, used only when the relief table is unavailable ([plan] without a reach). */
     const val RADIUS_M = 120_000.0
     /** Typical compressed 1″ mountain tile (catalogue median is 13 to 19 MB). */
     const val ESTIMATED_DOWNLOAD_BYTES = 16L * 1_048_576
@@ -44,13 +45,19 @@ object FarView {
         return lats.flatMap { lat -> lons.map { lon -> HgtTerrain.tileName(lat, lon) } }
     }
 
-    /** Tiles of [area]'s ring that no pack in [installed] holds (at any resolution); null when nothing is missing. */
-    fun plan(area: RegionPack, installed: List<RegionPack>, catalog: List<CatalogRegion>): FarViewPlan? {
+    /**
+     * Distant tiles for [area] that no pack in [installed] holds (at any resolution); null when nothing is missing.
+     * With [reach] (what may be seen from a spot, see [ViewReach]) only those tiles are planned, nearest first, and the
+     * view reaches as far as the farthest ground that may show. Without it, every tile of a [RADIUS_M] ring.
+     */
+    fun plan(area: RegionPack, installed: List<RegionPack>, catalog: List<CatalogRegion>, reach: ViewReachResult? = null): FarViewPlan? {
         require(area.kind == PackKind.AREA)
         val held = installed.flatMap { pack -> pack.files.map { it.path } }.toSet()
-        val tiles = tilesAround(area.observerBounds, RADIUS_M).filter { "terrain/$it" !in held }
+        val wanted = reach?.tiles?.entries?.sortedBy { it.value }?.map { it.key } ?: tilesAround(area.observerBounds, RADIUS_M)
+        val tiles = wanted.filter { "terrain/$it" !in held }
         if (tiles.isEmpty()) return null
-        return forTiles(area, tiles, catalog, RADIUS_M)
+        val radius = reach?.reachM?.coerceIn(10_000.0, RegionStore.FAR_VIEW_M) ?: RADIUS_M
+        return forTiles(area, tiles, catalog, radius)
     }
 
     /**
@@ -70,7 +77,7 @@ object FarView {
         val north = min(observer.north + angular, terrain.north); val east = min(observer.east + margin, terrain.east)
         // Tiles that only graze the radius leave no overlap; search their own box rather than none.
         val search = if (south <= north && west <= east) GeoBounds(south, west, north, east) else terrain
-        return FarViewPlan(area, area.name, terrain, search, tiles, pinned)
+        return FarViewPlan(area, area.name, terrain, search, tiles, pinned, radiusM)
     }
 
     /** South-west corner (latitude, longitude) of a tile named like N30E079.hgt. */
