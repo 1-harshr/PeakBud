@@ -60,6 +60,8 @@ data class PanoramaState(
     val placeName: String? = null,
     /** A small download centred on the phone's position, when catalogue terrain covers it. */
     val nearby: CatalogRegion? = null,
+    /** Which area to download first from here (see [AreaRecommendation]); null until planned. */
+    val recommendation: AreaRecommendation.Result? = null,
     /** Null until DataStore has been read, so the first-run tutorial never flashes for returning users. */
     val tutorialSeen: Boolean? = null,
     /** Peak chosen with "Show on Home" or "Find in camera": always labelled, ringed, and guided to on the camera. */
@@ -477,7 +479,7 @@ class PanoramaViewModel(
     }
     /** The bundled worldwide relief table ([Relief]); null if it can't be read, and then far views fall back to a ring. */
     private val relief: Relief? by lazy {
-        runCatching { Relief.read(platform.openAsset(Relief.ASSET)) }.onFailure { Telemetry.error("relief table", it) }.getOrNull()
+        runCatching { Relief.load(platform::openAsset) }.onFailure { Telemetry.error("relief table", it) }.getOrNull()
     }
 
     /**
@@ -567,15 +569,43 @@ class PanoramaViewModel(
     /** Plan an around-me download for the current position (cheap; reads bundled peak snapshots only). */
     fun planNearby() {
         val input = mutable.value
-        val point = input.gpsFix?.point ?: return
+        val fix = input.gpsFix ?: return
+        val point = fix.point
         if (input.catalog.isEmpty()) return
         nearbyJob?.cancel()
         nearbyJob = viewModelScope.launch {
-            val plan = withContext(Dispatchers.IO) {
-                runCatching { Vicinity.plan(point, input.catalog, { platform.openAsset(it).use { r -> r.readUtf8() } }, input.placeName) }
+            val (plan, recommendation) = withContext(Dispatchers.IO) {
+                val plan = runCatching { Vicinity.plan(point, input.catalog, { platform.openAsset(it).use { r -> r.readUtf8() } }, input.placeName) }
                     .onFailure { Telemetry.error("plan nearby", it) }.getOrNull()
+                // The relief table loads lazily here, off the main thread, as for far views.
+                val peaks = plan?.let { Vicinity.generatedAsset("${it.assetDirectory}/peaks.json") }
+                    ?.let { runCatching { parseJsonArray(it.decodeToString()).size }.getOrNull() }
+                // A good GPS altitude beats the relief table's valley floor for where the eye is.
+                val ground = fix.seaLevelAltitudeM?.takeIf { fix.verticalAccuracyM?.let { a -> a <= 30f } == true }
+                val context = currentCoroutineContext()
+                val started = monotonicMillis()
+                plan to runCatching {
+                    AreaRecommendation.recommend(point, input.catalog, relief, plan, peaks, ground, input.preferences.phoneHeightM) { context.ensureActive() }
+                }.onFailure { if (it is CancellationException) throw it; Telemetry.error("recommend area", it) }.getOrNull()
+                    .also { Telemetry.log("area recommendation ${it?.let { r -> r::class.simpleName }} in ${monotonicMillis() - started} ms") }
             }
-            mutable.update { it.copy(nearby = plan) }
+            mutable.update { it.copy(nearby = plan, recommendation = recommendation) }
+        }
+    }
+    /**
+     * "Download this view" (AreaRecommendation.Result.DistantView): the area around you, then, once it is installed, the
+     * distant terrain in view, planned again from the downloaded ground (see [planFarView]) and installed as a far view.
+     */
+    fun downloadView(view: AreaRecommendation.Result.DistantView) {
+        if (importJob?.isCompleted == false) return
+        val point = mutable.value.gpsFix?.point
+        downloadRegion(view.plan)
+        val job = importJob ?: return
+        viewModelScope.launch {
+            job.join()
+            val pack = mutable.value.packs.lastOrNull { it.id == view.plan.id && it.kind == PackKind.AREA } ?: return@launch
+            val far = runCatching { planFarView(pack, point) }.getOrElse { if (it is CancellationException) throw it; null } ?: return@launch
+            extendView(far)
         }
     }
     fun cancelImport() {

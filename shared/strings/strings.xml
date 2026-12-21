@@ -431,4 +431,15 @@
     <string name="simple_level_with_you">About your height</string>
     <string name="simple_peaks_to_show">Peaks to show</string>
     <string name="simple_zoom">Zoom %1$s. Tap to step through 0.5×, 1× and 2×</string>
+    <string name="recommend_here_title">You\'re in %1$s</string>
+    <string name="recommend_here_body">A hiking area picked for its views. Download it to name the peaks around you.</string>
+    <string name="recommend_around_title">Mountains around you</string>
+    <string name="recommend_around_body">Download the terrain and peaks within 30 km to name them.</string>
+    <string name="recommend_named_peaks">%1$,d named peaks</string>
+    <string name="recommend_nearest_title">No mountains around you</string>
+    <string name="recommend_nearest_body">The skyline here would be flat. These hiking areas are the closest:</string>
+    <string name="recommend_view_title">From here you can see mountains up to %1$s away</string>
+    <string name="recommend_view_body">Download the area around you with the distant terrain in view, to name the far peaks too.</string>
+    <string name="recommend_view_action">This view</string>
+    <string name="recommend_more_areas">More areas</string>
 </resources>

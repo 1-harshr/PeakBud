@@ -932,7 +932,10 @@ private fun Regions(state: PanoramaState, modifier: Modifier, bottomSpace: Dp, o
     // Already somewhere to stand: an installed area covers this spot, or a listed one is within about a kilometre. Then
     // neither an around-me download nor the "no download for exactly where you are" note makes sense.
     val covered = here != null && (state.packs.any { it.canStand(here) } || distances.values.any { it <= 1000.0 })
-    val nearby = state.nearby?.takeIf { plan -> words.isEmpty() && !covered && state.packs.none { it.id == plan.id } }
+    // No mountains around (AreaRecommendation): an around-me pack would show a flat skyline, so the list (sorted by
+    // distance) is the offer instead.
+    val flat = state.recommendation is com.harsh.peakbud.data.regions.AreaRecommendation.Result.Nearest
+    val nearby = state.nearby?.takeIf { plan -> words.isEmpty() && !covered && !flat && state.packs.none { it.id == plan.id } }
     val legacy = state.packs.filter { pack -> pack.kind == PackKind.AREA && state.catalog.none { it.id == pack.id && it.version == pack.version } && matches(pack.name) }
     // Far-view packs are not places to stand; they are listed only to show their size and to delete them.
     // Simple mode leaves far views (and the coverage map that makes them) to Full mode.
@@ -956,7 +959,7 @@ private fun Regions(state: PanoramaState, modifier: Modifier, bottomSpace: Dp, o
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(TrailSpace.sm), contentPadding = PaddingValues(bottom = bottomSpace + TrailSpace.sm)) {
             state.importing?.let { item { ImportProgress(it, onCancel) } }
             if (catalog.isEmpty() && legacy.isEmpty()) item { EmptyState(strings(Str.no_hiking_areas_match , query)) }
-            val nearbyUnavailable = here != null && words.isEmpty() && nearby == null && !covered && state.packs.none { it.id.startsWith("nearby-") }
+            val nearbyUnavailable = here != null && words.isEmpty() && nearby == null && !covered && !flat && state.packs.none { it.id.startsWith("nearby-") }
             if (nearby != null || nearbyUnavailable) item { SectionLabel(strings(Str.near_you)) }
             nearby?.let { plan ->
                 item(key = "nearby") {

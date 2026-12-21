@@ -51,16 +51,9 @@ internal fun SimpleSettings(state: PanoramaState, model: PanoramaViewModel, onBa
             SectionTitle(strings(Str.simple_hiking_areas))
             Group {
                 state.importing?.let { ImportRow(it, model::cancelImport); Divider() }
-                val here = state.gpsFix?.point
-                val nearby = state.nearby?.takeIf { plan -> here != null && state.packs.none { it.id == plan.id || it.canStand(here) } }
-                if (nearby != null) {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = SimpleSpace.lg, vertical = SimpleSpace.md), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(strings(Str.simple_download_around_you), style = MaterialTheme.typography.bodyLarge)
-                            Text(storageSize(nearby.downloadBytes, strings), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        Button(enabled = state.importing == null, onClick = { model.downloadRegion(nearby) }) { Text(strings(Str.download_action)) }
-                    }
+                // What to download from here first (AreaRecommendation): the area you're in, the area around you, or the nearest.
+                recommendationView(state, strings)?.let {
+                    RecommendationContent(it, state, model, onAreas, Modifier.padding(start = SimpleSpace.lg, end = SimpleSpace.lg, top = SimpleSpace.md))
                     Divider()
                 }
                 state.packs.filter { it.kind == PackKind.AREA }.forEach { pack ->

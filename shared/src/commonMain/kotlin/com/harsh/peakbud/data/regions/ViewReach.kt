@@ -31,10 +31,12 @@ object ViewReach {
      * [eyeM] is the height of the eye above sea level (ground plus phone height). [known] is the downloaded terrain
      * around [observer], if any. Steps grow with distance (1 % of it, 30 m to 1 km); a narrow ridge skipped that way only
      * blocks less, which keeps the answer on the generous side. Ground nearer than [TerrainEngine.NEAR_SKIP_M] is
-     * ignored, as the engine ignores it.
+     * ignored, as the engine ignores it. [onVisible], if given, hears every sample that may show: its distance, the
+     * highest ground there and the sight line's slope to it (curve and refraction included; ordered like the angle).
      */
     fun visibleTiles(observer: GeoPoint, eyeM: Double, known: Terrain?, relief: Relief,
-                     maxM: Double = RegionStore.FAR_VIEW_M, checkpoint: () -> Unit = {}): ViewReachResult {
+                     maxM: Double = RegionStore.FAR_VIEW_M, onVisible: ((distanceM: Double, highestM: Double, slope: Double) -> Unit)? = null,
+                     checkpoint: () -> Unit = {}): ViewReachResult {
         require(eyeM.isFinite() && maxM > 0)
         val nearest = HashMap<String, Double>()
         var reach = 0.0
@@ -51,7 +53,9 @@ object ViewReach {
                 // Downloaded heights are known to within the terrain's error; take it in favour of seeing more.
                 val highest = height?.plus(error) ?: relief.highestM(point)?.plus(SUMMIT_MARGIN_M)
                 val lowest = height?.minus(error) ?: relief.lowestM(point) ?: 0.0  // the sea blocks nothing above sea level
-                if (highest != null && angle(eyeM, highest, distance) > blocking) {
+                val slope = highest?.let { angle(eyeM, it, distance) }
+                if (highest != null && slope!! > blocking) {
+                    onVisible?.invoke(distance, highest, slope)
                     val name = tileName(point)
                     if (name != null) {
                         val previous = nearest[name]
