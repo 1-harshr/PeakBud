@@ -33,6 +33,7 @@ import com.harsh.peakbud.core.alignment.TerrainSkyline
 import com.harsh.peakbud.core.geo.Geography
 import com.harsh.peakbud.core.model.*
 import com.harsh.peakbud.core.terrain.TerrainEngine
+import com.harsh.peakbud.core.projection.simplePeakList
 import com.harsh.peakbud.data.settings.Preferences
 import com.harsh.peakbud.data.terrain.DemoTerrain
 import com.harsh.peakbud.feature.panorama.PanoramaCanvas
@@ -58,7 +59,7 @@ fun TutorialScreen(preferences: Preferences, onClose: () -> Unit) {
         Str.tutorial_camera_title to Str.tutorial_camera_body,
         Str.tutorial_align_title to Str.tutorial_align_body,
         Str.tutorial_home_title to Str.tutorial_home_body,
-        Str.tutorial_peaks_title to Str.tutorial_peaks_body,
+        Str.tutorial_peaks_title to (if (preferences.simpleMode) Str.tutorial_peaks_body_simple else Str.tutorial_peaks_body),
         Str.tutorial_regions_title to Str.tutorial_regions_body,
         Str.tutorial_ready_title to Str.tutorial_ready_body,
     )
@@ -80,7 +81,7 @@ fun TutorialScreen(preferences: Preferences, onClose: () -> Unit) {
                                 2 -> DemoHome(scene, preferences, Modifier.fillMaxSize())
                                 3 -> DemoPeaks(scene, preferences, Modifier.fillMaxSize())
                                 4 -> DemoRegions(Modifier.fillMaxSize())
-                                else -> DemoReady(Modifier.fillMaxSize())
+                                else -> DemoReady(preferences.simpleMode, Modifier.fillMaxSize())
                             }
                         }
                         Text(strings(pages[page].first), style = MaterialTheme.typography.headlineSmall)
@@ -249,7 +250,8 @@ private fun DemoPeaks(scene: MountainScene?, preferences: Preferences, modifier:
     val strings = rememberTrailStrings()
     val state = PanoramaState(preferences = preferences)
     Column(modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(TrailSpace.md), verticalArrangement = Arrangement.spacedBy(TrailSpace.xxs)) {
-        scene?.peaks?.sortedWith(compareBy<PeakView> { it.visibility.ordinal }.thenBy { it.distanceM })?.take(5)?.forEach { peak ->
+        (if (preferences.simpleMode) scene?.peaks?.simplePeakList() else scene?.peaks?.sortedWith(compareBy<PeakView> { it.visibility.ordinal }.thenBy { it.distanceM }))
+            ?.take(5)?.forEach { peak ->
             Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
                 Row(Modifier.padding(horizontal = TrailSpace.lg, vertical = TrailSpace.md), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
@@ -304,11 +306,13 @@ private fun DemoRegionCard(title: String, detail: String, highlighted: Boolean) 
 }
 
 @Composable
-private fun DemoReady(modifier: Modifier) {
+private fun DemoReady(simple: Boolean, modifier: Modifier) {
     val strings = rememberTrailStrings()
     Column(modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(TrailSpace.xl), verticalArrangement = Arrangement.spacedBy(TrailSpace.lg, Alignment.CenterVertically)) {
-        listOf(Res.drawable.ic_photo_camera to Str.tutorial_tip_nudge, Res.drawable.ic_landscape to Str.tutorial_tip_tap,
-            Res.drawable.ic_settings to Str.tutorial_tip_demo).forEach { (icon, text) ->
+        // Simple mode has no label nudge or Demo mode; its last tip points to Full instead.
+        (if (simple) listOf(Res.drawable.ic_landscape to Str.tutorial_tip_tap, Res.drawable.ic_settings to Str.tutorial_tip_full_mode)
+        else listOf(Res.drawable.ic_photo_camera to Str.tutorial_tip_nudge, Res.drawable.ic_landscape to Str.tutorial_tip_tap,
+            Res.drawable.ic_settings to Str.tutorial_tip_demo)).forEach { (icon, text) ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(TrailSpace.md)) {
                 Box(Modifier.size(TrailSize.touchTarget).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
                     Icon(painterResource(icon), null, tint = MaterialTheme.colorScheme.onPrimaryContainer)

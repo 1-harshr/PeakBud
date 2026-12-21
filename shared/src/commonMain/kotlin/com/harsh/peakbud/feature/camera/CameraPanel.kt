@@ -143,7 +143,7 @@ private fun CameraLabels(state: PanoramaState, pose: CameraPose, aligned: Boolea
         .pointerInput(lens) { detectHorizontalDragGestures(onDragEnd = { dragEnd() }) { change, dx -> change.consume(); nudge(-toDegrees(kotlin.math.atan(dx / lens.fx))) } }) {
         hits.clear()
         if (size.width <= TrailSpace.lg.toPx() * 2 || size.height <= 0) return@Canvas
-        val peaks = state.scene?.peaks.orEmpty().toLabel(state.preferences.showUncertain, state.focusedPeakId)
+        val peaks = state.scene?.peaks.orEmpty().toLabel(state.preferences.showUncertain, state.focusedPeakId, state.preferences.simpleMode)
         // Overlays cover the top and bottom; dots stay inside the clear area.
         val clearTop = safeTop.toPx() + TrailCanvas.labelMargin.toPx()
         val clearBottom = size.height - safeBottom.toPx()

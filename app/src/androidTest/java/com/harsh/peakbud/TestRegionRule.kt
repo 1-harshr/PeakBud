@@ -13,6 +13,7 @@ import org.junit.rules.ExternalResource
 
 /**
  * Prepares a clean emulator for UI tests without network or sensors: grants [permissions], marks the tutorial seen,
+ * switches to Full mode (the tests cover Full's controls; a fresh install would start in Simple),
  * and installs and selects a small offline region (flat terrain, two peaks), so Home shows its region controls.
  * Afterwards the region is removed and the previous selection restored. Use with a lower rule order than the
  * activity rule, so the app starts with the region selected.
@@ -20,6 +21,7 @@ import org.junit.rules.ExternalResource
 class TestRegionRule(private vararg val permissions: String = arrayOf("ACCESS_COARSE_LOCATION", "ACCESS_FINE_LOCATION", "CAMERA")) : ExternalResource() {
     private val store by lazy { RegionStore(AppGraph.services.storageDir.resolve("regions")) }
     private var previousRegion: String? = null
+    private var previousSimple = false
     lateinit var pack: RegionPack
         private set
 
@@ -35,12 +37,18 @@ class TestRegionRule(private vararg val permissions: String = arrayOf("ACCESS_CO
         runBlocking {
             previousRegion = AppGraph.settings.selectedRegion.first()
             AppGraph.settings.markTutorialSeen()
+            val preferences = AppGraph.settings.preferences.first()
+            previousSimple = preferences.simpleMode
+            AppGraph.settings.update(preferences.copy(simpleMode = false))
             AppGraph.settings.selectRegion(pack.key)
         }
     }
 
     override fun after() {
-        runBlocking { AppGraph.settings.selectRegion(previousRegion) }
+        runBlocking {
+            AppGraph.settings.selectRegion(previousRegion)
+            AppGraph.settings.update(AppGraph.settings.preferences.first().copy(simpleMode = previousSimple))
+        }
         runCatching { store.delete(pack) }
     }
 

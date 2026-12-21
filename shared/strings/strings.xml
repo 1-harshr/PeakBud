@@ -386,4 +386,14 @@
     <string name="distance_miles_whole">%1$d mi</string>
     <string name="legend">Legend</string>
     <string name="area_country_and_range">%1$s · peaks up to %2$s</string>
+    <string name="mode">Mode</string>
+    <string name="mode_simple">Simple</string>
+    <string name="mode_full">Full</string>
+    <string name="mode_description">Simple shows the main peaks you can see. Full shows every peak, including hidden ones, plus map tools and more settings.</string>
+    <string name="peaks_in_view_from_here">Main peaks you can see</string>
+    <string name="no_peaks_in_view_from_this_spot">No peaks in view from this spot.</string>
+    <string name="home_info_labels_simple">Name and height of the main peaks you can see: those that rise above eye level. An outlined height is estimated from the map because no published height is known. Tap a label for details.</string>
+    <string name="home_info_controls_simple">Drag sideways to look around, drag up or down to move the view, and pinch to zoom in or out. The round buttons: locate puts you at your GPS position, and the compass turns the view as you turn your phone. A filled button is on. The ⋮ button holds Share and this guide. Tap your place at the top for location details.</string>
+    <string name="tutorial_peaks_body_simple">Peaks lists the main summits you can see from where you stand, the ones that rise above you, nearest first, with their height and distance.</string>
+    <string name="tutorial_tip_full_mode">Want every peak, including ones hidden behind ridges? Switch to Full in Settings.</string>
 </resources>
