@@ -72,7 +72,9 @@ class AreaRecommendationTest {
         assertTrue(result.reachM in 90_000.0..RegionStore.FAR_VIEW_M)
         assertTrue(result.farTiles.isNotEmpty())
         // Unpinned tiles are estimated, and the total includes the area around you.
-        assertEquals(result.farTiles.size * FarView.ESTIMATED_DOWNLOAD_BYTES, result.farBytes)
+        // Distant tiles come as Terrarium tiles at the detail their distance resolves: far less than full-detail tiles.
+        assertEquals(0L, result.farBytes % FarView.ESTIMATED_SOURCE_BYTES)
+        assertTrue(result.farBytes in 1 until result.farTiles.size * FarView.ESTIMATED_DOWNLOAD_BYTES)
         assertEquals(aroundYou.downloadBytes + result.farBytes, result.downloadBytes)
         // The same range seen from inside 30 km is simply "around you".
         val near = relief { if (it.latitude in -25.45..-25.30) 5_000.0 else 400.0 }

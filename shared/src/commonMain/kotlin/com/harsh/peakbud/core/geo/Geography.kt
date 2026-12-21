@@ -57,3 +57,34 @@ object Geography {
         return toDegrees(atan2(targetRadius * cos(arc) - (EARTH_RADIUS_M + observerHeightM), targetRadius * sin(arc)))
     }
 }
+
+/**
+ * How far terrain can be seen at all, from geometry alone. With refraction coefficient k a sight line curves with the
+ * Earth as if its radius were R′ = R / (1 − k), so ground of height h above sea level drops out of sight beyond its
+ * horizon distance √(2R′h), and an eye at height e can see ground of height h no farther than √(2R′e) + √(2R′h): the two
+ * horizon distances meet at the sea-level horizon between them. Whether that ground actually shows over the nearer
+ * terrain is a separate question (see the view-reach and terrain-engine sight lines).
+ */
+object Horizon {
+    /**
+     * Earth's highest ground: Mount Everest, 8,848.86 m (China–Nepal survey, 2020). No terrain anywhere can be seen from
+     * farther than [limitM] of this, so it is the only hard bound on how far a view is traced.
+     */
+    const val HIGHEST_GROUND_M = 8_848.86
+
+    /** Radius of the Earth as a sight line bent by refraction [k] sees it. */
+    fun effectiveRadiusM(k: Double = Geography.REFRACTION_K): Double = Geography.EARTH_RADIUS_M / (1 - k)
+
+    /** Distance to the sea-level horizon from [heightM] above sea level (0 for heights at or below the sea). */
+    fun distanceM(heightM: Double, k: Double = Geography.REFRACTION_K): Double {
+        val h = max(heightM, 0.0)
+        // Exact tangent length on the effective sphere: √(2R′h + h²); h² is a few metres at mountain heights.
+        return sqrt(2 * effectiveRadiusM(k) * h + h * h)
+    }
+
+    /** Farthest distance at which ground [targetM] high can rise above the horizon of an eye [eyeM] high. */
+    fun reachM(eyeM: Double, targetM: Double, k: Double = Geography.REFRACTION_K): Double = distanceM(eyeM, k) + distanceM(targetM, k)
+
+    /** Farthest distance at which any ground on Earth could be seen from an eye [eyeM] high. */
+    fun limitM(eyeM: Double, k: Double = Geography.REFRACTION_K): Double = reachM(eyeM, HIGHEST_GROUND_M, k)
+}

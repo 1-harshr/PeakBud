@@ -4,7 +4,9 @@ import com.harsh.peakbud.core.geo.Geography
 import com.harsh.peakbud.core.model.GeoBounds
 import com.harsh.peakbud.core.toDegrees
 import com.harsh.peakbud.core.toRadians
+import com.harsh.peakbud.core.model.GeoPoint
 import com.harsh.peakbud.data.terrain.HgtTerrain
+import com.harsh.peakbud.data.terrain.Terrarium
 import com.harsh.peakbud.platform.*
 import kotlin.math.*
 import okio.BufferedSink
@@ -18,15 +20,63 @@ import okio.use
 /**
  * "Extend view distance" for one hiking area: distant 1° tiles that no installed pack holds yet, plus the far peaks.
  * Installed as a separate FAR pack that only feeds the terrain pool. [reachM] is how far the view may reach with it:
- * the farthest ground that may be seen when the plan comes from [ViewReach], otherwise the ring's radius.
+ * the farthest ground that may be seen when the plan comes from [ViewReach], otherwise the ring's radius. [detail] says
+ * how finely each tile is fetched and stored (see [FarDetail]).
  */
 data class FarViewPlan(val area: RegionPack, val name: String, val terrain: GeoBounds, val search: GeoBounds,
-                       val tiles: List<String>, val pinned: Map<String, CatalogTile>, val reachM: Double = FarView.RADIUS_M) {
-    /** Stored at 3 arc-seconds: 2.9 MB a tile instead of 26 MB. */
-    val installedBytes: Long get() = tiles.size * HgtTerrain.THREE_ARC_SECOND_BYTES
-    /** Skadi serves full-detail tiles only; exact where the catalogue pins a tile, an estimate otherwise. */
-    val downloadBytes: Long get() = tiles.sumOf { pinned["terrain/$it"]?.downloadBytes ?: FarView.ESTIMATED_DOWNLOAD_BYTES }
-    val exactSize: Boolean get() = tiles.all { "terrain/$it" in pinned }
+                       val tiles: List<String>, val detail: Map<String, TileDetail>, val reachM: Double = FarView.RADIUS_M) {
+    init { require(tiles.all { it in detail }) }
+    /** Each tile is stored as a grid at its own spacing: 2.9 MB at 3″, a quarter of that at 6″. */
+    val installedBytes: Long get() = tiles.sumOf { detail.getValue(it).bytes }
+    /** Terrarium tiles to fetch, each once even when neighbouring 1° tiles share it. */
+    val sources: Set<Triple<Int, Int, Int>> get() = tiles.flatMapTo(LinkedHashSet()) { tile ->
+        val (lat, lon) = FarView.tileCorner(tile)
+        val zoom = detail.getValue(tile).zoom
+        Terrarium.tilesFor(lat, lon, zoom).map { (x, y) -> Triple(zoom, x, y) }
+    }
+    /** An estimate: Terrarium tiles vary in size with the ground they show (see [FarView.ESTIMATED_SOURCE_BYTES]). */
+    val downloadBytes: Long get() = sources.size * FarView.ESTIMATED_SOURCE_BYTES
+    val exactSize: Boolean get() = false
+}
+
+/** How one distant 1° tile is fetched (Terrarium [zoom]) and stored (posts every [postingArcSec] seconds). */
+data class TileDetail(val zoom: Int, val postingArcSec: Int) {
+    init { require(postingArcSec > 0 && 3600 % postingArcSec == 0 && zoom in 0..15) }
+    val bytes: Long get() = HgtTerrain.gridBytes(postingArcSec)
+}
+
+/**
+ * Detail that matches what can be resolved. A sample spacing s at distance d subtends s/d; once that is under one pixel
+ * of the skyline, finer terrain can't change what is drawn. So the spacing of a distant tile is the coarsest whole
+ * number of seconds, dividing a degree, whose north–south length (the longer side of a cell) is at most d × [PIXEL_RAD],
+ * where d is the nearest distance at which the tile may show. It is never finer than 3″, the finest a far view stores:
+ * closer than that is the hiking area's own 1″ terrain.
+ *
+ * The Terrarium zoom is then the coarsest whose pixels are no larger than one post: pixels are 2πR_merc·cos φ / (256 · 2^z)
+ * across, posts p″ are p × 30.9 m · cos φ wide, so the latitude cancels and z = ⌈log₂(2πR_merc / (256 · 30.9 m · p))⌉.
+ */
+object FarDetail {
+    /** The skyline's default field of view (PanoramaState.fov and SimpleZoom's reference): its widest usual zoom. */
+    const val DEFAULT_FOV_DEG = 100.0
+    /** Long side of a 1080 × 2400 ("FHD+") panel, the most common phone screen, which the skyline fills in landscape. */
+    const val REFERENCE_WIDTH_PX = 2400.0
+    /** Angle of one skyline pixel at the default zoom: 100° / 2400 px ≈ 0.042° (7.3 × 10⁻⁴ rad). */
+    val PIXEL_RAD: Double = toRadians(DEFAULT_FOV_DEG / REFERENCE_WIDTH_PX)
+    /** Finest spacing a far view stores. */
+    const val FINEST_ARC_SEC = 3
+    /** Ground length of one arc-second of latitude. */
+    val ARC_SECOND_M: Double = Geography.EARTH_RADIUS_M * toRadians(1.0 / 3600)
+    /** Spacings that divide a degree into whole posts, up to the 1/8° cells of the relief table. */
+    val POSTINGS: List<Int> = (FINEST_ARC_SEC..450).filter { 3600 % it == 0 }
+
+    fun postingArcSec(distanceM: Double, pixelRad: Double = PIXEL_RAD): Int =
+        POSTINGS.lastOrNull { it * ARC_SECOND_M <= distanceM * pixelRad } ?: FINEST_ARC_SEC
+
+    fun zoom(postingArcSec: Int): Int =
+        ceil(log2(Terrarium.EQUATOR_M / (Terrarium.TILE_PX * ARC_SECOND_M * postingArcSec))).toInt().coerceIn(0, 15)
+
+    fun forDistance(distanceM: Double, pixelRad: Double = PIXEL_RAD): TileDetail =
+        postingArcSec(distanceM, pixelRad).let { TileDetail(zoom(it), it) }
 }
 
 object FarView {
@@ -34,6 +84,17 @@ object FarView {
     const val RADIUS_M = 120_000.0
     /** Typical compressed 1″ mountain tile (catalogue median is 13 to 19 MB). */
     const val ESTIMATED_DOWNLOAD_BYTES = 16L * 1_048_576
+    /**
+     * Mean size of a Terrarium tile, measured over the 3,186 tiles of the far-view plans from Mussoorie and Gornergrat
+     * (94 kB; 50 kB a tile over the Garhwal foothills, 127 kB over the Alps).
+     */
+    const val ESTIMATED_SOURCE_BYTES = 94L * 1024
+    /**
+     * Safeguard in work, not distance: a pack manifest holds at most 250 files (RegionStore.parse); with peaks.json and
+     * attribution.txt that leaves this many tiles. Only a view from a very high summit over a vast range needs more, and
+     * then the nearest are kept.
+     */
+    const val MAX_TILES = 248
 
     /** Every 1° tile touched by [observer] widened by [radiusM]: the same coverage rule the store applies to areas. */
     fun tilesAround(observer: GeoBounds, radiusM: Double): List<String> {
@@ -47,26 +108,34 @@ object FarView {
 
     /**
      * Distant tiles for [area] that no pack in [installed] holds (at any resolution); null when nothing is missing.
-     * With [reach] (what may be seen from a spot, see [ViewReach]) only those tiles are planned, nearest first, and the
-     * view reaches as far as the farthest ground that may show. Without it, every tile of a [RADIUS_M] ring.
+     * With [reach] (what may be seen from a spot, see [ViewReach]) only those tiles are planned, nearest first, each at
+     * the detail its nearest visible distance can resolve, and the view reaches as far as the farthest ground that may
+     * show. Without it, every tile of a [RADIUS_M] ring. [catalog] is no longer needed (distant tiles come from
+     * Terrarium, which the catalogue doesn't pin) and is kept so existing callers compile.
      */
-    fun plan(area: RegionPack, installed: List<RegionPack>, catalog: List<CatalogRegion>, reach: ViewReachResult? = null): FarViewPlan? {
+    @Suppress("UNUSED_PARAMETER")
+    fun plan(area: RegionPack, installed: List<RegionPack>, catalog: List<CatalogRegion>, reach: ViewReachResult? = null,
+             pixelRad: Double = FarDetail.PIXEL_RAD): FarViewPlan? {
         require(area.kind == PackKind.AREA)
         val held = installed.flatMap { pack -> pack.files.map { it.path } }.toSet()
         val wanted = reach?.tiles?.entries?.sortedBy { it.value }?.map { it.key } ?: tilesAround(area.observerBounds, RADIUS_M)
-        val tiles = wanted.filter { "terrain/$it" !in held }
+        val tiles = wanted.filter { "terrain/$it" !in held }.take(MAX_TILES)
         if (tiles.isEmpty()) return null
-        val radius = reach?.reachM?.coerceIn(10_000.0, RegionStore.FAR_VIEW_M) ?: RADIUS_M
-        return forTiles(area, tiles, catalog, radius)
+        val radius = reach?.reachM?.coerceAtLeast(area.radiusM) ?: RADIUS_M
+        val nearest = reach?.tiles?.let { seen -> tiles.associateWith { seen.getValue(it) } }
+        return forTiles(area, tiles, catalog, radius, nearest, pixelRad)
     }
 
     /**
      * A far-view plan for exactly [tiles] (chosen on the coverage map, or the missing part of a ring). Far peaks are
-     * searched within [radiusM] of the area's viewpoints, clipped to the tiles' bounding box.
+     * searched within [radiusM] of the area's viewpoints, clipped to the tiles' bounding box. [nearestM] gives, per tile,
+     * the nearest distance at which it may show (from [ViewReach]); without it, the tile's nearest point to the area's
+     * viewpoints, which can only ask for more detail.
      */
-    fun forTiles(area: RegionPack, tiles: List<String>, catalog: List<CatalogRegion>, radiusM: Double = RADIUS_M): FarViewPlan {
+    @Suppress("UNUSED_PARAMETER")
+    fun forTiles(area: RegionPack, tiles: List<String>, catalog: List<CatalogRegion>, radiusM: Double = RADIUS_M,
+                 nearestM: Map<String, Double>? = null, pixelRad: Double = FarDetail.PIXEL_RAD): FarViewPlan {
         require(area.kind == PackKind.AREA && tiles.isNotEmpty())
-        val pinned = catalog.flatMap { it.tiles }.filter { tile -> tiles.any { tile.path == "terrain/$it" } }.associateBy { it.path }
         val corners = tiles.map { tileCorner(it) }
         val terrain = GeoBounds(corners.minOf { it.first }.toDouble(), corners.minOf { it.second }.toDouble(),
             corners.maxOf { it.first } + 1.0, corners.maxOf { it.second } + 1.0)
@@ -77,7 +146,18 @@ object FarView {
         val north = min(observer.north + angular, terrain.north); val east = min(observer.east + margin, terrain.east)
         // Tiles that only graze the radius leave no overlap; search their own box rather than none.
         val search = if (south <= north && west <= east) GeoBounds(south, west, north, east) else terrain
-        return FarViewPlan(area, area.name, terrain, search, tiles, pinned, radiusM)
+        val detail = tiles.associateWith { tile ->
+            FarDetail.forDistance(nearestM?.get(tile) ?: nearestDistance(observer, tile), pixelRad)
+        }
+        return FarViewPlan(area, area.name, terrain, search, tiles, detail, radiusM)
+    }
+
+    /** Shortest distance from [observer] to the 1° [tile] (0 when they overlap). */
+    internal fun nearestDistance(observer: GeoBounds, tile: String): Double {
+        val (lat, lon) = tileCorner(tile)
+        val from = GeoPoint((lat + .5).coerceIn(observer.south, observer.north), (lon + .5).coerceIn(observer.west, observer.east))
+        val to = GeoPoint(from.latitude.coerceIn(lat.toDouble(), lat + 1.0), from.longitude.coerceIn(lon.toDouble(), lon + 1.0))
+        return Geography.distance(from, to)
     }
 
     /** South-west corner (latitude, longitude) of a tile named like N30E079.hgt. */
@@ -131,9 +211,3 @@ internal fun downsampleHgt(input: BufferedSource, output: BufferedSink, checkpoi
 }
 
 private const val VOID: Short = Short.MIN_VALUE
-
-/** Decompresses a gzip 1″ tile from [compressed] straight into a 3″ tile at [output]. */
-internal fun downsampleTile(compressed: Path, output: Path, checkpoint: () -> Unit) {
-    GzipSource(fileSystem.source(compressed)).buffer().use { input -> output.sink().use { downsampleHgt(input, it, checkpoint) } }
-    require(output.length() == HgtTerrain.THREE_ARC_SECOND_BYTES) { "Incomplete elevation tile" }
-}

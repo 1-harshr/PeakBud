@@ -1,6 +1,7 @@
 package com.harsh.peakbud.data.regions
 
 import com.harsh.peakbud.core.geo.Geography
+import com.harsh.peakbud.core.geo.Horizon
 import com.harsh.peakbud.core.model.GeoBounds
 import com.harsh.peakbud.core.model.GeoPoint
 import com.harsh.peakbud.core.toDegrees
@@ -41,7 +42,7 @@ sealed interface CoverageInstall {
         override val exactSize get() = false
     }
 
-    /** Distant 3″ terrain and peaks lent to the view from [FarViewPlan.area], like "Extend view distance". */
+    /** Distant terrain (3″ or coarser) and peaks lent to the view from [FarViewPlan.area], like "Extend view distance". */
     data class Far(val plan: FarViewPlan) : CoverageInstall {
         override val tiles get() = plan.tiles
         override val downloadBytes get() = plan.downloadBytes
@@ -106,7 +107,7 @@ object Coverage {
 
     /**
      * How to install [selection]. A complete rectangle of at most [MAX_AREA_TILES] becomes a hiking area; cells within the
-     * 150 km view of [active] can extend it as a far view. When both are possible the area comes first if the user
+     * farthest possible view of [active] ([Horizon.limitM]) can extend it as a far view. When both are possible the area comes first if the user
      * ([here]) stands in it or nothing is active, and the far view first otherwise: distant cells around the current
      * area are usually meant to widen its view, not to become a place to stand.
      */
@@ -115,9 +116,11 @@ object Coverage {
         if (crossesAntimeridian(selection)) return CoverageChoice(emptyList(), CoverageProblem.CROSSES_ANTIMERIDIAN)
         val cells = selection.sortedWith(compareBy({ it.lat }, { it.lon }))
         val area = area(cells, here, areaName)?.let { CoverageInstall.Area(it) }
-        val reach = active?.takeIf { it.kind == PackKind.AREA }?.let { FarView.tilesAround(it.observerBounds, RegionStore.FAR_VIEW_M).toSet() }
+        // Without the terrain at hand, the bound is geometric: the farthest any ground could be seen from anywhere.
+        val limit = Horizon.limitM(Horizon.HIGHEST_GROUND_M)
+        val reach = active?.takeIf { it.kind == PackKind.AREA }?.let { FarView.tilesAround(it.observerBounds, limit).toSet() }
         val far = if (active != null && reach != null && cells.all { it.name in reach })
-            CoverageInstall.Far(FarView.forTiles(active, cells.map { it.name }, catalog, RegionStore.FAR_VIEW_M)) else null
+            CoverageInstall.Far(FarView.forTiles(active, cells.map { it.name }, catalog, limit)) else null
         val standing = here != null && area != null && cells.any { it == TileCell.at(here) }
         val options = if (standing || active == null) listOfNotNull(area, far) else listOfNotNull(far, area)
         if (options.isNotEmpty()) return CoverageChoice(options)

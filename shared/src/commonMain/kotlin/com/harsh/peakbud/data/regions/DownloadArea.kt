@@ -7,6 +7,7 @@ import com.harsh.peakbud.core.toRadians
 import com.harsh.peakbud.data.download.HttpStatusException
 import com.harsh.peakbud.data.download.RegionDownloader
 import com.harsh.peakbud.data.terrain.HgtTerrain
+import com.harsh.peakbud.data.terrain.Terrarium
 import com.harsh.peakbud.platform.*
 import kotlin.math.*
 import kotlin.uuid.ExperimentalUuidApi
@@ -136,27 +137,32 @@ class AreaInstaller(
         fetchText("https://raw.githubusercontent.com/tilezen/joerd/master/docs/attribution.md", 1_000_000, checkpoint).also { require(it.isNotBlank()) }
 
     /**
-     * Downloads the tiles of [plan] at full detail one at a time, keeps each only as a 3″ copy, and installs them with the
-     * far peaks as a FAR pack. Catalogue-pinned tiles are checked against their pinned checksum before use.
+     * Fetches the Terrarium tiles of [plan], each once, resamples every distant 1° tile into a grid at its planned
+     * spacing, and installs them with the far peaks as a FAR pack. Terrarium tiles are decoded a few at a time, so memory
+     * stays at a few megabytes however large the plan.
      */
     @OptIn(ExperimentalUuidApi::class)
     fun installFarView(plan: FarViewPlan, checkpoint: () -> Unit = {}, progress: (InstallProgress) -> Unit = {}): AreaInstallResult {
         workRoot.mkdirs()
-        require(usableSpace(workRoot) > plan.installedBytes * 2 + CatalogRegion.HGT_BYTES + 64_000_000) { "Not enough space for this area" }
+        require(usableSpace(workRoot) > plan.installedBytes * 2 + plan.downloadBytes + 64_000_000) { "Not enough space for this area" }
         val directory = workRoot.resolve("far-${Uuid.random()}").apply { check(mkdir()) }
+        val sources = plan.sources.toList()
+        val addresses = sources.map { (z, x, y) -> Terrarium.url(z, x, y) }
         try {
             checkpoint()
             progress(InstallProgress(InstallStage.PREPARE, plan.name))
-            // A ring is about 250 km across; give the public service more time than for a small area.
+            // A distant view spans hundreds of kilometres; give the public service more time than for a small area.
             val (peaks, namesAvailable) = namedPeaks(plan.search, 90, checkpoint)
             val credits = """Far view around ${plan.area.name}
-                |Distant terrain for the view from this hiking area, Mapzen/Tilezen Skadi (WGS84 / EGM96), downloaded at
-                |1 arc-second and stored at 3 arc-seconds (every third sample) on this device.
-                |Terrain: https://registry.opendata.aws/terrain-tiles/
-                |Catalogue-pinned tiles were checked against their pinned checksum; others record local hashes at installation.
+                |Distant terrain for the view from this hiking area: Mapzen/Tilezen Terrarium elevation tiles (WGS84 / EGM96)
+                |from the AWS Open Data terrain tiles, resampled on this device to the detail each tile can show at its
+                |distance (3 arc-seconds or coarser).
+                |Terrain: https://registry.opendata.aws/terrain-tiles/ (Mapzen terrain tiles; sources and licences below)
+                |Source files retrieved over HTTPS; local hashes recorded at installation.
                 |Distant tiles were chosen by what may be seen from the area, using a relief summary built from USGS GMTED2010
                 |(public domain): https://www.usgs.gov/coastal-changes-and-impacts/gmted2010
                 |Peak data © OpenStreetMap contributors, ODbL: https://www.openstreetmap.org/copyright
+                |Major peaks from Wikidata (CC0): https://www.wikidata.org/
                 |Peak-name service completed: $namesAvailable
                 |
                 |Terrain source attribution:
@@ -169,28 +175,33 @@ class AreaInstaller(
                 val file = directory.resolve(path)
                 files += buildJsonObject { put("path", path); put("size", file.length()); put("sha256", sha256(file, checkpoint)) }
             }
-            plan.tiles.forEachIndexed { index, tile ->
+            val index = sources.withIndex().associate { it.value to it.index }
+            val decoded = com.harsh.peakbud.data.terrain.LruCache<Triple<Int, Int, Int>, FloatArray?>(DECODED_TILES)
+            fun heights(source: Triple<Int, Int, Int>): FloatArray? = decoded[source] ?: run {
                 checkpoint()
-                val pinned = plan.pinned["terrain/$tile"]
-                val address = pinned?.url ?: DownloadArea.tileUrl(tile)
-                val compressed = try {
-                    downloader.download(address, checkpoint, maxBytes = CatalogRegion.HGT_BYTES + 65_536) { received, total ->
-                        progress(InstallProgress(InstallStage.DOWNLOAD, plan.name, index + 1, plan.tiles.size, received, total ?: pinned?.downloadBytes ?: 0))
+                val at = index.getValue(source)
+                val address = addresses[at]
+                val file = try {
+                    downloader.download(address, checkpoint, maxBytes = MAX_SOURCE_BYTES) { received, total ->
+                        progress(InstallProgress(InstallStage.DOWNLOAD, plan.name, at + 1, sources.size, received, total ?: FarView.ESTIMATED_SOURCE_BYTES))
                     }
                 } catch (missing: HttpStatusException) {
-                    // Cells picked on the coverage map may have no source tile; skip them rather than fail the rest.
-                    if (missing.status == 404 && pinned == null) return@forEachIndexed else throw missing
+                    // No source tile there (open ocean far from land): leave its posts void rather than fail the rest.
+                    if (missing.status == 404 || missing.status == 403) return@run null else throw missing
                 }
-                if (pinned != null && (compressed.length() != pinned.downloadBytes || sha256(compressed, checkpoint) != pinned.downloadSha256)) {
-                    downloader.discard(address)
-                    error("The download didn't match what we expected. Please try again later.")
-                }
-                val output = directory.resolve("terrain/$tile").apply { parent!!.mkdirs() }
-                try { downsampleTile(compressed, output, checkpoint) }
+                try { Terrarium.decode(file.readBytes()) }
                 catch (cancelled: CancellationException) { throw cancelled }
-                catch (badTile: Exception) { downloader.discard(address); throw badTile }
-                // The 26 MB source is not needed once its 3″ copy exists.
-                downloader.discard(address)
+                catch (bad: Exception) { downloader.discard(address); throw bad }
+            }.also { decoded[source] = it }
+            for (tile in plan.tiles) {
+                checkpoint()
+                val (lat, lon) = FarView.tileCorner(tile)
+                val detail = plan.detail.getValue(tile)
+                val grid = Terrarium.resample(lat, lon, detail.postingArcSec, detail.zoom) { x, y -> heights(Triple(detail.zoom, x, y)) }
+                // All void: the source has nothing there, so the tile is left out rather than stored empty.
+                if ((0 until grid.size / 2).all { grid[it * 2] == 0x80.toByte() && grid[it * 2 + 1] == 0.toByte() }) continue
+                val output = directory.resolve("terrain/$tile").apply { parent!!.mkdirs() }
+                output.writeBytes(grid)
                 record("terrain/$tile")
             }
             require(files.isNotEmpty()) { "No terrain exists for these tiles" }
@@ -202,16 +213,23 @@ class AreaInstaller(
                 put("horizontalCrs", "EPSG:4326"); put("verticalDatum", "EGM96"); put("radiusM", plan.reachM)
                 put("observerBounds", Vicinity.bounds(area.observerBounds)); put("terrainBounds", Vicinity.bounds(plan.terrain))
                 put("viewpoint", buildJsonObject { put("latitude", area.viewpoint.latitude); put("longitude", area.viewpoint.longitude) })
-                put("source", "Mapzen/Tilezen Skadi (3″ from 1″); OpenStreetMap contributors (ODbL)"); put("files", JsonArray(files))
+                put("source", "Mapzen/Tilezen Terrarium (resampled); OpenStreetMap contributors (ODbL)"); put("files", JsonArray(files))
             }
             val pack = store.installPrepared(manifest.toString(), checkpoint, progress) { staging, _ ->
                 directory.listFiles().orEmpty().forEach { file -> check(file.renameTo(staging.resolve(file.name))) }
             }
+            // The sources are small and only needed to build the grids; keep them until the pack is in place for retries.
+            addresses.forEach { runCatching { downloader.discard(it) } }
             return AreaInstallResult(pack, namesAvailable)
         } finally { directory.deleteRecursively() }
     }
 
     companion object {
+        /** Decoded Terrarium tiles kept at once (256 kB each): a row of them spans a 1° tile at the finest zoom used. */
+        private const val DECODED_TILES = 16
+        /** A 256 × 256 RGB PNG stored without compression is about 197 kB; anything far larger is not a terrain tile. */
+        private const val MAX_SOURCE_BYTES = 1_048_576L
+
         fun parsePeaks(text: String, box: GeoBounds): JsonArray {
             val response = parseJsonObject(text)
             require(!response.has("remark")) { "Peak data service could not finish the request" }

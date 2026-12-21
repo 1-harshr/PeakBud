@@ -141,7 +141,9 @@ class FarViewTest {
             // No pack holds it: missing, not flat ground.
             assertEquals(TerrainSample.TileMissing, terrain.sample(GeoPoint(27.5, 83.5)))
         }
-        assertEquals(RegionStore.FAR_VIEW_M, view.radiusM, 0.0)
+        // No fixed range: the view reaches the farthest corner of the borrowed tiles.
+        val corner = listOf(GeoPoint(28.0, 85.0), GeoPoint(29.0, 85.0), GeoPoint(30.0, 83.0), GeoPoint(30.0, 84.0)).maxOf { Geography.distance(origin, it) }
+        assertEquals(corner, view.radiusM, 1.0)
         assertEquals(setOf(area.key, neighbour.key, ring.key), view.packs.map { it.key }.toSet())
         assertEquals(area.key, view.packs.first().key)
 
@@ -170,18 +172,21 @@ class FarViewTest {
 
     // Manifest validation
 
-    @Test fun onlyFarPacksAccept3ArcSecondTilesAndOnlyThose() = withRoot { _, store ->
+    @Test fun onlyFarPacksAcceptCoarseGridsAndOnly3ArcSecondOrCoarser() = withRoot { _, store ->
         val far = GeoBounds(28.0, 83.0, 30.0, 85.0)
         assertTrue(runCatching { install(store, "area", mapOf("N28E083.hgt" to tile(1201, 0)), origin, oneDegree(28, 83)) }.isFailure)
         assertTrue(runCatching { install(store, "far-a", mapOf("N29E083.hgt" to tile(3601, 0)), origin, far, "far", "a") }.isFailure)
         assertTrue(runCatching { install(store, "far-a", mapOf("N29E083.hgt" to ByteArray(1201 * 1201 * 2 - 2)), origin, far, "far", "a") }.isFailure)
+        // 7″ doesn't divide a degree into whole posts; 2″ is finer than a far view stores.
+        assertTrue(runCatching { install(store, "far-a", mapOf("N29E083.hgt" to tile(3600 / 7 + 1, 0)), origin, far, "far", "a") }.isFailure)
+        assertTrue(runCatching { install(store, "far-a", mapOf("N29E083.hgt" to tile(1801, 0)), origin, far, "far", "a") }.isFailure)
         // Outside the declared bounds, unknown kinds, and far packs that extend nothing are refused.
         assertTrue(runCatching { install(store, "far-a", mapOf("N31E083.hgt" to tile(1201, 0)), origin, far, "far", "a") }.isFailure)
         assertTrue(runCatching { install(store, "far-a", mapOf("N29E083.hgt" to tile(1201, 0)), origin, far, "ring", "a") }.isFailure)
         assertTrue(runCatching { install(store, "far-a", mapOf("N29E083.hgt" to tile(1201, 0)), origin, far, "far") }.isFailure)
         assertTrue(store.installed().isEmpty())
         // A far ring needs no full coverage around its viewpoints.
-        assertEquals(PackKind.FAR, install(store, "far-a", mapOf("N29E083.hgt" to tile(1201, 0)), origin, far, "far", "a").kind)
+        assertEquals(PackKind.FAR, install(store, "far-a", mapOf("N29E083.hgt" to tile(1201, 0), "N29E084.hgt" to tile(601, 0)), origin, far, "far", "a").kind)
         assertEquals(PackKind.AREA, install(store, "area", mapOf("N28E083.hgt" to tile(3601, 0)), origin, oneDegree(28, 83)).kind)
     }
 
@@ -206,16 +211,16 @@ class FarViewTest {
         val area = pack("area", listOf("N28E083.hgt"))
         val ring = FarView.tilesAround(area.observerBounds, FarView.RADIUS_M)
         assertEquals((27..29).flatMap { lat -> (82..84).map { lon -> HgtTerrain.tileName(lat, lon) } }.sorted(), ring.sorted())
-        val pinned = CatalogTile("terrain/N29E083.hgt", "https://s3.amazonaws.com/elevation-tiles-prod/skadi/N29/N29E083.hgt.gz", 5_000_000, "a".repeat(64))
-        val catalog = listOf(CatalogRegion("x", "X", "", "", "regions/x", listOf(pinned), "{}"))
-        val plan = FarView.plan(area, listOf(area, pack("neighbour", listOf("N28E084.hgt")), pack("old-far", listOf("N27E082.hgt"), PackKind.FAR)), catalog)!!
+        val plan = FarView.plan(area, listOf(area, pack("neighbour", listOf("N28E084.hgt")), pack("old-far", listOf("N27E082.hgt"), PackKind.FAR)), emptyList())!!
         assertEquals(ring.toSet() - setOf("N28E083.hgt", "N28E084.hgt", "N27E082.hgt"), plan.tiles.toSet())
+        // Neighbouring tiles are within about 60 km of the viewpoints: the finest far detail, 3″ from zoom 11.
+        assertTrue(plan.tiles.all { plan.detail.getValue(it) == TileDetail(11, 3) })
         assertEquals(6 * HgtTerrain.THREE_ARC_SECOND_BYTES, plan.installedBytes)
-        assertEquals(5_000_000 + 5 * FarView.ESTIMATED_DOWNLOAD_BYTES, plan.downloadBytes)
+        assertEquals(plan.sources.size * FarView.ESTIMATED_SOURCE_BYTES, plan.downloadBytes)
         assertFalse(plan.exactSize)
         assertEquals(GeoBounds(27.0, 82.0, 30.0, 85.0), plan.terrain)
         assertTrue(plan.search.contains(origin))
-        assertNull(FarView.plan(area, listOf(area, pack("all", ring)), catalog))
+        assertNull(FarView.plan(area, listOf(area, pack("all", ring)), emptyList()))
         assertEquals(29 to 83, FarView.tileCorner("N29E083.hgt"))
         assertEquals(-1 to -1, FarView.tileCorner("S01W001.hgt"))
     }
@@ -257,10 +262,11 @@ class FarViewTest {
 
     @Test fun extendViewInstallsASeparateDeletableRingThatFeedsTheView() = withRoot { root, store ->
         val area = install(store, "area", mapOf("N28E083.hgt" to tile(3601, 100)), origin, oneDegree(28, 83))
-        val gzip = ByteArrayOutputStream().also { out -> GZIPOutputStream(out).use { it.write(tile(3601, 700)) } }.toByteArray()
+        val png = terrariumPng { _, _ -> 700.0 }
         val plan = FarView.plan(area, store.installed(), emptyList())!!.let { it.copy(tiles = it.tiles.filter { t -> t == "N29E083.hgt" }) }
         val peaks = """{"elements":[{"type":"node","id":1,"lat":29.5,"lon":83.5,"tags":{"natural":"peak","name":"Far summit","ele":"700"}}]}"""
-        val result = AreaInstaller(root.resolve("work"), store, RegionDownloader(root.resolve("downloads")) { Response(gzip) }) { address, _, _ ->
+        val result = AreaInstaller(root.resolve("work"), store, RegionDownloader(root.resolve("downloads")) { url ->
+            assertTrue(url.toString().startsWith("https://s3.amazonaws.com/elevation-tiles-prod/terrarium/11/")); Response(png) }) { address, _, _ ->
             if (address.contains("overpass")) peaks else "Synthetic terrain, test attribution only."
         }.installFarView(plan)
         assertTrue(result.peakNamesAvailable)

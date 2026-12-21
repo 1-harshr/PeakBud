@@ -181,7 +181,14 @@ class PanoramaViewModel(
                         val peaks = if (view == null) DemoTerrain.peaks else {
                             view.packs.forEach { source -> cachePeaks(source) }
                             val keys = view.packs.map { source -> source.key }
-                            Geography.viewingBounds(input.point, view.radiusM).let { b -> distinctPeaks(database.peaks().candidatesIn(keys, b.south, b.west, b.north, b.east), keys) }
+                            val box = Geography.viewingBounds(input.point, view.radiusM)
+                            val local = distinctPeaks(database.peaks().candidatesIn(keys, box.south, box.west, box.north, box.east), keys)
+                            // Major summits from the bundled world list name distant peaks the packs' own lists miss;
+                            // only where terrain is on the phone, as the engine can judge no others.
+                            val world = worldPeaks?.within(box).orEmpty().filter { peak ->
+                                HgtTerrain.tileName(kotlin.math.floor(peak.point.latitude).toInt(), kotlin.math.floor(peak.point.longitude).toInt()) in view.tiles
+                            }
+                            mergePeaks(local, world)
                         }
                         // The area's own radius is fully covered; borrowed terrain extends the view only where it reaches.
                         val radius = view?.radiusM ?: 50_000.0
@@ -477,6 +484,10 @@ class PanoramaViewModel(
             }
         }
     }
+    /** The bundled world list of major summits ([WorldPeaks]); null if it can't be read, and then only the packs' own lists name peaks. */
+    private val worldPeaks: WorldPeaks? by lazy {
+        runCatching { WorldPeaks.load(platform::openAsset) }.onFailure { Telemetry.error("world peaks", it) }.getOrNull()
+    }
     /** The bundled worldwide relief table ([Relief]); null if it can't be read, and then far views fall back to a ring. */
     private val relief: Relief? by lazy {
         runCatching { Relief.load(platform::openAsset) }.onFailure { Telemetry.error("relief table", it) }.getOrNull()
@@ -512,7 +523,7 @@ class PanoramaViewModel(
     private var farOfferFrom: Triple<String, Set<String>, GeoPoint>? = null
     /**
      * Offer distant terrain on Home once a view is ready, unless it was dismissed for [pack]. Worked out again only after
-     * moving a kilometre or installing or deleting something, since it traces sight lines across 150 km.
+     * moving a kilometre or installing or deleting something, since it traces sight lines out to the horizon.
      */
     private fun offerFarView(pack: RegionPack, point: GeoPoint) {
         val input = mutable.value
@@ -550,7 +561,7 @@ class PanoramaViewModel(
                 }
                 Telemetry.event("far_view_complete", "tiles" to plan.tiles.size)
                 mutable.update { it.copy(packs = (it.packs + result.pack).sortedBy { p -> p.name }, importing = null, farOffer = null,
-                    message = if (result.peakNamesAvailable) strings(Str.far_view_ready, distance(plan.reachM, mutable.value, strings)) else strings(Str.far_view_names_unavailable)) }
+                    message = if (result.peakNamesAvailable) strings(Str.far_view_ready, wholeDistance(plan.reachM, mutable.value, strings)) else strings(Str.far_view_names_unavailable)) }
                 refreshDownloads()
                 if (mutable.value.activePack != null) recalculate()
             } catch (cancelled: CancellationException) { throw cancelled }
@@ -635,7 +646,7 @@ class PanoramaViewModel(
             } catch (error: Exception) { Telemetry.error("delete ${pack.id}", error); mutable.update { it.copy(message = strings(Str.region_delete_failed)) } }
         }
     }
-    suspend fun attribution(pack: RegionPack): String = withContext(Dispatchers.IO) { store.attribution(pack) }
+    suspend fun attribution(pack: RegionPack): String = withContext(Dispatchers.IO) { store.attribution(pack).trimEnd() + "\n\n" + strings(Str.world_peaks_credit) }
     private suspend fun refreshDownloads() {
         val pending = withContext(Dispatchers.IO) { downloader.pending() }
         mutable.update { it.copy(pendingDownloads = pending) }

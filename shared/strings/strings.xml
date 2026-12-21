@@ -330,6 +330,8 @@
     <string name="area_names_unavailable">Your terrain is saved, but the peak-name service was unavailable. You can explore the skyline now; download this area again later to retry the names.</string>
     <string name="extend_view">Extend view distance</string>
     <string name="extend_view_intro">From %1$s you may see mountains up to %2$s away. PeakBud downloads only the distant terrain that could be in view and isn\'t on this phone yet, keeps it at lower detail, and adds the far peak names. It\'s saved separately, so you can delete it on its own.</string>
+    <string name="extend_view_clear_days">Mountains this far away show only on clear days: haze hides them most of the time. Labels of peaks that need clear air are drawn fainter.</string>
+    <string name="world_peaks_credit">Major peak names and heights: Wikidata (CC0), https://www.wikidata.org/. Distant terrain: Mapzen/Tilezen terrain tiles on AWS Open Data, https://registry.opendata.aws/terrain-tiles/</string>
     <string name="extend_view_size">%1$d distant tiles · %2$s download · %3$s on device</string>
     <string name="extend_view_size_estimate">%1$d distant tiles · about %2$s download · %3$s on device</string>
     <string name="extend_view_nothing_missing">Everything you may see from %1$s is already on this phone, so distant mountains already show.</string>
@@ -344,7 +346,7 @@
     <string name="switched_area">You\'re in %1$s now, so Home switched to it</string>
     <string name="coverage_map">Coverage map</string>
     <string name="back">Back</string>
-    <string name="map_attribution">Map data © OpenStreetMap contributors, SRTM | Map style © OpenTopoMap (CC-BY-SA)</string>
+    <string name="map_attribution">Map data © OpenStreetMap contributors, SRTM | Map style © OpenTopoMap (CC-BY-SA) | Major peaks: Wikidata (CC0)</string>
     <string name="map_unavailable_offline">Map unavailable offline</string>
     <string name="map_description">Terrain coverage map. %1$d tiles in use by Home, %2$d more downloaded, %3$d selected. Tap a tile to select it or see what holds it.</string>
     <string name="map_hint">Tap tiles to select them. Long-press, then drag, to select a rectangle.</string>
@@ -369,7 +371,7 @@
     <string name="coverage_default_name">Area at %1$s, %2$s</string>
     <string name="coverage_problem_antimeridian">Select tiles on one side of the 180° meridian.</string>
     <string name="coverage_problem_needs_area">Select a rectangle of up to 16 tiles between 55° S and 59° N to make a hiking area, or open an area first to extend its view.</string>
-    <string name="coverage_problem_out_of_reach">Some tiles are more than 150 km from %1$s, too far for its view. Select a rectangle of up to 16 tiles to make a new hiking area instead.</string>
+    <string name="coverage_problem_out_of_reach">Some tiles are beyond the horizon from %1$s: not even the highest mountain there could be seen. Select a rectangle of up to 16 tiles to make a new hiking area instead.</string>
     <string name="coverage_problem_too_large">That\'s more than 16 tiles for one hiking area. Select a smaller rectangle.</string>
     <string name="tile_title">Tile %1$s</string>
     <string name="tile_in_use">Home\'s current view uses this tile.</string>

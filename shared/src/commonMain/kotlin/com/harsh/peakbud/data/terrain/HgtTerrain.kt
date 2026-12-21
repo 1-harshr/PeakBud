@@ -14,7 +14,8 @@ import okio.Path
  * Numeric tile keys and cursors for the last tile/block avoid repeated lookup and
  * string allocation on the millions of adjacent samples along sightlines.
  *
- * Tiles are 1 arc-second (3601 × 3601) or 3 arc-second (1201 × 1201), told apart by file length. [locate] finds the
+ * Tiles are square grids told apart by file length: 1 arc-second (3601 × 3601) for hiking areas, and for distant terrain
+ * 3 arc-seconds (1201 × 1201) or coarser, any spacing that divides a degree into whole seconds ([gridSide]). [locate] finds the
  * file for a 1° tile, or null when no installed pack has it; that ground is missing, never flat.
  * [bounds], when given, limits coverage to one pack's rectangle.
  */
@@ -70,11 +71,7 @@ class HgtTerrain(private val bounds: GeoBounds?, private val locate: (latitude: 
     override fun close() = lock.withLock { tiles.clear(); absent.clear(); corrupt.clear(); lastKey = Int.MIN_VALUE; lastTile = null }
 
     private class Tile(file: Path) : AutoCloseable {
-        val side = when (file.length()) {
-            ONE_ARC_SECOND_BYTES -> 3601
-            THREE_ARC_SECOND_BYTES -> 1201
-            else -> error("Invalid HGT length: ${file.name}")
-        }
+        val side = gridSide(file.length()) ?: error("Invalid HGT length: ${file.name}")
         private val input: FileHandle = fileSystem.openReadOnly(file)
         // Fetch a block's row span in one read. On Android, 128 seek/read pairs per
         // block dominated long-range panoramas even when the file was already cached.
@@ -130,6 +127,19 @@ class HgtTerrain(private val bounds: GeoBounds?, private val locate: (latitude: 
     companion object {
         const val ONE_ARC_SECOND_BYTES = 3601L * 3601 * 2
         const val THREE_ARC_SECOND_BYTES = 1201L * 1201 * 2
+        /** Bytes of a 1° grid with posts every [postingArcSec] seconds. */
+        fun gridBytes(postingArcSec: Int): Long = (3600L / postingArcSec + 1).let { it * it * 2 }
+        /**
+         * Side of the square grid stored in [bytes], or null unless it holds posts every whole number of seconds that
+         * divides a degree, from 1″ up to the 1/8° of the bundled relief table (coarser says nothing new).
+         */
+        fun gridSide(bytes: Long): Int? {
+            if (bytes <= 0 || bytes % 2 != 0L) return null
+            val side = kotlin.math.sqrt((bytes / 2).toDouble()).roundToInt()
+            if (side.toLong() * side * 2 != bytes || side < 2) return null
+            val posting = 3600 / (side - 1)
+            return side.takeIf { 3600 % (side - 1) == 0 && posting in 1..450 }
+        }
         fun tileName(latitude: Int, longitude: Int): String =
             "${if (latitude >= 0) "N" else "S"}${abs(latitude).toString().padStart(2, '0')}" +
                 "${if (longitude >= 0) "E" else "W"}${abs(longitude).toString().padStart(3, '0')}.hgt"
