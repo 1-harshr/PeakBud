@@ -405,6 +405,9 @@ class PanoramaViewModel(
         val old = mutable.value.preferences
         if (old.demoMode != value.demoMode) Telemetry.event("demo_mode", "enabled" to value.demoMode)
         if (old.useFeet != value.useFeet) Telemetry.event("units", "imperial" to value.useFeet)
+        if (old.simpleMode != value.simpleMode) Telemetry.event("mode", "simple" to value.simpleMode)
+        // Simple mode has no way to undo a manual label nudge, so entering it drops the nudge.
+        if (!old.simpleMode && value.simpleMode && yawTrim != 0.0) resetTrim()
         if (old.shareDiagnostics && !value.shareDiagnostics) Telemetry.event("diagnostics_off")  // last event before collection stops
         viewModelScope.launch { runCatching { settings.update(value) }.onFailure { e -> Telemetry.error("settings write", e); mutable.update { s -> s.copy(message = strings(Str.settings_write_failed)) } } }
     }

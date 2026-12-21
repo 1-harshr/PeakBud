@@ -80,7 +80,44 @@ data class PeakView(
 )
 
 data class HorizonSample(val bearingDeg: Double, val elevationDeg: Double?, val distanceM: Double?, val complete: Boolean)
-data class MountainScene(val observer: Observer, val horizon: List<HorizonSample>, val peaks: List<PeakView>, val radiusM: Double)
+/**
+ * [depth] holds, per azimuth of [horizon], the highest terrain inside each distance band, for drawing nearer ridges in
+ * front of the skyline. Null for scenes built without it.
+ */
+data class MountainScene(val observer: Observer, val horizon: List<HorizonSample>, val peaks: List<PeakView>, val radiusM: Double,
+                         val depth: DepthBands? = null)
+
+/**
+ * The highest elevation angle of terrain inside each distance band, per sample of the scene's horizon (same order).
+ * Band [i] covers [startsM][i] up to the next start (the last band reaches the scene radius). The highest band at an
+ * azimuth equals that azimuth's skyline angle. NaN where a band has no terrain (no data, or the sight line ended first).
+ */
+class DepthBands(val startsM: List<Double>, private val angles: List<FloatArray>, private val edges: List<BooleanArray>? = null) {
+    init { require(startsM.size == angles.size && angles.map { it.size }.distinct().size <= 1 && (edges == null || edges.size == angles.size)) }
+    /**
+     * Whether band [band]'s top at [sample] is a real ridge: false where the band's highest terrain is at its far edge,
+     * i.e. one slope runs on across the band boundary. A crest line drawn there would be an artefact of the fixed bands.
+     */
+    fun isRidge(band: Int, sample: Int): Boolean = edges?.get(band)?.get(sample) != true
+    val count: Int get() = startsM.size
+    /** Highest angle in band [band] at horizon sample [sample], in degrees; null where the band has no terrain. */
+    fun angleDeg(band: Int, sample: Int): Double? = angles[band][sample].takeIf { !it.isNaN() }?.toDouble()
+    /** The band a point [distanceM] away falls in. */
+    fun bandOf(distanceM: Double): Int = startsM.indexOfLast { distanceM >= it }.coerceAtLeast(0)
+    /** End of band [band], or [radiusM] for the last one. */
+    fun endM(band: Int, radiusM: Double): Double = startsM.getOrNull(band + 1) ?: radiusM
+    override fun equals(other: Any?) = other is DepthBands && startsM == other.startsM &&
+        angles.size == other.angles.size && angles.indices.all { angles[it].contentEquals(other.angles[it]) } &&
+        (edges == null) == (other.edges == null) && (edges == null || edges.indices.all { edges[it].contentEquals(other.edges!![it]) })
+    override fun hashCode() = 31 * startsM.hashCode() + angles.sumOf { it.contentHashCode() }
+
+    companion object {
+        /** Starts of the distance bands: 0–2, 2–5, 5–12, 12–30, 30–70 and beyond 70 km. */
+        val BAND_STARTS_M = listOf(0.0, 2_000.0, 5_000.0, 12_000.0, 30_000.0, 70_000.0)
+        /** The bands that begin inside a scene of [radiusM]. */
+        fun startsFor(radiusM: Double): List<Double> = BAND_STARTS_M.filter { it < radiusM }
+    }
+}
 
 /**
  * [coverageM] is the distance up to which terrain is known to be downloaded all around (the active area's radius).

@@ -22,6 +22,7 @@ import platform.UIKit.UIStatusBarAnimation
 import platform.UIKit.UIStatusBarStyleDarkContent
 import platform.UIKit.UIStatusBarStyleLightContent
 import platform.UIKit.UIWindowScene
+import platform.UIKit.setNeedsUpdateOfSupportedInterfaceOrientations
 import platform.UIKit.setStatusBarHidden
 import platform.UIKit.setStatusBarStyle
 import platform.darwin.NSObject
@@ -97,5 +98,32 @@ private class LocationAuthorization : NSObject(), CLLocationManagerDelegateProto
 }
 
 internal fun cameraAuthorized(): Boolean = AVCaptureDevice.authorizationStatusForMediaType(AVMediaTypeVideo) == AVAuthorizationStatusAuthorized
+
+@Composable
+actual fun LandscapeLock(enabled: Boolean) {
+    DisposableEffect(enabled) {
+        OrientationLock.update(enabled)
+        onDispose { if (enabled) OrientationLock.update(false) }
+    }
+}
+
+/**
+ * The app's allowed orientations. Swift's app delegate (iosApp/iosApp/iOSApp.swift) answers
+ * `supportedInterfaceOrientationsFor` from [landscape]; changing it asks the scene to rotate (iOS 16+ geometry update).
+ */
+object OrientationLock {
+    var landscape: Boolean = false
+        private set
+
+    internal fun update(value: Boolean) {
+        if (landscape == value) return
+        landscape = value
+        val scene = UIApplication.sharedApplication.connectedScenes.firstOrNull { it is UIWindowScene } as? UIWindowScene ?: return
+        scene.windows.forEach { (it as? platform.UIKit.UIWindow)?.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations() }
+        val mask = if (value) platform.UIKit.UIInterfaceOrientationMaskLandscape else platform.UIKit.UIInterfaceOrientationMaskAllButUpsideDown
+        // If the request is refused (e.g. an iPad in Split View) the app simply stays in the current orientation.
+        scene.requestGeometryUpdateWithPreferences(platform.UIKit.UIWindowSceneGeometryPreferencesIOS(mask), errorHandler = null)
+    }
+}
 
 actual fun fullScreenDialogProperties() = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, usePlatformInsets = false)
