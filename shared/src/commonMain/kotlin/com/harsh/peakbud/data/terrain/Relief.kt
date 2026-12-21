@@ -53,6 +53,15 @@ class Relief private constructor(private val firstCell: IntArray, private val ce
         private fun tileIndex(latitude: Int, longitude: Int): Int? =
             if (latitude !in SOUTH until NORTH || longitude !in -180 until 180) null else (latitude - SOUTH) * 360 + longitude + 180
 
+        /**
+         * The bundled table via [openAsset]. The Android build tools unpack `.gz` assets and drop the suffix, so the APK
+         * holds `regions/relief.bin` uncompressed; iOS and the JVM keep [ASSET] as it is.
+         */
+        fun load(openAsset: (String) -> BufferedSource): Relief =
+            runCatching { openAsset(ASSET) }.map(::read).getOrElse { gzipped ->
+                runCatching { openAsset(ASSET.removeSuffix(".gz")).use(::readRaw) }.getOrElse { throw gzipped }
+            }
+
         /** Reads the gzip table from [compressed]. */
         fun read(compressed: BufferedSource): Relief = GzipSource(compressed).buffer().use(::readRaw)
 

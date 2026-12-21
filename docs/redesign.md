@@ -159,6 +159,23 @@ credits, About/developer text, report-an-issue, data-source disclaimer.
 Search field and the catalogue (closest first when located): name, country · size, one button
 (Download / Use / In use).
 
+### What to download first (`AreaRecommendation`)
+Shown on the main view whenever there is nothing to show (first launch, or outside every downloaded area), as one
+card, and at the top of Settings › Hiking areas. Worked out off the main thread from the bundled relief table, the
+catalogue and the around-me plan (about 0.1–0.2 s on a phone, ~1 s on a loaded emulator):
+1. **Inside a catalogue area** → "You're in Mussoorie · Lal Tibba" · *Download* (size).
+2. **Mountains in view** — sight lines over the relief table ([ViewReach], out to 150 km) find ground ≥ 1,000 m
+   above yours (`MIN_RISE_M`) standing ≥ 1° above the horizontal after the Earth's curve (`MIN_ELEVATION_DEG`):
+   - some within 30 km (the around-me radius) → "Mountains around you" · *The area around you* · N named peaks · size;
+   - all farther out (Saharanpur, Roorkee facing the Garhwal Himalaya) → "From here you can see mountains up to
+     150 km away" · *This view* · one total size (around-me pack + the far tiles in view, estimated where unpinned).
+     Download installs the around-me pack, then plans the far view again from the downloaded ground and installs it.
+3. **Nothing worth seeing** (Delhi) → "No mountains around you" and the three nearest catalogue areas, each with
+   distance, size and *Download*.
+Every variant ends with *More areas* (Browse). Ground is a good GPS altitude (vertical accuracy ≤ 30 m) or else the
+lowest ground of the relief cell. Classic keeps its Regions list; it only hides the around-me card when there is
+nothing to see.
+
 ### Navigation
 Main → Settings → Browse areas as a page stack; system back pops (and leaves Camera for Skyline on Main).
 Classic is reached only via Settings › Switch to Classic; Classic returns via its Mode switch (Simple).

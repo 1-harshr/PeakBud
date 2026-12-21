@@ -104,7 +104,8 @@ fun SimpleApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, read
     }
     // An around-me download is offered while there is nothing to show.
     val cell = state.gpsFix?.point?.let { (it.latitude * 100).toInt() to (it.longitude * 100).toInt() }
-    LaunchedEffect(cell, state.catalog.size, state.noRegion) { if (state.noRegion) model.planNearby() }
+    val nothingToShow = state.noRegion || !state.calculating && state.scene == null && state.spotProblem != null
+    LaunchedEffect(cell, state.catalog.size, nothingToShow) { if (nothingToShow) model.planNearby() }
     LaunchedEffect(state.scene?.observer) { selected = null }
     LaunchedEffect(state.tutorialSeen) { if (state.tutorialSeen == false) tutorial = true }
 
@@ -221,12 +222,14 @@ private fun MainScreen(state: PanoramaState, model: PanoramaViewModel, view: Sim
                     if (follow) followButton()
                 }
                 val notice = Modifier.widthIn(max = 480.dp)
-                val nearby = state.nearby?.takeIf { plan -> state.packs.none { it.id == plan.id } }
+                // Nothing to show: recommend what to download from here (AreaRecommendation), else offer the list.
+                val recommended = if (nothing) recommendationView(state, strings) else null
                 when {
                     state.importing != null -> Notice(state.importing, strings(Str.cancel), model::cancelImport, notice)
-                    nothing && nearby != null -> Notice(strings(if (state.noRegion) Str.simple_no_area_title else Str.simple_outside_area),
-                        "${strings(Str.download_action)} · ${storageSize(nearby.downloadBytes, strings)}", { model.downloadRegion(nearby) }, notice,
-                        secondary = strings(Str.simple_choose_area) to onAreas)
+                    recommended != null -> Surface(notice.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surface,
+                        shadowElevation = 2.dp) {
+                        RecommendationContent(recommended, state, model, onAreas, Modifier.padding(start = SimpleSpace.lg, end = SimpleSpace.lg, top = SimpleSpace.md))
+                    }
                     nothing -> Notice(strings(if (state.noRegion) Str.simple_no_area_title else Str.simple_outside_area), strings(Str.simple_choose_area), onAreas, notice)
                 }
                 state.message?.let { Notice(it, strings(Str.dismiss), model::clearMessage, notice) }
