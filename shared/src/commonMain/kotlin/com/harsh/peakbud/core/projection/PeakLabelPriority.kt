@@ -51,3 +51,14 @@ fun Iterable<PeakView>.toLabel(showUncertain: Boolean, focusedId: String?, simpl
 
 /** Simple mode's Peaks list: [simplePeaks], nearest first. */
 fun Iterable<PeakView>.simplePeakList(): List<PeakView> = simplePeaks(this).sortedBy { it.distanceM }
+
+/**
+ * Visible peaks ([Visibility.TERRAIN_VISIBLE]) whose summit (published height, else the map's) is more than [minAboveM]
+ * above [observerHeightM]; every visible peak when [minAboveM] is null. Peaks with no known height pass only then.
+ * Used by the Simple UI's height filter; unlike [simplePeaks] there is no fallback, so the UI can say why it is empty.
+ */
+fun peaksAbove(peaks: Iterable<PeakView>, observerHeightM: Double, minAboveM: Double?): List<PeakView> =
+    peaks.filter { p ->
+        p.visibility == Visibility.TERRAIN_VISIBLE && (minAboveM == null ||
+            (p.peak.publishedHeightM ?: p.geometryHeightM)?.let { it - observerHeightM > minAboveM } == true)
+    }
