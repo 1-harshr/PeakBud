@@ -195,7 +195,7 @@ fun PeakBudApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, rea
             if (tab == 1) state.farOffer?.let { offer ->
                 Surface(color = MaterialTheme.colorScheme.secondaryContainer, contentColor = MaterialTheme.colorScheme.onSecondaryContainer, shape = MaterialTheme.shapes.medium) {
                     Row(Modifier.padding(start = TrailSpace.lg, top = TrailSpace.xxs, bottom = TrailSpace.xxs), verticalAlignment = Alignment.CenterVertically) {
-                        Text(strings(Str.far_offer, distance(offer.reachM, state, strings), storageSize(offer.downloadBytes, strings)), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                        Text(strings(Str.far_offer, wholeDistance(offer.reachM, state, strings), storageSize(offer.downloadBytes, strings)), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
                         TextButton(onClick = { model.extendView(offer) }, enabled = state.importing == null) { Text(strings(Str.extend_view_action)) }
                         IconButton(onClick = model::dismissFarOffer) { Icon(painterResource(Res.drawable.ic_close), contentDescription = strings(Str.dismiss)) }
                     }
@@ -273,7 +273,7 @@ fun PeakBudApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, rea
         val from = state.point.takeIf { state.activePack?.key == pack.key }
         val lookup by produceState<Pair<com.harsh.peakbud.data.regions.FarViewPlan?, Boolean>>(null to true, pack.key, state.packs) { value = model.planFarView(pack, from) to false }
         val (plan, working) = lookup
-        ExtendViewDialog(pack, plan, working, plan?.let { distance(it.reachM, state, strings) }, { extendPack = null }) { extendPack = null; model.extendView(it) }
+        ExtendViewDialog(pack, plan, working, plan?.let { wholeDistance(it.reachM, state, strings) }, { extendPack = null }) { extendPack = null; model.extendView(it) }
     }
     deletePack?.let { pack -> AlertDialog(onDismissRequest = { deletePack = null }, containerColor = MaterialTheme.colorScheme.surface, title = { Text(strings(Str.delete , if (pack.kind == PackKind.FAR) strings(Str.far_view_name, pack.name) else pack.name)) }, text = { Text(strings(Str.its_maps_and_peak_names_will_be_removed_from_this_phone_you_can_download_it)) }, confirmButton = { TextButton(onClick = { model.deleteRegion(pack); deletePack = null }) { Text(strings(Str.delete_2)) } }, dismissButton = { TextButton(onClick = { deletePack = null }) { Text(strings(Str.keep)) } }) }
 }
@@ -1296,6 +1296,11 @@ internal fun roundedDistance(metres: Double, state: PanoramaState, strings: Trai
     val value = if (state.preferences.useFeet) metres / 1609.344 else metres / 1000
     return if (value < 10) distance(metres, state, strings)
     else strings(if (state.preferences.useFeet) Str.distance_miles_whole else Str.distance_kilometres_whole, value.roundToInt())
+}
+/** Whole kilometres (or miles): how far one can see is never known to a decimal, so far-view copy shows none. */
+internal fun wholeDistance(metres: Double, state: PanoramaState, strings: TrailStrings): String {
+    val value = if (state.preferences.useFeet) metres / 1609.344 else metres / 1000
+    return strings(if (state.preferences.useFeet) Str.distance_miles_whole else Str.distance_kilometres_whole, value.roundToInt().coerceAtLeast(1))
 }
 internal fun angleText(degrees: Double, strings: TrailStrings) = strings(if (degrees >= 0) Str.angle_up else Str.angle_down, kotlin.math.abs(degrees))
 /** Decimal degrees are also editable input; keep an unambiguous decimal point for parsing. */

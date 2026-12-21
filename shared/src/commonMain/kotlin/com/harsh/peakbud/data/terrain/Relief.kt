@@ -28,6 +28,26 @@ class Relief private constructor(private val firstCell: IntArray, private val ce
     /** Whether the 1° tile with south-west corner ([latitude], [longitude]) holds any land. */
     fun hasLand(latitude: Int, longitude: Int): Boolean = tileIndex(latitude, longitude)?.let { firstCell[it] >= 0 } == true
 
+    /**
+     * Highest ground in the cell holding [point] and the eight cells around it, in metres; null when all nine are sea.
+     * A sight line sampled at least every half cell passes through or beside one of the cells this covers, so it bounds
+     * every cell the line crosses between samples.
+     */
+    fun highestNearM(point: GeoPoint): Double? {
+        val row = floor(point.latitude * CELLS).toInt()
+        val column = floor((if (point.longitude >= 180.0) point.longitude - 360 else point.longitude) * CELLS).toInt()
+        var best = -1
+        for (dy in -1..1) for (dx in -1..1) {
+            val y = row + dy
+            val x = (column + dx + 180 * CELLS).mod(360 * CELLS) - 180 * CELLS
+            val latitude = y.floorDiv(CELLS); val longitude = x.floorDiv(CELLS)
+            val start = tileIndex(latitude, longitude)?.let { firstCell[it] }?.takeIf { it >= 0 } ?: continue
+            val stored = cells[start + (y - latitude * CELLS) * CELLS + (x - longitude * CELLS)].toInt() and 255
+            if (stored != SEA && stored > best) best = stored
+        }
+        return if (best < 0) null else best * STEP_M - BASE_M
+    }
+
     private fun value(point: GeoPoint, offset: Int): Double? {
         val latitude = floor(point.latitude).toInt()
         val longitude = floor(if (point.longitude >= 180.0) point.longitude - 360 else point.longitude).toInt()

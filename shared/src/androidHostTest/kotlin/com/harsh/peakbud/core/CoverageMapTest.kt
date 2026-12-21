@@ -6,6 +6,7 @@ import com.harsh.peakbud.core.model.*
 import com.harsh.peakbud.data.download.RegionDownloader
 import com.harsh.peakbud.data.regions.*
 import com.harsh.peakbud.data.terrain.HgtTerrain
+import com.harsh.peakbud.data.terrain.Terrarium
 import com.harsh.peakbud.data.terrain.LruCache
 import com.harsh.peakbud.feature.map.*
 import com.harsh.peakbud.platform.writeBytes
@@ -259,27 +260,33 @@ class CoverageMapTest {
         assertTrue(elsewhere[0] is CoverageInstall.Far && elsewhere[1] is CoverageInstall.Area)
         val standing = Coverage.plan(nearby, active, emptyList(), GeoPoint(29.5, 84.5), "A").options
         assertTrue(standing[0] is CoverageInstall.Area && standing[1] is CoverageInstall.Far)
-        // Beyond the 150 km view only a new area makes sense.
-        val distant = Coverage.plan(cells("N35E083.hgt"), active, emptyList(), null, "A").options
+        // Beyond the farthest any ground could be seen (Horizon.limitM from Everest's height, about 725 km), only a new area makes sense.
+        val distant = Coverage.plan(cells("N36E083.hgt"), active, emptyList(), null, "A").options
         assertTrue(distant.single() is CoverageInstall.Area)
-        assertEquals(CoverageProblem.OUT_OF_REACH, Coverage.plan(cells("N35E083.hgt", "N37E083.hgt"), active, emptyList(), null, "A").problem)
+        assertEquals(CoverageProblem.OUT_OF_REACH, Coverage.plan(cells("N36E083.hgt", "N38E083.hgt"), active, emptyList(), null, "A").problem)
+        // Within it, a distant cell can still extend the area's view.
+        assertTrue(Coverage.plan(cells("N34E083.hgt"), active, emptyList(), null, "A").options.any { it is CoverageInstall.Far })
         assertEquals(CoverageProblem.TOO_LARGE, Coverage.plan(Coverage.rectangle(TileCell(40, 0), TileCell(44, 3)).toSet(), active, emptyList(), null, "A").problem)
         assertEquals(CoverageProblem.CROSSES_ANTIMERIDIAN, Coverage.plan(Coverage.rectangle(TileCell(-17, 179), TileCell(-17, -179)).toSet(), null, emptyList(), null, "A").problem)
         // A far view only ever extends a hiking area.
         assertTrue(Coverage.plan(scattered, pack("ring", listOf("N30E083.hgt"), PackKind.FAR), emptyList(), null, "A").options.none { it is CoverageInstall.Far })
     }
 
-    @Test fun selectionSizesAreEstimatedUnlessPinned() {
+    @Test fun selectionSizesAreEstimates() {
         val area = Coverage.plan(Coverage.rectangle(TileCell(46, 7), TileCell(46, 8)).toSet(), null, emptyList(), null, "A").options.single()
         assertEquals(2 * FarView.ESTIMATED_DOWNLOAD_BYTES, area.downloadBytes)
         assertEquals(2 * HgtTerrain.ONE_ARC_SECOND_BYTES, area.installedBytes)
         assertFalse(area.exactSize)
-        val pinned = CatalogTile("terrain/N29E084.hgt", "https://s3.amazonaws.com/elevation-tiles-prod/skadi/N29/N29E084.hgt.gz", 5_000_000, "a".repeat(64))
-        val catalog = listOf(CatalogRegion("x", "X", "", "", "regions/x", listOf(pinned), "{}"))
-        val far = Coverage.plan(cells("N29E084.hgt"), pack("area", listOf("N28E083.hgt")), catalog, null, "A").options.first { it is CoverageInstall.Far }
-        assertEquals(5_000_000L, far.downloadBytes)
+        val far = Coverage.plan(cells("N29E084.hgt"), pack("area", listOf("N28E083.hgt")), emptyList(), null, "A").options.first { it is CoverageInstall.Far }
+        val plan = (far as CoverageInstall.Far).plan
+        assertEquals(plan.sources.size * FarView.ESTIMATED_SOURCE_BYTES, far.downloadBytes)
         assertEquals(HgtTerrain.THREE_ARC_SECOND_BYTES, far.installedBytes)
-        assertTrue(far.exactSize)
+        assertFalse(far.exactSize)
+        // A cell picked far from the area is planned coarser: about 600 km away, posts every 12″ from zoom 9.
+        val distant = (Coverage.plan(cells("N34E083.hgt"), pack("area", listOf("N28E083.hgt")), emptyList(), null, "A").options
+            .first { it is CoverageInstall.Far } as CoverageInstall.Far).plan
+        assertEquals(TileDetail(9, 12), distant.detail.getValue("N34E083.hgt"))
+        assertTrue(distant.installedBytes < HgtTerrain.THREE_ARC_SECOND_BYTES / 10)
     }
 
     // The in-use set comes from the view's own terrain pool
@@ -309,13 +316,16 @@ class CoverageMapTest {
             val store = RegionStore(root.resolve("installed"))
             val area = install(store, "area", mapOf("N28E083.hgt" to tile(3601, 100)), GeoBounds(28.0, 83.0, 29.0, 84.0))
             assertEquals(setOf("N28E083.hgt"), store.viewTerrain(area, area.viewpoint, store.installed()).tiles)
-            // N29E085's nearest corner is about 157 km away: inside the square search box, outside the 150 km circle.
+            // N29E085 is about 157 km away: with no fixed range it is part of the view (the old 150 km cap left it out).
             install(store, "far-area", mapOf("N29E083.hgt" to tile(1201, 300), "N29E085.hgt" to tile(1201, 300)), GeoBounds(28.0, 83.0, 30.0, 86.0), "far", 120_000.0)
-            assertTrue(Geography.distance(area.viewpoint, GeoPoint(29.0, 85.0)) > RegionStore.FAR_VIEW_M)
             val view = store.viewTerrain(area, area.viewpoint, store.installed())
-            assertEquals(RegionStore.FAR_VIEW_M, view.radiusM, 0.0)
-            assertEquals(setOf("N28E083.hgt", "N29E083.hgt"), view.tiles)
+            assertEquals(Geography.distance(area.viewpoint, GeoPoint(30.0, 86.0)), view.radiusM, 1.0)
+            assertEquals(setOf("N28E083.hgt", "N29E083.hgt", "N29E085.hgt"), view.tiles)
             view.terrain.close()
+            // A shorter limit still drops tiles whose nearest point lies beyond it, though they sit inside the square box.
+            val limited = store.viewTerrain(area, area.viewpoint, store.installed(), maxRadiusM = 150_000.0)
+            assertEquals(setOf("N28E083.hgt", "N29E083.hgt"), limited.tiles)
+            limited.terrain.close()
         } finally { root.deleteRecursively() }
     }
 
@@ -335,15 +345,21 @@ class CoverageMapTest {
         try {
             val store = RegionStore(root.resolve("installed"))
             val area = install(store, "area", mapOf("N28E083.hgt" to tile(3601, 100)), GeoBounds(28.0, 83.0, 29.0, 84.0))
-            val gzip = ByteArrayOutputStream().also { out -> GZIPOutputStream(out).use { it.write(tile(3601, 700)) } }.toByteArray()
+            val png = terrariumPng { _, _ -> 700.0 }
+            // No source for any Terrarium tile under N29E084 (as over open ocean). N29E083 still installs; only its posts
+            // on the shared edge, which need those tiles, are left void.
+            val missing = Terrarium.tilesFor(29, 84, 11).map { (x, y) -> Terrarium.url(11, x, y) }.toSet()
             fun installer(downloads: File) = AreaInstaller(root.resolve("work"), store, RegionDownloader(downloads) { url ->
-                if (url.toString().contains("N29E084")) Response(404, ByteArray(0)) else Response(200, gzip)
+                if (url.toString() in missing) Response(404, ByteArray(0)) else Response(200, png)
             }) { address, _, _ -> if (address.contains("overpass")) """{"elements":[]}""" else "Synthetic terrain, test attribution only." }
             val plan = (Coverage.plan(cells("N29E083.hgt", "N29E084.hgt"), area, emptyList(), null, "A").options.first() as CoverageInstall.Far).plan
             val ring = installer(root.resolve("downloads")).installFarView(plan).pack
             assertEquals(listOf("terrain/N29E083.hgt"), ring.files.map { it.path }.filter { it.endsWith(".hgt") })
             val none = (Coverage.plan(cells("N29E084.hgt"), area, emptyList(), null, "A").options.first() as CoverageInstall.Far).plan
-            assertTrue(runCatching { installer(root.resolve("downloads2")).installFarView(none) }.isFailure)
+            val all = none.sources.map { (z, x, y) -> Terrarium.url(z, x, y) }.toSet()
+            assertTrue(runCatching { AreaInstaller(root.resolve("work"), store, RegionDownloader(root.resolve("downloads2")) { Response(404, ByteArray(0)) }) { _, _, _ -> "x" }
+                .installFarView(none) }.isFailure)
+            assertTrue(all.isNotEmpty())
         } finally { root.deleteRecursively() }
     }
 }

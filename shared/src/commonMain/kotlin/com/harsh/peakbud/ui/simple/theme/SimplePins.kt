@@ -97,7 +97,9 @@ object SimplePins {
      * Returns the tap area of each drawn label.
      */
     fun <T> draw(scope: DrawScope, text: CanvasText, candidates: List<PinCandidate<T>>, sizePx: Float, top: Float, colors: SimplePinColors,
-                 stickColor: Color = colors.stick, scale: (T) -> Float = { 1f }, start: Float = 0f, focused: (T) -> Boolean = { false }): List<Pair<Rect, T>> = with(scope) {
+                 stickColor: Color = colors.stick, scale: (T) -> Float = { 1f }, start: Float = 0f, focused: (T) -> Boolean = { false },
+                 /** Peaks seen only in clear air: the name is drawn in the quieter detail colour. */
+                 faded: (T) -> Boolean = { false }): List<Pair<Rect, T>> = with(scope) {
         fun detail(c: PinCandidate<T>) = c.height?.let { if (c.heightEstimated) "~$it" else it }
         fun cardHeight(px: Float) = text.metrics(px).let { (it.descent - it.ascent) } + padV.toPx() * 2
         val boxes = candidates.map { c ->
@@ -124,7 +126,7 @@ object SimplePins {
             val d = detail(c)
             val dPx = sizePx * DETAIL
             val name = text.ellipsize(c.name, sizePx, if (d != null) maxName - space.toPx() - text.width(d, dPx) else maxName)
-            text.draw(this, name, p.card.left + padH.toPx(), baseline, sizePx, colors.name)
+            text.draw(this, name, p.card.left + padH.toPx(), baseline, sizePx, if (faded(c.item)) colors.detail else colors.name)
             // Secondary detail (the height difference): smaller, quieter, on the same baseline.
             if (d != null) text.draw(this, d, p.card.right - padH.toPx() - text.width(d, dPx), baseline, dPx, colors.detail)
             Rect(p.card.left, p.card.top, p.card.right, p.y + 8.dp.toPx()) to c.item

@@ -66,3 +66,16 @@ fun RegionStore.install(stream: InputStream, checkpoint: () -> Unit = {}, progre
         }
     } finally { archive.delete() }
 }
+
+/**
+ * A 256 × 256 Terrarium PNG (R·256 + G + B/256 − 32768 m) written by the JDK's own encoder, which picks scanline filters
+ * adaptively, so decoding it exercises them. [alpha] writes RGBA instead of RGB.
+ */
+fun terrariumPng(alpha: Boolean = false, height: (x: Int, y: Int) -> Double): ByteArray {
+    val image = java.awt.image.BufferedImage(256, 256, if (alpha) java.awt.image.BufferedImage.TYPE_INT_ARGB else java.awt.image.BufferedImage.TYPE_INT_RGB)
+    for (y in 0 until 256) for (x in 0 until 256) {
+        val v = Math.round((height(x, y) + 32768) * 256).toInt()
+        image.setRGB(x, y, (0xFF shl 24) or v)
+    }
+    return java.io.ByteArrayOutputStream().also { javax.imageio.ImageIO.write(image, "png", it) }.toByteArray()
+}

@@ -74,7 +74,8 @@ class ViewReachTest {
     @Test fun summitSeesDistantRangesButNotWhatTheyHide() {
         // A 3,000 m summit rising steeply from a 1,000 m plateau. 2,500 m ranges fill the tiles to the east; a 1,000 m plain lies beyond them.
         val home = terrain { p -> if (!inHomeTile(p)) null else (3_000.0 - 2 * Geography.distance(spot, p)).coerceAtLeast(1_000.0) }
-        val result = ViewReach.visibleTiles(spot, 3_002.0, home, relief { _, lon -> when (lon) { 8 -> 2_500; 9 -> 2_500; else -> 1_000 } })
+        // Geometry alone here (rangeM = null); the haze is tested on its own below.
+        val result = ViewReach.visibleTiles(spot, 3_002.0, home, relief { _, lon -> when (lon) { 8 -> 2_500; 9 -> 2_500; else -> 1_000 } }, rangeM = null)
         assertTrue(result.tiles.keys.containsAll(listOf("N46E008.hgt", "N46E009.hgt")))
         assertFalse("hidden behind the eastern ranges", "N46E010.hgt" in result.tiles)
         assertTrue("west is open plain, seen from the top", "N46E005.hgt" in result.tiles)
@@ -85,9 +86,9 @@ class ViewReachTest {
     @Test fun earthsCurveHidesLowGroundFarAwayButNotHighGround() {
         // A spot by the sea at 2 m; the only land is one low tile and one high tile, both 120 to 200 km east.
         val sea = terrain { null }
-        val low = ViewReach.visibleTiles(spot, 2.0, sea, relief { _, lon -> if (lon == 9) 200 else null })
+        val low = ViewReach.visibleTiles(spot, 2.0, sea, relief { _, lon -> if (lon == 9) 200 else null }, rangeM = null)
         assertTrue(low.tiles.isEmpty())  // about 1 km of ground drops out of sight at 120 km
-        val high = ViewReach.visibleTiles(spot, 2.0, sea, relief { _, lon -> if (lon == 9) 3_000 else null })
+        val high = ViewReach.visibleTiles(spot, 2.0, sea, relief { _, lon -> if (lon == 9) 3_000 else null }, rangeM = null)
         assertTrue("N46E009.hgt" in high.tiles)
         assertTrue(high.tiles.keys.all { it.endsWith("E009.hgt") })  // the sea itself is never downloaded
     }

@@ -91,21 +91,102 @@ fixes and camera/compass use do not require a terrain web service.
 
 An area download holds full-detail terrain for a 30 km view. Terrain farther out
 comes as a separate far-view pack, and only the tiles that may be visible from
-where you stand are planned:
+where you stand are planned. There is no fixed range (no "150 km"): every limit
+comes from geometry, the bundled data, or the air.
 
-- `ViewReach` traces sight lines every quarter degree out to 150 km, with the
-  Earth's curve and normal refraction. Downloaded terrain is used where it exists
-  (its height error taken in favour of seeing more); elsewhere the bundled relief
-  table gives each 1/8° cell's highest ground (plus 100 m) as something that might
-  show and its lowest as something that might block. A tile is left out only when
-  nothing in it can rise above the nearer ground.
-- Home offers the result once per area when a view is ready ("You may see
-  mountains up to … away"), and **Extend view distance** in Regions shows the same
-  plan. Deep valleys get no offer; summits get the far ranges.
+**How far to look (`Horizon`, `ViewReach`).** With refraction coefficient
+k = 0.13 a sight line curves as over an Earth of radius R′ = R/(1 − k). Ground of
+height h drops below the horizon beyond √(2R′h), so an eye at height e can see
+ground of height h no farther than √(2R′e) + √(2R′h) (sea-level eye to an 8 km
+summit: 342 km; 319 km without refraction). The only hard bound is that sum for
+Earth's highest ground, Everest at 8,848.86 m (`Horizon.limitM`: 360 km from sea
+level, 720 km from the top of Everest); it also bounds pack radii and the
+coverage-map "far view" selection.
+
+- Per direction (every quarter degree), `ViewReach` first scans the bundled
+  relief table every half cell, each cell taken with its eight neighbours, and
+  traces only as far as some cell top (+100 m summit margin) could still rise
+  above the horizon. The same scan gives the highest ground still ahead, so a
+  sight line stops as soon as nothing farther can clear what is already in front.
+- The trace steps 1 % of the distance (≥ 30 m), at most 1 km over downloaded
+  terrain and a quarter relief cell elsewhere. Downloaded terrain is used where it
+  exists (its height error taken in favour of seeing more); elsewhere each 1/8°
+  cell's highest ground (+100 m) is what might show and its lowest what might
+  block. About 0.12 s from Mussoorie or from Kala Patthar by Everest (JVM).
+- Ground counts only if it also stands out through **clear air** (below).
+  Without that, a city on the plains would plan Himalayan tiles 300 km away that
+  only exceptionally clean air ever reveals.
+
+**Haze (`Atmosphere`).** Koschmieder: contrast of dark ground against the sky
+falls as e^(−τ); it is visible while above 2 %, so the meteorological range is
+V = 3.912/β. Aerosol extinction falls with height as e^(−h/1.2 km) (Elterman's
+1968 aerosol scale height), integrated along the curved sight line. Reference
+ranges are the LOWTRAN/MODTRAN rural model's 23 km ("clear") and 5 km ("hazy").
+Planning uses clear air; a peak that hazy air would hide gets a fainter label
+(Simple name cards use the quieter detail colour, Classic pins 60 % alpha), and
+the Extend view dialog says distant mountains show only on clear days. From
+Mussoorie (2,000 m) Nanda Devi at 190 km is visible in clear air but not in haze;
+from Delhi the Himalaya are in line of sight but never visible through 23 km air,
+so nothing there is planned.
+
+**Detail that can be resolved (`FarDetail`).** A post spacing s at distance d
+subtends s/d. One skyline pixel at the default zoom is 100° / 2,400 px (the
+skyline's default field of view across the long side of a 1080 × 2400 panel) =
+7.3 × 10⁻⁴ rad. Each tile gets the coarsest whole-second spacing dividing a degree
+whose north–south length is ≤ d × pixel, d being the nearest distance at which the
+tile may show (from `ViewReach`; geometric nearest distance for map-picked tiles),
+never finer than 3″. The Terrarium zoom is the coarsest whose pixels are no wider
+than a post; the latitude cancels: z = ⌈log₂(2π·6,378,137 / (256 · 30.9 m · p))⌉
+(3–4″ → z11, 5–8″ → z10, 9–18″ → z9).
+
+**Source: Mapzen/Tilezen Terrarium tiles** on AWS Open Data
+(`https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png`,
+height = R·256 + G + B/256 − 32768 m; 256 × 256 8-bit RGB PNG, verified at
+z6–z12). Free, already hosted, no key; attribution per the Mapzen terrain tiles
+attribution (fetched into each pack's credits) and the AWS registry page
+<https://registry.opendata.aws/terrain-tiles/>. A small common-Kotlin PNG reader
+(Okio zlib + the five PNG filters) decodes them; platform decoders were avoided
+because premultiplied alpha or colour management would corrupt heights packed in
+colour bytes. At install each 1° tile is resampled (bilinear between pixel
+centres) into an HGT-format grid at its chosen spacing and stored as
+`terrain/N..E...hgt` in the FAR pack; heights below sea level are written as 0
+(Terrarium includes bathymetry and has no land mask). `HgtTerrain` reads any
+square grid whose spacing divides a degree, and `RegionStore.viewTerrain` keeps
+the active area's tile, then the finest copy (1″ > 3″ > coarser), so near detail
+always wins. FAR packs accept grids of 3″ or coarser; a plan holds at most 248
+tiles (the 250-file manifest limit), nearest first.
+
+Sizes, measured with HEAD requests (old = the previous 150 km plan of 1″ Skadi
+tiles downloaded and kept at 3″):
+
+| Spot | Old download / stored | New download / stored | New reach |
+| --- | --- | --- | --- |
+| Mussoorie 30.46, 78.07 (2,000 m) | 10 tiles, 123 MB / 29 MB | 13 tiles, 521 Terrarium tiles, 30 MB / 30 MB | 280 km |
+| Gornergrat 45.983, 7.785 (3,090 m) | 14 tiles, 167 MB / 40 MB | 14 tiles, 731 Terrarium tiles, 90 MB / 33 MB | 234 km |
+
+The plan's download size is an estimate (94 kB per Terrarium tile, the mean of
+those 3,186 tiles).
+
+**Far peak names (`WorldPeaks`).** `shared/assets/regions/world-peaks.tsv.gz`
+(about 0.85 MB, 41,000 summits) is built by `tools/peaks/build_peaks.py` from
+Wikidata (CC0) via SPARQL. Rule: with a stated prominence P, keep the summit when
+P ≥ 30 km × 7.3 × 10⁻⁴ ≈ 22 m (it stands out as its own top somewhere beyond the
+area's own 30 km); without one, keep it when its height is within the relief
+table's own uncertainty (40 m step + 100 m margin) of its cell's top. Records
+within 250 m, or with the same name within 2.6 km (arc-minute coordinates), are
+one summit. In the view, world summits on downloaded tiles are merged with the
+packs' OpenStreetMap peaks by the same rule (the pack's record wins and borrows
+the world height if it has none); the terrain engine then decides visibility as
+for any peak. Android unpacks `.gz` assets, so `WorldPeaks.load` (like
+`Relief.load`) reads either form.
+
 - The relief table is `shared/assets/regions/relief.bin.gz` (about 0.8 MB), built
   by `tools/relief/build_relief.py` from the USGS GMTED2010 30″ maximum and
   minimum statistics (public domain). If it can't be read, the plan falls back to
   every tile within 120 km.
+- Known limits: the 30″ relief reads sharp summits low (Matterhorn's cell tops at
+  4,180 m against 4,478 m), more than the 100 m margin; Terrarium tiles are
+  fetched for whole 1° tiles, not only their visible parts.
 
 ## Archive contract
 

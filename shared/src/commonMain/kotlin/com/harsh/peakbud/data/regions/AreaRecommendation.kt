@@ -11,7 +11,7 @@ import kotlin.math.atan
  *
  * 1. Inside a catalogue area (a [Vicinity.suggestions] distance of 0) → that area: hand-picked and better framed.
  * 2. Mountains can be **seen** from here ([sightings], traced with [ViewReach] on the relief table out to
- *    [RegionStore.FAR_VIEW_M]) and an around-me pack can be built:
+ *    the horizon, [com.harsh.peakbud.core.geo.Horizon]) and an around-me pack can be built:
  *    - some of them within the around-me pack's radius → the area around you;
  *    - all of them farther out (a flat near field facing a distant range, like Dehradun and the Garhwal Himalaya)
  *      → the area around you plus the distant terrain in view, as one download.
@@ -77,8 +77,13 @@ object AreaRecommendation {
         val held = aroundYou.tiles.map { it.path.removePrefix("terrain/") }.toSet()
         val far = seen.reach.tiles.entries.sortedBy { it.value }.map { it.key }.filter { it !in held }
         if (far.isEmpty()) return Result.AroundYou(aroundYou, peakCount)
-        val pinned = catalog.flatMap { it.tiles }.associateBy { it.path }
-        val bytes = far.sumOf { pinned["terrain/$it"]?.downloadBytes ?: FarView.ESTIMATED_DOWNLOAD_BYTES }
+        // Distant terrain comes as Terrarium tiles at the detail each tile's distance can resolve (see FarDetail).
+        val sources = far.flatMapTo(HashSet()) { tile ->
+            val (lat, lon) = FarView.tileCorner(tile)
+            val detail = FarDetail.forDistance(seen.reach.tiles.getValue(tile))
+            com.harsh.peakbud.data.terrain.Terrarium.tilesFor(lat, lon, detail.zoom).map { (x, y) -> Triple(detail.zoom, x, y) }
+        }
+        val bytes = sources.size * FarView.ESTIMATED_SOURCE_BYTES
         return Result.DistantView(aroundYou, peakCount, far, bytes, seen.farthestM ?: seen.reach.reachM)
     }
 

@@ -123,10 +123,13 @@ class DepthBands(val startsM: List<Double>, private val angles: List<FloatArray>
  * [coverageM] is the distance up to which terrain is known to be downloaded all around (the active area's radius).
  * Beyond it, the view extends only as far as installed terrain reaches: a missing tile ends a sight line there instead of
  * marking it incomplete, and distant peaks whose terrain is missing are left out rather than listed as unknown.
+ * [radiusM] may be anything up to [com.harsh.peakbud.core.geo.Horizon.limitM] of the highest ground: a far view from a
+ * high spot reaches well past 300 km (its tiles' corners farther still).
  */
 data class CalculationSettings(val radiusM: Double = 50_000.0, val angularStepDeg: Double = 0.5, val coverageM: Double = radiusM) {
     init {
-        require(radiusM.isFinite() && radiusM in 100.0..300_000.0)
+        // No ground on Earth can be seen farther than from the top of the highest to the top of the highest.
+        require(radiusM.isFinite() && radiusM in 100.0..com.harsh.peakbud.core.geo.Horizon.limitM(com.harsh.peakbud.core.geo.Horizon.HIGHEST_GROUND_M))
         require(coverageM.isFinite() && coverageM in 100.0..radiusM)
         require(angularStepDeg.isFinite() && angularStepDeg in 0.1..10.0)
     }

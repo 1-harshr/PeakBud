@@ -2,6 +2,7 @@ package com.harsh.peakbud.data.regions
 
 import com.harsh.peakbud.core.model.*
 import com.harsh.peakbud.core.geo.Geography
+import com.harsh.peakbud.core.geo.Horizon
 import com.harsh.peakbud.core.toDegrees
 import com.harsh.peakbud.core.toRadians
 import com.harsh.peakbud.data.terrain.HgtTerrain
@@ -141,15 +142,18 @@ class RegionStore(internal val root: Path) {
     /**
      * Terrain for the view from [point] in [active]: its own tiles plus every tile within [maxRadiusM] that another
      * installed pack holds, read in place. Packs stay separate sealed folders; this is a lookup by tile name, not a merge.
-     * A tile is the same file in every pack, so the active pack's copy wins, then the finest (1″ before 3″). Each
-     * borrowed tile is checksum-verified before first use; one that fails is passed over like a missing tile.
+     * The active pack's copy of a tile wins, then the finest (1″ before 3″ before coarser distant grids), so near detail
+     * always wins over coarse. Each borrowed tile is checksum-verified before first use; one that fails is passed over
+     * like a missing tile.
      *
      * With nothing borrowed the view is exactly the active pack's, out to its own radius. Otherwise it reaches as far as
-     * the farthest borrowed tile, up to [maxRadiusM]; the engine stops each sight line where downloaded terrain ends.
+     * the farthest borrowed tile; the engine stops each sight line where downloaded terrain ends. [maxRadiusM] defaults
+     * to the farthest any ground on Earth could be seen from the ground at [point] ([Horizon.limitM]), not a fixed range.
      */
-    fun viewTerrain(active: RegionPack, point: GeoPoint, packs: List<RegionPack>, maxRadiusM: Double = FAR_VIEW_M,
+    fun viewTerrain(active: RegionPack, point: GeoPoint, packs: List<RegionPack>, maxRadiusM: Double? = null,
                     checkpoint: () -> Unit = {}): ViewTerrain {
         verify(active, checkpoint)
+        val maxRadiusM = maxRadiusM ?: reachLimitM(active, point)
         val box = Geography.viewingBounds(point, maxRadiusM)
         val chosen = HashMap<String, Path>()
         val used = linkedSetOf(active)
@@ -183,6 +187,12 @@ class RegionStore(internal val root: Path) {
             Geography.distance(point, nearest) <= radius
         }
         return ViewTerrain(terrain, radius, used.toList(), tiles)
+    }
+
+    /** [Horizon.limitM] from the ground at [point] in [pack] (or from the highest ground on Earth if it has none there). */
+    private fun reachLimitM(pack: RegionPack, point: GeoPoint): Double {
+        val ground = HgtTerrain(pack.directory.resolve("terrain"), pack.bounds).use { (it.sample(point) as? TerrainSample.Valid)?.heightM }
+        return Horizon.limitM(ground ?: Horizon.HIGHEST_GROUND_M)
     }
 
     fun peaks(pack: RegionPack): List<Peak> {
@@ -274,7 +284,8 @@ class RegionStore(internal val root: Path) {
         require(terrainBounds.west < terrainBounds.east && observerBounds.west < observerBounds.east)
         require(observerBounds.south > -55 && observerBounds.north < 59)
         val radius = obj.getDouble("radiusM")
-        require(radius.isFinite() && radius in 100.0..300_000.0)
+        // No view reaches past the horizon of the highest ground on Earth seen from it ([Horizon.limitM]).
+        require(radius.isFinite() && radius in 100.0..Horizon.limitM(Horizon.HIGHEST_GROUND_M))
         val view = obj.getJsonObject("viewpoint")
         val viewpoint = GeoPoint(view.getDouble("latitude"), view.getDouble("longitude"))
         require(observerBounds.contains(viewpoint))
@@ -288,9 +299,10 @@ class RegionStore(internal val root: Path) {
             val size = f.getLong("size")
             val hash = f.getString("sha256")
             require(size in 1..MAX_BYTES && hash.matches(Regex("[a-f0-9]{64}")))
-            // Hiking areas need full 1″ detail; a far-view ring is stored at 3″ (a ninth of the size) and nothing else.
-            if (path.endsWith(".hgt")) require(size == if (kind == PackKind.FAR) HgtTerrain.THREE_ARC_SECOND_BYTES else HgtTerrain.ONE_ARC_SECOND_BYTES) {
-                if (kind == PackKind.FAR) "Far-view tiles must be 3 arc-second HGT" else "Only 1 arc-second HGT tiles are supported"
+            // Hiking areas need full 1″ detail; distant tiles are stored at 3″ or coarser, as far as they can be resolved.
+            if (path.endsWith(".hgt")) require(if (kind == PackKind.FAR) size <= HgtTerrain.THREE_ARC_SECOND_BYTES && HgtTerrain.gridSide(size) != null
+                else size == HgtTerrain.ONE_ARC_SECOND_BYTES) {
+                if (kind == PackKind.FAR) "Far-view tiles must be HGT grids of 3 arc-seconds or coarser" else "Only 1 arc-second HGT tiles are supported"
             }
             PackFile(path, size, hash)
         }
@@ -324,7 +336,11 @@ class RegionStore(internal val root: Path) {
 
     companion object {
         const val MAX_BYTES = 4L * 1024 * 1024 * 1024
-        /** How far the view reaches when other packs' terrain surrounds the active area. */
-        const val FAR_VIEW_M = 150_000.0
+        /**
+         * Kept so older callers compile: the farthest any ground could be seen from anywhere ([Horizon.limitM] from the
+         * top of Everest, about 725 km). Views no longer stop at a fixed range; see [viewTerrain] and [ViewReach].
+         */
+        @Deprecated("Views reach as far as the horizon geometry allows; use Horizon.limitM(eyeM)", ReplaceWith("Horizon.limitM(eyeM)"))
+        val FAR_VIEW_M: Double = Horizon.limitM(Horizon.HIGHEST_GROUND_M)
     }
 }

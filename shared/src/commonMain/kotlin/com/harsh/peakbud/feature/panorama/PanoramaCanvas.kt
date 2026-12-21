@@ -242,11 +242,13 @@ fun PanoramaCanvas(state: PanoramaState, modifier: Modifier, onPan: (Double) -> 
             // Simple UI: upright name cards instead of tilted name/height pills.
             val named = com.harsh.peakbud.ui.simple.withHeightDifference(candidates, state, strings)
             com.harsh.peakbud.ui.simple.theme.SimplePins.draw(this, text, named, type.titlePx, pinTop, colors, stickColor = palette.leader,
-                scale = { if (chrome.depth != null) com.harsh.peakbud.ui.simple.theme.SimpleDepth.pinTextScale(it.distanceM) else 1f }, start = safeLeft) { it.peak.id == state.focusedPeakId }
+                scale = { if (chrome.depth != null) com.harsh.peakbud.ui.simple.theme.SimpleDepth.pinTextScale(it.distanceM) else 1f }, start = safeLeft,
+                focused = { it.peak.id == state.focusedPeakId }, faded = { needsClearAir(it, state) })
                 .forEach { (hit, peak) -> occupied += hit; hits += hit to peak }
         }
         if (chrome.simplePins == null) for (pin in PeakPins.place(this, text, candidates, textSize, pinTop)) {
-            val hit = PeakPins.draw(this, text, pin.x, pin.y, pin.name, pin.height, pinStyleFor(pin.item, style, pin.item.peak.id == state.focusedPeakId),
+            val hit = PeakPins.draw(this, text, pin.x, pin.y, pin.name, pin.height, pinStyleFor(pin.item, style, pin.item.peak.id == state.focusedPeakId)
+                .let { if (needsClearAir(pin.item, state)) it.copy(nameText = it.nameText.copy(alpha = it.nameText.alpha * .6f)) else it },
                 textSize, pinTop, pin.heightEstimated)
             occupied += hit
             hits += hit to pin.item
@@ -279,7 +281,7 @@ fun PanoramaCanvas(state: PanoramaState, modifier: Modifier, onPan: (Double) -> 
             if (occupied.none { it.overlaps(box) }) text.draw(this, label, (TrailSpace.md).toPx(), y - (TrailCanvas.marker).toPx(), type.axisPx, palette.axis)
         }
         if (!chrome.caption) return@Canvas
-        val range = if (state.isDemo) strings(Str.demo_landscape) else strings(Str.peaks_up_to, roundedDistance(state.scene?.radiusM ?: state.activePack?.radiusM ?: 0.0, state, strings))
+        val range = if (state.isDemo) strings(Str.demo_landscape) else strings(Str.peaks_up_to, wholeDistance(state.scene?.radiusM ?: state.activePack?.radiusM ?: 0.0, state, strings))
         val bottom = if (dragHint) strings(Str.caption_drag_to_look_around, range) else range
         val footer = text.ellipsize(bottom, type.axisPx, w - TrailCanvas.labelPadding.toPx() * 2)
         val footerTop = h - footerHeight - TrailSpace.xs.toPx()
@@ -287,6 +289,16 @@ fun PanoramaCanvas(state: PanoramaState, modifier: Modifier, onPan: (Double) -> 
             androidx.compose.ui.geometry.Size(w - TrailSpace.lg.toPx(), footerHeight), androidx.compose.ui.geometry.CornerRadius(TrailRadius.small.toPx()))
         text.draw(this, footer, TrailSpace.lg.toPx(), footerTop + TrailSpace.sm.toPx() - axisMetrics.ascent, type.axisPx, palette.labelText)
     }
+}
+
+/**
+ * Whether haze hides [peak] on an ordinary day, so it is seen only when the air is clear ([Atmosphere.needsClearAir]):
+ * its label is drawn fainter. Uses the summit height the sight line was traced to.
+ */
+fun needsClearAir(peak: PeakView, state: PanoramaState): Boolean {
+    val observer = state.scene?.observer ?: return false
+    val summit = peak.geometryHeightM ?: peak.peak.publishedHeightM ?: return false
+    return com.harsh.peakbud.core.geo.Atmosphere.needsClearAir(observer.heightM, summit, peak.distanceM)
 }
 
 /** Pin name, with "· hidden" for a focused peak behind a ridge. A maybe-visible peak is marked by [pinStyleFor]. */

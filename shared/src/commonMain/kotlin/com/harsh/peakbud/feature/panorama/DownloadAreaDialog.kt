@@ -102,6 +102,7 @@ fun ExtendViewDialog(area: RegionPack, plan: FarViewPlan?, working: Boolean, rea
                 Text(strings(Str.extend_view_intro, area.name, reach.orEmpty()), style = MaterialTheme.typography.bodyMedium)
                 Text(strings(if (plan.exactSize) Str.extend_view_size else Str.extend_view_size_estimate, plan.tiles.size,
                     storageSize(plan.downloadBytes, strings), storageSize(plan.installedBytes, strings)), style = MaterialTheme.typography.titleSmall)
+                Text(strings(Str.extend_view_clear_days), style = MaterialTheme.typography.bodySmall)
                 Text(strings(Str.area_sources_notice), style = MaterialTheme.typography.bodySmall)
             }
         }
