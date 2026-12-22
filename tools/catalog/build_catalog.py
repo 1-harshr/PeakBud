@@ -29,7 +29,7 @@ REGIONS = [
     R(id='gokyo', name='Gokyo · Everest', country='Nepal', description='Gokyo valley viewpoints · Khumbu Himalaya', codes=['NP'],
       observerBounds=[27.92,86.64,28.02,86.70], viewpoint=[27.95,86.68], radiusM=25000),
     R(id='everest-base-camp', name='Kala Patthar · Everest', country='Nepal', description='Gorak Shep, Kala Patthar and Everest Base Camp · Khumbu Himalaya', codes=['NP'],
-      observerBounds=[27.96,86.80,27.995,86.84], viewpoint=[27.9958,86.8285], radiusM=15000),
+      observerBounds=[27.96,86.80,28.00,86.84], viewpoint=[27.9958,86.8285], radiusM=15000),
     R(id='annapurna-base-camp', name='Annapurna Base Camp', country='Nepal', description='Annapurna Sanctuary trek · Himalaya', codes=['NP'],
       observerBounds=[28.50,83.85,28.55,83.90], viewpoint=[28.5306,83.8788], radiusM=25000),
     R(id='langtang', name='Langtang · Kyanjin Gompa', country='Nepal', description='Kyanjin Gompa and Kyanjin Ri · Langtang Himalaya', codes=['NP'],
@@ -239,6 +239,9 @@ def required_tiles(region):
 for region in REGIONS:
     region['tiles'], region['terrainBounds'] = required_tiles(region)
     assert -55 < region['observerBounds'][0] and region['observerBounds'][2] < 59, region['id']
+    # RegionStore.parse rejects a manifest whose viewpoint lies outside its observer bounds.
+    s, w, n, e = region['observerBounds']; lat, lon = region['viewpoint']
+    assert s <= lat <= n and w <= lon <= e, f"{region['id']}: viewpoint outside observerBounds"
 
 def sha(data): return hashlib.sha256(data).hexdigest()
 def bounds(values): return dict(zip(['south','west','north','east'],values))

@@ -14,7 +14,7 @@ interface TelemetryBackend {
 /** Prints breadcrumbs and errors; used until a platform installs its own backend. */
 object ConsoleTelemetry : TelemetryBackend {
     override fun log(message: String) = println("PeakBud: $message")
-    override fun error(where: String, error: Throwable) = println("PeakBud: $where: $error")
+    override fun error(where: String, error: Throwable) = println("PeakBud: $where: ${error.stackTraceToString()}")
 }
 
 /**
