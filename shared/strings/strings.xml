@@ -385,6 +385,8 @@
     <string name="more_view_options">More view options</string>
     <string name="outside_area">This spot is outside %1$s. Choose an area that covers it, or a spot inside this one.</string>
     <string name="peaks_up_to">Peaks up to %1$s</string>
+    <!-- Tapping a ridge in the drawn landscape: how far away its crest is, e.g. "18 km away". -->
+    <string name="ridge_distance">%1$s away</string>
     <string name="caption_drag_to_look_around">%1$s · drag to look around</string>
     <string name="distance_kilometres_whole">%1$d km</string>
     <string name="distance_miles_whole">%1$d mi</string>
