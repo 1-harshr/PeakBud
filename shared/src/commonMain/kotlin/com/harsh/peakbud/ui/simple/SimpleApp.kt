@@ -46,7 +46,7 @@ import org.jetbrains.compose.resources.painterResource
 /** The Simple UI's main view: the drawn skyline or the camera, both full screen. */
 enum class SimpleView { SKYLINE, CAMERA }
 /** Pages above the main view; system back returns one step. */
-internal enum class SimplePage { MAIN, SETTINGS, AREAS }
+internal enum class SimplePage { MAIN, SETTINGS, AREAS, TREKS }
 
 /**
  * The Simple UI (see docs/redesign.md): one full-screen view that names the peaks around you, a "You're looking at"
@@ -76,7 +76,7 @@ fun SimpleApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, read
     LandscapeLock(enabled = true)
     val landscape = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.let { it.width > it.height }
 
-    PlatformBackHandler(enabled = page != SimplePage.MAIN) { page = if (page == SimplePage.AREAS) SimplePage.SETTINGS else SimplePage.MAIN }
+    PlatformBackHandler(enabled = page != SimplePage.MAIN) { page = if (page == SimplePage.AREAS || page == SimplePage.TREKS) SimplePage.SETTINGS else SimplePage.MAIN }
     PlatformBackHandler(enabled = onMain && view == SimpleView.CAMERA) { view = SimpleView.SKYLINE }
     LaunchedEffect(view, page) { Telemetry.screen(if (!onMain) "simple_${page.name.lowercase()}" else "simple_${view.name.lowercase()}") }
 
@@ -111,12 +111,13 @@ fun SimpleApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, read
 
     when (page) {
         SimplePage.MAIN -> MainScreen(state, model, view, onView = { view = it }, onSettings = { page = SimplePage.SETTINGS },
-            onAreas = { page = SimplePage.AREAS }, onGps = ::gps, cameraFov = cameraFov, onFov = { cameraFov = it; it?.first?.takeIf { f -> f.isFinite() && f > 0 }?.let { f -> cameraHfov = f } },
+            onAreas = { page = SimplePage.AREAS }, onTreks = { page = SimplePage.TREKS }, onGps = ::gps, cameraFov = cameraFov, onFov = { cameraFov = it; it?.first?.takeIf { f -> f.isFinite() && f > 0 }?.let { f -> cameraHfov = f } },
             zoomReference = cameraHfov ?: SimpleZoom.DEFAULT_REFERENCE_FOV,
             onPeak = { selected = it })
-        SimplePage.SETTINGS -> SimpleSettings(state, model, onBack = { page = SimplePage.MAIN }, onAreas = { page = SimplePage.AREAS },
+        SimplePage.SETTINGS -> SimpleSettings(state, model, onBack = { page = SimplePage.MAIN }, onAreas = { page = SimplePage.AREAS }, onTreks = { page = SimplePage.TREKS },
             onTutorial = { tutorial = true })
         SimplePage.AREAS -> SimpleAreas(state, model, onBack = { page = SimplePage.SETTINGS }, onUsed = { page = SimplePage.MAIN })
+        SimplePage.TREKS -> SimpleAreas(state, model, onBack = { page = SimplePage.SETTINGS }, onUsed = { page = SimplePage.MAIN }, treks = true)
     }
     selected?.let { peak ->
         PeakSheet(peak, state, view, landscape && onMain, onDismiss = { selected = null }, onSkyline = {
@@ -128,7 +129,7 @@ fun SimpleApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, read
 
 @Composable
 private fun MainScreen(state: PanoramaState, model: PanoramaViewModel, view: SimpleView, onView: (SimpleView) -> Unit, onSettings: () -> Unit,
-                       onAreas: () -> Unit, onGps: () -> Unit, cameraFov: Pair<Double, Double>?, onFov: (Pair<Double, Double>?) -> Unit,
+                       onAreas: () -> Unit, onTreks: () -> Unit, onGps: () -> Unit, cameraFov: Pair<Double, Double>?, onFov: (Pair<Double, Double>?) -> Unit,
                        zoomReference: Double, onPeak: (PeakView) -> Unit) {
     val strings = rememberTrailStrings()
     val camera = view == SimpleView.CAMERA
@@ -228,7 +229,7 @@ private fun MainScreen(state: PanoramaState, model: PanoramaViewModel, view: Sim
                     state.importing != null -> Notice(state.importing, strings(Str.cancel), model::cancelImport, notice)
                     recommended != null -> Surface(notice.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surface,
                         shadowElevation = 2.dp) {
-                        RecommendationContent(recommended, state, model, onAreas, Modifier.padding(start = SimpleSpace.lg, end = SimpleSpace.lg, top = SimpleSpace.md))
+                        RecommendationContent(recommended, state, model, onAreas, Modifier.padding(start = SimpleSpace.lg, end = SimpleSpace.lg, top = SimpleSpace.md), onTreks = onTreks)
                     }
                     nothing -> Notice(strings(if (state.noRegion) Str.simple_no_area_title else Str.simple_outside_area), strings(Str.simple_choose_area), onAreas, notice)
                 }

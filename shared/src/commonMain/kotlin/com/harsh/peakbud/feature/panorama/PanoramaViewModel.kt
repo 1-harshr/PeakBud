@@ -619,6 +619,64 @@ class PanoramaViewModel(
             extendView(far)
         }
     }
+    /**
+     * The distant terrain a trek's stops may show (see [TrekPlanner.farEstimate]), from the bundled relief table alone so
+     * it can be shown before anything is downloaded. Null when the table can't be read or nothing distant is missing.
+     */
+    suspend fun trekFarEstimate(region: CatalogRegion): TrekPlanner.FarEstimate? {
+        val input = mutable.value
+        return withContext(Dispatchers.IO) {
+            val table = relief ?: return@withContext null
+            val context = currentCoroutineContext()
+            val started = monotonicMillis()
+            runCatching { TrekPlanner.farEstimate(region, input.packs, table, input.preferences.phoneHeightM) { context.ensureActive() } }
+                .onFailure { if (it is CancellationException) throw it; Telemetry.error("trek far estimate", it) }.getOrNull()
+                .also { Telemetry.log("trek far estimate ${region.id} ${it?.tiles?.size} tiles in ${monotonicMillis() - started} ms") }
+        }
+    }
+
+    /**
+     * Distant tiles seen from any stop of [trek] that no installed pack holds, planned like [planFarView] from the
+     * downloaded ground at each stop the trek area can be stood at; null when nothing is missing.
+     */
+    private suspend fun planTrekFarView(area: RegionPack, trek: Trek): FarViewPlan? {
+        val input = mutable.value
+        return withContext(Dispatchers.IO) {
+            val context = currentCoroutineContext()
+            val table = relief
+            val reach = table?.let {
+                try {
+                    TrekPlanner.merge(trek.stops.filter { area.canStand(it.point) }.mapNotNull { stop ->
+                        store.viewTerrain(area, stop.point, input.packs) { context.ensureActive() }.terrain.use { terrain ->
+                            val ground = (terrain.sample(stop.point) as? TerrainSample.Valid)?.heightM ?: return@use null
+                            ViewReach.visibleTiles(stop.point, ground + input.preferences.phoneHeightM, terrain, table) { context.ensureActive() }
+                        }
+                    }).takeIf { r -> r.tiles.isNotEmpty() }
+                } catch (cancelled: CancellationException) { throw cancelled }
+                catch (error: Exception) { Telemetry.error("plan trek far view", error); null }
+            }
+            FarView.plan(area, input.packs, input.catalog, reach)
+        }
+    }
+
+    /**
+     * Download a trek from anywhere: the area along its route, then, if [withFar], the distant terrain seen from its
+     * stops as a far view of it (planned again from the downloaded ground, see [planTrekFarView]).
+     */
+    fun downloadTrek(region: CatalogRegion, withFar: Boolean) {
+        val trek = region.trek ?: return
+        if (importJob?.isCompleted == false) return
+        Telemetry.event("trek_download_start", "region" to region.id, "far" to withFar)
+        downloadRegion(region)
+        if (!withFar) return
+        val job = importJob ?: return
+        viewModelScope.launch {
+            job.join()
+            val pack = mutable.value.packs.lastOrNull { it.id == region.id && it.kind == PackKind.AREA } ?: return@launch
+            val far = runCatching { planTrekFarView(pack, trek) }.getOrElse { if (it is CancellationException) throw it; null } ?: return@launch
+            extendView(far)
+        }
+    }
     fun cancelImport() {
         val job = importJob ?: return
         mutable.update { it.copy(importing = strings(Str.cancelling)) }
@@ -628,7 +686,14 @@ class PanoramaViewModel(
         }
         job.cancel()
     }
-    fun deleteRegion(pack: RegionPack) {
+    /**
+     * Delete [pack]. With [withFarViews] (Simple mode, which lists only areas), the far views that extend it go too, since
+     * there is no other way to see or delete them there.
+     */
+    fun deleteRegion(pack: RegionPack, withFarViews: Boolean = false) {
+        if (withFarViews && pack.kind == PackKind.AREA) mutable.value.packs
+            .filter { it.kind == PackKind.FAR && it.extends == pack.id }
+            .forEach { deleteRegion(it) }
         Telemetry.event("region_delete", "region" to pack.id)
         if (mutable.value.activePack?.key == pack.key) selectRegion(null)
         // Deleting a far view is a clear "not now": don't offer it straight back on Home.

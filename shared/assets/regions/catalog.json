@@ -2,6 +2,3030 @@
   "schemaVersion": 1,
   "regions": [
     {
+      "id": "kedarkantha-trek",
+      "country": "India",
+      "description": "Sankri → Juda ka Talab → Kedarkantha Base → Kedarkantha · Uttarakhand",
+      "assetDirectory": "regions/kedarkantha-trek",
+      "tiles": [
+        {
+          "path": "terrain/N30E077.hgt",
+          "url": "https://s3.amazonaws.com/elevation-tiles-prod/skadi/N30/N30E077.hgt.gz",
+          "downloadBytes": 12913075,
+          "downloadSha256": "0d9be7d97b9589b5582ee56e40c288b3c201cd8061e390e9f0beaac7410793d9"
+        },
+        {
+          "path": "terrain/N30E078.hgt",
+          "url": "https://s3.amazonaws.com/elevation-tiles-prod/skadi/N30/N30E078.hgt.gz",
+          "downloadBytes": 18131689,
+          "downloadSha256": "4051e87302421410513f85b8ee6a431341426f95a191a1859cfab9bb19c0b828"
+        },
+        {
+          "path": "terrain/N31E077.hgt",
+          "url": "https://s3.amazonaws.com/elevation-tiles-prod/skadi/N31/N31E077.hgt.gz",
+          "downloadBytes": 19057173,
+          "downloadSha256": "9b3dfe53077505ccc586ace88f3c4210764ae9feadaded2a1c2932438d8074cd"
+        },
+        {
+          "path": "terrain/N31E078.hgt",
+          "url": "https://s3.amazonaws.com/elevation-tiles-prod/skadi/N31/N31E078.hgt.gz",
+          "downloadBytes": 19243769,
+          "downloadSha256": "69b82462392cfa17255a2d13004ff96ea6339ad3df6f0117b6a6720df67618b2"
+        }
+      ],
+      "manifest": {
+        "schemaVersion": 1,
+        "id": "kedarkantha-trek",
+        "name": "Kedarkantha trek",
+        "version": "1",
+        "horizontalCrs": "EPSG:4326",
+        "verticalDatum": "EGM96",
+        "observerBounds": {
+          "south": 31.0029,
+          "west": 78.1518,
+          "north": 31.098,
+          "east": 78.2043
+        },
+        "terrainBounds": {
+          "south": 30,
+          "west": 77,
+          "north": 32,
+          "east": 79
+        },
+        "radiusM": 30000,
+        "viewpoint": {
+          "latitude": 31.0229,
+          "longitude": 78.1718,
+          "headingDeg": 0
+        },
+        "source": "Mapzen/Tilezen Skadi; GeoNames CC BY 4.0",
+        "preparedAt": "2026-12-22",
+        "files": [
+          {
+            "path": "terrain/N30E077.hgt",
+            "size": 25934402,
+            "sha256": "30393fabcf9d0dd7b73799ebc0f7584661c5e664606fe22e29aad242a9c58574"
+          },
+          {
+            "path": "terrain/N30E078.hgt",
+            "size": 25934402,
+            "sha256": "4a942e7759f5da31f73dce270d341c31406cb1e576ae792a51f12acaef058656"
+          },
+          {
+            "path": "terrain/N31E077.hgt",
+            "size": 25934402,
+            "sha256": "b4aa13901bb91504cd4f054d89465003d2510d3e2df66f4189b5dc2f49eb58e6"
+          },
+          {
+            "path": "terrain/N31E078.hgt",
+            "size": 25934402,
+            "sha256": "f05a36c2c082fb9ca0bb8d0c1b845fb96b95c08cde6c81a83180fc7c24612300"
+          },
+          {
+            "path": "peaks.json",
+            "size": 60782,
+            "sha256": "46adeff67b62835290f43a01a6837a6a16f8214544d1df9a2bb7228f8b2ede80"
+          },
+          {
+            "path": "attribution.txt",
+            "size": 1895,
+            "sha256": "7a4f732f937d5544efecdc50949bd1f7d25d16cb9acbb32bfdf53b4bd89a7df2"
+          }
+        ]
+      },
+      "trek": {
+        "area": "Uttarakhand",
+        "stops": [
+          {
+            "name": "Sankri",
+            "latitude": 31.078,
+            "longitude": 78.1841,
+            "elevationM": 1920
+          },
+          {
+            "name": "Juda ka Talab",
+            "latitude": 31.0525,
+            "longitude": 78.1843,
+            "elevationM": 2780
+          },
+          {
+            "name": "Kedarkantha Base",
+            "latitude": 31.0411,
+            "longitude": 78.1755,
+            "elevationM": 3080
+          },
+          {
+            "name": "Kedarkantha",
+            "latitude": 31.0229,
+            "longitude": 78.1718,
+            "elevationM": 3800
+          }
+        ]
+      }
+    },
+    {
+      "id": "kedarnath-trek",
+      "country": "India",
+      "description": "Gaurikund → Bhimbali → Lincholi → Kedarnath · Uttarakhand",
+      "assetDirectory": "regions/kedarnath-trek",
+      "tiles": [
+        {
+          "path": "terrain/N30E078.hgt",
+          "url": "https://s3.amazonaws.com/elevation-tiles-prod/skadi/N30/N30E078.hgt.gz",
+          "downloadBytes": 18131689,
+          "downloadSha256": "4051e87302421410513f85b8ee6a431341426f95a191a1859cfab9bb19c0b828"
+        },
+        {
+          "path": "terrain/N30E079.hgt",
+          "url": "https://s3.amazonaws.com/elevation-tiles-prod/skadi/N30/N30E079.hgt.gz",
+          "downloadBytes": 19206975,
+          "downloadSha256": "a54c8361799d729820f939ef91e4ce35bd181924d53cb2fd3747bef7e532d5d4"
+        },
+        {
+          "path": "terrain/N31E078.hgt",
+          "url": "https://s3.amazonaws.com/elevation-tiles-prod/skadi/N31/N31E078.hgt.gz",
+          "downloadBytes": 19243769,
+          "downloadSha256": "69b82462392cfa17255a2d13004ff96ea6339ad3df6f0117b6a6720df67618b2"
+        },
+        {
+          "path": "terrain/N31E079.hgt",
+          "url": "https://s3.amazonaws.com/elevation-tiles-prod/skadi/N31/N31E079.hgt.gz",
+          "downloadBytes": 16445423,
+          "downloadSha256": "1fe5aeabc05d1e335c23ba94db66aaf0c9e81f776289889de1a7bd6cec9ade55"
+        }
+      ],
+      "manifest": {
+        "schemaVersion": 1,
+        "id": "kedarnath-trek",
+        "name": "Kedarnath trek",
+        "version": "1",
+        "horizontalCrs": "EPSG:4326",
+        "verticalDatum": "EGM96",
+        "observerBounds": {
+          "south": 30.6334,
+          "west": 79.0068,
+          "north": 30.7554,
+          "east": 79.0868
+        },
+        "terrainBounds": {
+          "south": 30,
+          "west": 78,
+          "north": 32,
+          "east": 80
+        },
+        "radiusM": 30000,
+        "viewpoint": {
+          "latitude": 30.7354,
+          "longitude": 79.0668,
+          "headingDeg": 0
+        },
+        "source": "Mapzen/Tilezen Skadi; GeoNames CC BY 4.0",
+        "preparedAt": "2026-12-22",
+        "files": [
+          {
+            "path": "terrain/N30E078.hgt",
+            "size": 25934402,
+            "sha256": "4a942e7759f5da31f73dce270d341c31406cb1e576ae792a51f12acaef058656"
+          },
+          {
+            "path": "terrain/N30E079.hgt",
+            "size": 25934402,
+            "sha256": "f1652f5e39e98b153ed2837ac79ee58428a09da777332dcbf246b7c4dc7b60e3"
+          },
+          {
+            "path": "terrain/N31E078.hgt",
+            "size": 25934402,
+            "sha256": "f05a36c2c082fb9ca0bb8d0c1b845fb96b95c08cde6c81a83180fc7c24612300"
+          },
+          {
+            "path": "terrain/N31E079.hgt",
+            "size": 25934402,
+            "sha256": "efd3a846ef8eac1b4596a5c7afe175ccc3c630e33fd99eeff199d942c4a9ae71"
+          },
+          {
+            "path": "peaks.json",
+            "size": 49800,
+            "sha256": "c4546e878e17e979e924bf8ef6ec6d9206c3d1101d43ada08665eb73f5a93144"
+          },
+          {
+            "path": "attribution.txt",
+            "size": 1893,
+            "sha256": "96951f8750bc27c8f0f603a2fed16f68223495f84a84a1a04add0af52f4eff48"
+          }
+        ]
+      },
+      "trek": {
+        "area": "Uttarakhand",
+        "stops": [
+          {
+            "name": "Gaurikund",
+            "latitude": 30.6534,
+            "longitude": 79.0268,
+            "elevationM": 1980
+          },
+          {
+            "name": "Bhimbali",
+            "latitude": 30.68,
+            "longitude": 79.042,
+            "elevationM": 2700
+          },
+          {
+            "name": "Lincholi",
+            "latitude": 30.7069,
+            "longitude": 79.0658,
+            "elevationM": 3000
+          },
+          {
+            "name": "Kedarnath",
+            "latitude": 30.7354,
+            "longitude": 79.0668,
+            "elevationM": 3583
+          }
+        ]
+      }
+    },
+    {
+      "id": "har-ki-dun-trek",
+      "country": "India",
+      "description": "Sankri → Taluka → Osla → Har Ki Dun · Uttarakhand",
+      "assetDirectory": "regions/har-ki-dun-trek",
+      "tiles": [
+        {
+          "path": "terrain/N30E077.hgt",
+          "url": "https://s3.amazonaws.com/elevation-tiles-prod/skadi/N30/N30E077.hgt.gz",
+          "downloadBytes": 12913075,
+          "downloadSha256": "0d9be7d97b9589b5582ee56e40c288b3c201cd8061e390e9f0beaac7410793d9"
+        },
+        {
+          "path": "terrain/N30E078.hgt",
+          "url": "https://s3.amazonaws.com/elevation-tiles-prod/skadi/N30/N30E078.hgt.gz",
+          "downloadBytes": 18131689,
+          "downloadSha256": "4051e87302421410513f85b8ee6a431341426f95a191a1859cfab9bb19c0b828"
+        },
+        {
+          "path": "terrain/N31E077.hgt",
+          "url": "https://s3.amazonaws.com/elevation-tiles-prod/skadi/N31/N31E077.hgt.gz",
+          "downloadBytes": 19057173,
+          "downloadSha256": "9b3dfe53077505ccc586ace88f3c4210764ae9feadaded2a1c2932438d8074cd"
+        },
+        {
+          "path": "terrain/N31E078.hgt",
+          "url": "https://s3.amazonaws.com/elevation-tiles-prod/skadi/N31/N31E078.hgt.gz",
+          "downloadBytes": 19243769,
+          "downloadSha256": "69b82462392cfa17255a2d13004ff96ea6339ad3df6f0117b6a6720df67618b2"
+        }
+      ],
+      "manifest": {
+        "schemaVersion": 1,
+        "id": "har-ki-dun-trek",
+        "name": "Har Ki Dun trek",
+        "version": "1",
+        "horizontalCrs": "EPSG:4326",
+        "verticalDatum": "EGM96",
+        "observerBounds": {
+          "south": 31.0578,
+          "west": 78.1641,
+          "north": 31.1706,
+          "east": 78.4482
+        },
+        "terrainBounds": {
+          "south": 30,
+          "west": 77,
+          "north": 32,
+          "east": 79
+        },
+        "radiusM": 30000,
+        "viewpoint": {
+          "latitude": 31.1506,
+          "longitude": 78.4282,
+          "headingDeg": 0
+        },
+        "source": "Mapzen/Tilezen Skadi; GeoNames CC BY 4.0",
+        "preparedAt": "2026-12-22",
+        "files": [
+          {
+            "path": "terrain/N30E077.hgt",
+            "size": 25934402,
+            "sha256": "30393fabcf9d0dd7b73799ebc0f7584661c5e664606fe22e29aad242a9c58574"
+          },
+          {
+            "path": "terrain/N30E078.hgt",
+            "size": 25934402,
+            "sha256": "4a942e7759f5da31f73dce270d341c31406cb1e576ae792a51f12acaef058656"
+          },
+          {
+            "path": "terrain/N31E077.hgt",
+            "size": 25934402,
+            "sha256": "b4aa13901bb91504cd4f054d89465003d2510d3e2df66f4189b5dc2f49eb58e6"
+          },
+          {
+            "path": "terrain/N31E078.hgt",
+            "size": 25934402,
+            "sha256": "f05a36c2c082fb9ca0bb8d0c1b845fb96b95c08cde6c81a83180fc7c24612300"
+          },
+          {
+            "path": "peaks.json",
+            "size": 60782,
+            "sha256": "46adeff67b62835290f43a01a6837a6a16f8214544d1df9a2bb7228f8b2ede80"
+          },
+          {
+            "path": "attribution.txt",
+            "size": 1894,
+            "sha256": "84780e5294f98683890b4f8f9cdbc51772d53e503d4888ca68379ca659b7477f"
+          }
+        ]
+      },
+      "trek": {
+        "area": "Uttarakhand",
+        "stops": [
+          {
+            "name": "Sankri",
+            "latitude": 31.078,
+            "longitude": 78.1841,
+            "elevationM": 1920
+          },
+          {
+            "name": "Taluka",
+            "latitude": 31.0778,
+            "longitude": 78.2458,
+            "elevationM": 2100
+          },
+          {
+            "name": "Osla",
+            "latitude": 31.1189,
+            "longitude": 78.3428,
+            "elevationM": 2560
+          },
+          {
+            "name": "Har Ki Dun",
+            "latitude": 31.1506,
+            "longitude": 78.4282,
+            "elevationM": 3560
+          }
+        ]
+      }
+    },
+    {
+      "id": "roopkund-trek",
+      "country": "India",
+      "description": "Didna → Ali Bugyal → Bedni Bugyal → Patar Nachauni → Bhagwabasa → Roopkund · Uttarakhand",
+      "assetDirectory": "regions/roopkund-trek",
+      "tiles": [
+        {
+          "path": "terrain/N29E079.hgt",
+          "url": "https://s3.amazonaws.com/elevation-tiles-prod/skadi/N29/N29E079.hgt.gz",
+          "downloadBytes": 14988747,
+          "downloadSha256": "6e16aec11401c587f045f25a6a434aa76dacae73dcdedfa591e5bfe07c4b82e1"
+        },
+        {
+          "path": "terrain/N29E080.hgt",
+          "url": "https://s3.amazonaws.com/elevation-tiles-prod/skadi/N29/N29E080.hgt.gz",
+          "downloadBytes": 18222501,
+          "downloadSha256": "914196ef7503d8715d2e1d03a076d27230c561d1969c3695e7283174fc599260"
+        },
+        {
+          "path": "terrain/N30E079.hgt",
+          "url": "https://s3.amazonaws.com/elevation-tiles-prod/skadi/N30/N30E079.hgt.gz",
+          "downloadBytes": 19206975,
+          "downloadSha256": "a54c8361799d729820f939ef91e4ce35bd181924d53cb2fd3747bef7e532d5d4"
+        },
+        {
+          "path": "terrain/N30E080.hgt",
+          "url": "https://s3.amazonaws.com/elevation-tiles-prod/skadi/N30/N30E080.hgt.gz",
+          "downloadBytes": 17010979,
+          "downloadSha256": "c56312bbf51a31e3e31f2ad7b26f19d62b632cc62594f2f8d38797c29f97aa7e"
+        }
+      ],
+      "manifest": {
+        "schemaVersion": 1,
+        "id": "roopkund-trek",
+        "name": "Roopkund trek",
+        "version": "1",
+        "horizontalCrs": "EPSG:4326",
+        "verticalDatum": "EGM96",
+        "observerBounds": {
+          "south": 30.1453,
+          "west": 79.6133,
+          "north": 30.2822,
+          "east": 79.7516
+        },
+        "terrainBounds": {
+          "south": 29,
+          "west": 79,
+          "north": 31,
+          "east": 81
+        },
+        "radiusM": 30000,
+        "viewpoint": {
+          "latitude": 30.2622,
+          "longitude": 79.7316,
+          "headingDeg": 0
+        },
+        "source": "Mapzen/Tilezen Skadi; GeoNames CC BY 4.0",
+        "preparedAt": "2026-12-22",
+        "files": [
+          {
+            "path": "terrain/N29E079.hgt",
+            "size": 25934402,
+            "sha256": "aeb25fdece746729a43e40fc970717ccea6b5b326da0fa766f1734d518043298"
+          },
+          {
+            "path": "terrain/N29E080.hgt",
+            "size": 25934402,
+            "sha256": "4a2a8cea58f895b51bddbfa1b99a671ad0633c6f6f73461fdc9b7fd1dfa9bd52"
+          },
+          {
+            "path": "terrain/N30E079.hgt",
+            "size": 25934402,
+            "sha256": "f1652f5e39e98b153ed2837ac79ee58428a09da777332dcbf246b7c4dc7b60e3"
+          },
+          {
+            "path": "terrain/N30E080.hgt",
+            "size": 25934402,
+            "sha256": "aa9c73c017b532f76e61cc612f9e261a5ae6058ca6757f24748d248af5f638d4"
+          },
+          {
+            "path": "peaks.json",
+            "size": 62565,
+            "sha256": "efe6c5d950e7629341e8660c8fce30e5ff136ab82078dda5e7384692b9bc62ad"
+          },
+          {
+            "path": "attribution.txt",
+            "size": 1892,
+            "sha256": "0b41b9953225751191df37f1cac2a3cc325c284f7d2af96a06674fac3f44a7af"
+          }
+        ]
+      },
+      "trek": {
+        "area": "Uttarakhand",
+        "stops": [
+          {
+            "name": "Didna",
+            "latitude": 30.1653,
+            "longitude": 79.6333,
+            "elevationM": 2450
+          },
+          {
+            "name": "Ali Bugyal",
+            "latitude": 30.1718,
+            "longitude": 79.6528,
+            "elevationM": 3400
+          },
+          {
+            "name": "Bedni Bugyal",
+            "latitude": 30.2057,
+            "longitude": 79.6662,
+            "elevationM": 3350
+          },
+          {
+            "name": "Patar Nachauni",
+            "latitude": 30.23,
+            "longitude": 79.7,
+            "elevationM": 3700
+          },
+          {
+            "name": "Bhagwabasa",
+            "latitude": 30.2513,
+            "longitude": 79.7117,
+            "elevationM": 4100
+          },
+          {
+            "name": "Roopkund",
+            "latitude": 30.2622,
+            "longitude": 79.7316,
+            "elevationM": 4770
+          }
+        ]
+      }
+    },
+    {
+      "id": "valley-of-flowers-trek",
+      "country": "India",
+      "description": "Govindghat → Ghangaria → Valley of Flowers · Uttarakhand",
+      "assetDirectory": "regions/valley-of-flowers-trek",
+      "tiles": [
+        {
+          "path": "terrain/N30E079.hgt",
+          "url": "https://s3.amazonaws.com/elevation-tiles-prod/skadi/N30/N30E079.hgt.gz",
+          "downloadBytes": 19206975,
+          "downloadSha256": "a54c8361799d729820f939ef91e4ce35bd181924d53cb2fd3747bef7e532d5d4"
+        },
+        {
+          "path": "terrain/N31E079.hgt",
+          "url": "https://s3.amazonaws.com/elevation-tiles-prod/skadi/N31/N31E079.hgt.gz",
+          "downloadBytes": 16445423,
+          "downloadSha256": "1fe5aeabc05d1e335c23ba94db66aaf0c9e81f776289889de1a7bd6cec9ade55"
+        }
+      ],
+      "manifest": {
+        "schemaVersion": 1,
+        "id": "valley-of-flowers-trek",
+        "name": "Valley of Flowers trek",
+        "version": "1",
+        "horizontalCrs": "EPSG:4326",
+        "verticalDatum": "EGM96",
+        "observerBounds": {
+          "south": 30.6056,
+          "west": 79.5385,
+          "north": 30.748,
+          "east": 79.625
+        },
+        "terrainBounds": {
+          "south": 30,
+          "west": 79,
+          "north": 32,
+          "east": 80
+        },
+        "radiusM": 30000,
+        "viewpoint": {
+          "latitude": 30.728,
+          "longitude": 79.605,
+          "headingDeg": 0
+        },
+        "source": "Mapzen/Tilezen Skadi; GeoNames CC BY 4.0",
+        "preparedAt": "2026-12-22",
+        "files": [
+          {
+            "path": "terrain/N30E079.hgt",
+            "size": 25934402,
+            "sha256": "f1652f5e39e98b153ed2837ac79ee58428a09da777332dcbf246b7c4dc7b60e3"
+          },
+          {
+            "path": "terrain/N31E079.hgt",
+            "size": 25934402,
+            "sha256": "efd3a846ef8eac1b4596a5c7afe175ccc3c630e33fd99eeff199d942c4a9ae71"
+          },
+          {
+            "path": "peaks.json",
+            "size": 28712,
+            "sha256": "4bc784ce3f63e671fb2b124ddacc8e67fa24be52a1c62285136a848fa8fba702"
+          },
+          {
+            "path": "attribution.txt",
+            "size": 1759,
+            "sha256": "c46270830ad214f08f9a46e52e3baf2c2cc90e23fd5d4c4a1f68117b6a79b079"
+          }
+        ]
+      },
+      "trek": {
+        "area": "Uttarakhand",
+        "stops": [
+          {
+            "name": "Govindghat",
+            "latitude": 30.6256,
+            "longitude": 79.5585,
+            "elevationM": 1830
+          },
+          {
+            "name": "Ghangaria",
+            "latitude": 30.7007,
+            "longitude": 79.593,
+            "elevationM": 3050
+          },
+          {
+            "name": "Valley of Flowers",
+            "latitude": 30.728,
+            "longitude": 79.605,
+            "elevationM": 3500
+          }
+        ]
+      }
+    },
+    {
+      "id": "chandrashila-trek",
+      "country": "India",
+      "description": "Chopta → Tungnath → Chandrashila · Uttarakhand",
+      "assetDirectory": "regions/chandrashila-trek",
+      "tiles": [
+        {
+          "path": "terrain/N30E078.hgt",
+          "url": "https://s3.amazonaws.com/elevation-tiles-prod/skadi/N30/N30E078.hgt.gz",
+          "downloadBytes": 18131689,
+          "downloadSha256": "4051e87302421410513f85b8ee6a431341426f95a191a1859cfab9bb19c0b828"
+        },
+        {
+          "path": "terrain/N30E079.hgt",
+          "url": "https://s3.amazonaws.com/elevation-tiles-prod/skadi/N30/N30E079.hgt.gz",
+          "downloadBytes": 19206975,
+          "downloadSha256": "a54c8361799d729820f939ef91e4ce35bd181924d53cb2fd3747bef7e532d5d4"
+        }
+      ],
+      "manifest": {
+        "schemaVersion": 1,
+        "id": "chandrashila-trek",
+        "name": "Tungnath and Chandrashila trek",
+        "version": "1",
+        "horizontalCrs": "EPSG:4326",
+        "verticalDatum": "EGM96",
+        "observerBounds": {
+          "south": 30.4649,
+          "west": 79.18,
+          "north": 30.5093,
+          "east": 79.2412
+        },
+        "terrainBounds": {
+          "south": 30,
+          "west": 78,
+          "north": 31,
+          "east": 80
+        },
+        "radiusM": 30000,
+        "viewpoint": {
+          "latitude": 30.4865,
+          "longitude": 79.2212,
+          "headingDeg": 0
+        },
+        "source": "Mapzen/Tilezen Skadi; GeoNames CC BY 4.0",
+        "preparedAt": "2026-12-22",
+        "files": [
+          {
+            "path": "terrain/N30E078.hgt",
+            "size": 25934402,
+            "sha256": "4a942e7759f5da31f73dce270d341c31406cb1e576ae792a51f12acaef058656"
+          },
+          {
+            "path": "terrain/N30E079.hgt",
+            "size": 25934402,
+            "sha256": "f1652f5e39e98b153ed2837ac79ee58428a09da777332dcbf246b7c4dc7b60e3"
+          },
+          {
+            "path": "peaks.json",
+            "size": 35652,
+            "sha256": "2d982bd61c818a6eddb2a2e5b86c9c53a1af4a28f7612b7c6c8b7c9e58b32a63"
+          },
+          {
+            "path": "attribution.txt",
+            "size": 1767,
+            "sha256": "79f918992e991dabeda805c660cc42816277d0cf63fc90cb6e00c9644a6493af"
+          }
+        ]
+      },
+      "trek": {
+        "area": "Uttarakhand",
+        "stops": [
+          {
+            "name": "Chopta",
+            "latitude": 30.4849,
+            "longitude": 79.2,
+            "elevationM": 2860
+          },
+          {
+            "name": "Tungnath",
+            "latitude": 30.4893,
+            "longitude": 79.2153,
+            "elevationM": 3420
+          },
+          {
+            "name": "Chandrashila",
+            "latitude": 30.4865,
+            "longitude": 79.2212,
+            "elevationM": 3630
+          }
+        ]
+      }
+    },
+    {
+      "id": "dayara-bugyal-trek",
+      "country": "India",
+      "description": "Raithal → Dayara Bugyal · Uttarakhand",
+      "assetDirectory": "regions/dayara-bugyal-trek",
+      "tiles": [
+        {
+          "path": "terrain/N30E078.hgt",
+          "url": "https://s3.amazonaws.com/elevation-tiles-prod/skadi/N30/N30E078.hgt.gz",
+          "downloadBytes": 18131689,
+          "downloadSha256": "4051e87302421410513f85b8ee6a431341426f95a191a1859cfab9bb19c0b828"
+        },
+        {
+          "path": "terrain/N31E078.hgt",
+          "url": "https://s3.amazonaws.com/elevation-tiles-prod/skadi/N31/N31E078.hgt.gz",
+          "downloadBytes": 19243769,
+          "downloadSha256": "69b82462392cfa17255a2d13004ff96ea6339ad3df6f0117b6a6720df67618b2"
+        }
+      ],
+      "manifest": {
+        "schemaVersion": 1,
+        "id": "dayara-bugyal-trek",
+        "name": "Dayara Bugyal trek",
+        "version": "1",
+        "horizontalCrs": "EPSG:4326",
+        "verticalDatum": "EGM96",
+        "observerBounds": {
+          "south": 30.7967,
+          "west": 78.5343,
+          "north": 30.8499,
+          "east": 78.6238
+        },
+        "terrainBounds": {
+          "south": 30,
+          "west": 78,
+          "north": 32,
+          "east": 79
+        },
+        "radiusM": 30000,
+        "viewpoint": {
+          "latitude": 30.8299,
+          "longitude": 78.5543,
+          "headingDeg": 0
+        },
+        "source": "Mapzen/Tilezen Skadi; GeoNames CC BY 4.0",
+        "preparedAt": "2026-12-22",
+        "files": [
+          {
+            "path": "terrain/N30E078.hgt",
+            "size": 25934402,
+            "sha256": "4a942e7759f5da31f73dce270d341c31406cb1e576ae792a51f12acaef058656"
+          },
+          {
+            "path": "terrain/N31E078.hgt",
+            "size": 25934402,
+            "sha256": "f05a36c2c082fb9ca0bb8d0c1b845fb96b95c08cde6c81a83180fc7c24612300"
+          },
+          {
+            "path": "peaks.json",
+            "size": 21090,
+            "sha256": "799316bf1f6295f0f12d6025289ed3e897c6fffa6751586899859205fcded909"
+          },
+          {
+            "path": "attribution.txt",
+            "size": 1755,
+            "sha256": "eda8ed364de7f8440bf150575c1a68f95777a8443e173243cb64420f29819174"
+          }
+        ]
+      },
+      "trek": {
+        "area": "Uttarakhand",
+        "stops": [
+          {
+            "name": "Raithal",
+            "latitude": 30.8167,
+            "longitude": 78.6038,
+            "elevationM": 2150
+          },
+          {
+            "name": "Dayara Bugyal",
+            "latitude": 30.8299,
+            "longitude": 78.5543,
+            "elevationM": 3390
+          }
+        ]
+      }
+    },
+    {
+      "id": "nag-tibba-trek",
+      "country": "India",
+      "description": "Pantwari → Nag Tibba · Uttarakhand",
+      "assetDirectory": "regions/nag-tibba-trek",
+      "tiles": [
+        {
+          "path": "terrain/N30E077.hgt",
+          "url": "https://s3.amazonaws.com/elevation-tiles-prod/skadi/N30/N30E077.hgt.gz",
+          "downloadBytes": 12913075,
+          "downloadSha256": "0d9be7d97b9589b5582ee56e40c288b3c201cd8061e390e9f0beaac7410793d9"
+        },
+        {
+          "path": "terrain/N30E078.hgt",
+          "url": "https://s3.amazonaws.com/elevation-tiles-prod/skadi/N30/N30E078.hgt.gz",
+          "downloadBytes": 18131689,
+          "downloadSha256": "4051e87302421410513f85b8ee6a431341426f95a191a1859cfab9bb19c0b828"
+        }
+      ],
+      "manifest": {
+        "schemaVersion": 1,
+        "id": "nag-tibba-trek",
+        "name": "Nag Tibba trek",
+        "version": "1",
+        "horizontalCrs": "EPSG:4326",
+        "verticalDatum": "EGM96",
+        "observerBounds": {
+          "south": 30.542,
+          "west": 78.1315,
+          "north": 30.6065,
+          "east": 78.214
+        },
+        "terrainBounds": {
+          "south": 30,
+          "west": 77,
+          "north": 31,
+          "east": 79
+        },
+        "radiusM": 30000,
+        "viewpoint": {
+          "latitude": 30.5865,
+          "longitude": 78.1515,
+          "headingDeg": 0
+        },
+        "source": "Mapzen/Tilezen Skadi; GeoNames CC BY 4.0",
+        "preparedAt": "2026-12-22",
+        "files": [
+          {
+            "path": "terrain/N30E077.hgt",
+            "size": 25934402,
+            "sha256": "30393fabcf9d0dd7b73799ebc0f7584661c5e664606fe22e29aad242a9c58574"
+          },
+          {
+            "path": "terrain/N30E078.hgt",
+            "size": 25934402,
+            "sha256": "4a942e7759f5da31f73dce270d341c31406cb1e576ae792a51f12acaef058656"
+          },
+          {
+            "path": "peaks.json",
+            "size": 31872,
+            "sha256": "6dd99bff106a7f3bbc05dff47cd49ab0bcd0a235820e7121ed6b5213f18fbe1d"
+          },
+          {
+            "path": "attribution.txt",
+            "size": 1751,
+            "sha256": "ff604995cd18e3cf28aea38974922edd22e81e3f6b0a0bf551228c339b0391a0"
+          }
+        ]
+      },
+      "trek": {
+        "area": "Uttarakhand",
+        "stops": [
+          {
+            "name": "Pantwari",
+            "latitude": 30.562,
+            "longitude": 78.194,
+            "elevationM": 2340
+          },
+          {
+            "name": "Nag Tibba",
+            "latitude": 30.5865,
+            "longitude": 78.1515,
+            "elevationM": 3022
+          }
+        ]
+      }
+    },
+    {
+      "id": "gaumukh-tapovan-trek",
+      "country": "India",
+      "description": "Gangotri → Bhojbasa → Gaumukh → Tapovan · Uttarakhand",
+      "assetDirectory": "regions/gaumukh-tapovan-trek",
+      "tiles": [
+        {
+          "path": "terrain/N30E078.hgt",
+          "url": "https://s3.amazonaws.com/elevation-tiles-prod/skadi/N30/N30E078.hgt.gz",
+          "downloadBytes": 18131689,
+          "downloadSha256": "4051e87302421410513f85b8ee6a431341426f95a191a1859cfab9bb19c0b828"
+        },
+        {
+          "path": "terrain/N30E079.hgt",
+          "url": "https://s3.amazonaws.com/elevation-tiles-prod/skadi/N30/N30E079.hgt.gz",
+          "downloadBytes": 19206975,
+          "downloadSha256": "a54c8361799d729820f939ef91e4ce35bd181924d53cb2fd3747bef7e532d5d4"
+        },
+        {
+          "path": "terrain/N31E078.hgt",
+          "url": "https://s3.amazonaws.com/elevation-tiles-prod/skadi/N31/N31E078.hgt.gz",
+          "downloadBytes": 19243769,
+          "downloadSha256": "69b82462392cfa17255a2d13004ff96ea6339ad3df6f0117b6a6720df67618b2"
+        },
+        {
+          "path": "terrain/N31E079.hgt",
+          "url": "https://s3.amazonaws.com/elevation-tiles-prod/skadi/N31/N31E079.hgt.gz",
+          "downloadBytes": 16445423,
+          "downloadSha256": "1fe5aeabc05d1e335c23ba94db66aaf0c9e81f776289889de1a7bd6cec9ade55"
+        }
+      ],
+      "manifest": {
+        "schemaVersion": 1,
+        "id": "gaumukh-tapovan-trek",
+        "name": "Gaumukh and Tapovan trek",
+        "version": "1",
+        "horizontalCrs": "EPSG:4326",
+        "verticalDatum": "EGM96",
+        "observerBounds": {
+          "south": 30.8942,
+          "west": 78.9199,
+          "north": 31.0144,
+          "east": 79.1018
+        },
+        "terrainBounds": {
+          "south": 30,
+          "west": 78,
+          "north": 32,
+          "east": 80
+        },
+        "radiusM": 30000,
+        "viewpoint": {
+          "latitude": 30.9142,
+          "longitude": 79.0765,
+          "headingDeg": 0
+        },
+        "source": "Mapzen/Tilezen Skadi; GeoNames CC BY 4.0",
+        "preparedAt": "2026-12-22",
+        "files": [
+          {
+            "path": "terrain/N30E078.hgt",
+            "size": 25934402,
+            "sha256": "4a942e7759f5da31f73dce270d341c31406cb1e576ae792a51f12acaef058656"
+          },
+          {
+            "path": "terrain/N30E079.hgt",
+            "size": 25934402,
+            "sha256": "f1652f5e39e98b153ed2837ac79ee58428a09da777332dcbf246b7c4dc7b60e3"
+          },
+          {
+            "path": "terrain/N31E078.hgt",
+            "size": 25934402,
+            "sha256": "f05a36c2c082fb9ca0bb8d0c1b845fb96b95c08cde6c81a83180fc7c24612300"
+          },
+          {
+            "path": "terrain/N31E079.hgt",
+            "size": 25934402,
+            "sha256": "efd3a846ef8eac1b4596a5c7afe175ccc3c630e33fd99eeff199d942c4a9ae71"
+          },
+          {
+            "path": "peaks.json",
+            "size": 49800,
+            "sha256": "c4546e878e17e979e924bf8ef6ec6d9206c3d1101d43ada08665eb73f5a93144"
+          },
+          {
+            "path": "attribution.txt",
+            "size": 1903,
+            "sha256": "983268f3273e1d2704416904d1a80b20a728e7119b6924fee4264ba285467f16"
+          }
+        ]
+      },
+      "trek": {
+        "area": "Uttarakhand",
+        "stops": [
+          {
+            "name": "Gangotri",
+            "latitude": 30.9944,
+            "longitude": 78.9399,
+            "elevationM": 3100
+          },
+          {
+            "name": "Bhojbasa",
+            "latitude": 30.9499,
+            "longitude": 79.0467,
+            "elevationM": 3790
+          },
+          {
+            "name": "Gaumukh",
+            "latitude": 30.9257,
+            "longitude": 79.0818,
+            "elevationM": 4060
+          },
+          {
+            "name": "Tapovan",
+            "latitude": 30.9142,
+            "longitude": 79.0765,
+            "elevationM": 4320
+          }
+        ]
+      }
+    },
+    {
+      "id": "triund-trek",
+      "country": "India",
+      "description": "McLeod Ganj → Triund → Snowline · Himachal Pradesh",
+      "assetDirectory": "regions/triund-trek",
+      "tiles": [
+        {
+          "path": "terrain/N31E075.hgt",
+          "url": "https://s3.amazonaws.com/elevation-tiles-prod/skadi/N31/N31E075.hgt.gz",
+          "downloadBytes": 6575758,
+          "downloadSha256": "43e239bfc983779a2c31de76a5c635c366eeedacfe0b70a60495568d05d42ec7"
+        },
+        {
+          "path": "terrain/N31E076.hgt",
+          "url": "https://s3.amazonaws.com/elevation-tiles-prod/skadi/N31/N31E076.hgt.gz",
+          "downloadBytes": 13420698,
+          "downloadSha256": "2b1ed9985d4813d24869f618a2c7190bf22ac3dcc28b7f18d8aa465bc9caa773"
+        },
+        {
+          "path": "terrain/N32E075.hgt",
+          "url": "https://s3.amazonaws.com/elevation-tiles-prod/skadi/N32/N32E075.hgt.gz",
+          "downloadBytes": 12851208,
+          "downloadSha256": "8b552f3981a7f276c7fcd2b94a887a1f960256fd174dcbe5239d353112a999ef"
+        },
+        {
+          "path": "terrain/N32E076.hgt",
+          "url": "https://s3.amazonaws.com/elevation-tiles-prod/skadi/N32/N32E076.hgt.gz",
+          "downloadBytes": 19198872,
+          "downloadSha256": "33c85639ba48152ee2eb45d9b8faddeedbe4968229aeb73227d230496fe811c3"
+        }
+      ],
+      "manifest": {
+        "schemaVersion": 1,
+        "id": "triund-trek",
+        "name": "Triund trek",
+        "version": "1",
+        "horizontalCrs": "EPSG:4326",
+        "verticalDatum": "EGM96",
+        "observerBounds": {
+          "south": 32.2186,
+          "west": 76.3035,
+          "north": 32.2944,
+          "east": 76.3815
+        },
+        "terrainBounds": {
+          "south": 31,
+          "west": 75,
+          "north": 33,
+          "east": 77
+        },
+        "radiusM": 30000,
+        "viewpoint": {
+          "latitude": 32.2744,
+          "longitude": 76.3615,
+          "headingDeg": 0
+        },
+        "source": "Mapzen/Tilezen Skadi; GeoNames CC BY 4.0",
+        "preparedAt": "2026-12-22",
+        "files": [
+          {
+            "path": "terrain/N31E075.hgt",
+            "size": 25934402,
+            "sha256": "9f705433eefa4b6b4a4b3a8ac608a6d98c5ea5a63623decdb78e809de328a474"
+          },
+          {
+            "path": "terrain/N31E076.hgt",
+            "size": 25934402,
+            "sha256": "0d6a9b56a88a572bf89ccaf467bebbc2ef87c2ae24a5ee0661013b3cd883b18a"
+          },
+          {
+            "path": "terrain/N32E075.hgt",
+            "size": 25934402,
+            "sha256": "1129d445a2e7847b6076bab55fa40b85dee6be8838db7b600c03554e35de9fc9"
+          },
+          {
+            "path": "terrain/N32E076.hgt",
+            "size": 25934402,
+            "sha256": "01b48d40369f394cb960ede11fff9bf895d810fc0922b625555d0bd82d156e30"
+          },
+          {
+            "path": "peaks.json",
+            "size": 51185,
+            "sha256": "1a14bdca3bbba427497ae09036d6970499bda720d7932274da18f0f38ec73966"
+          },
+          {
+            "path": "attribution.txt",
+            "size": 1890,
+            "sha256": "fa295ae305928785ce0b0ca9aff3788c998e69c854c38bf189c00d6f52710c73"
+          }
+        ]
+      },
+      "trek": {
+        "area": "Himachal Pradesh",
+        "stops": [
+          {
+            "name": "McLeod Ganj",
+            "latitude": 32.2386,
+            "longitude": 76.3235,
+            "elevationM": 1750
+          },
+          {
+            "name": "Triund",
+            "latitude": 32.2594,
+            "longitude": 76.3553,
+            "elevationM": 2790
+          },
+          {
+            "name": "Snowline",
+            "latitude": 32.2744,
+            "longitude": 76.3615,
+            "elevationM": 3160
+          }
+        ]
+      }
+    },
+    {
+      "id": "hampta-pass-trek",
+      "country": "India",
+      "description": "Jobra → Chika → Balu ka Ghera → Hampta Pass → Shea Goru → Chatru · Himachal Pradesh",
+      "assetDirectory": "regions/hampta-pass-trek",
+      "tiles": [
+        {
+          "path": "terrain/N31E076.hgt",
+          "url": "https://s3.amazonaws.com/elevation-tiles-prod/skadi/N31/N31E076.hgt.gz",
+          "downloadBytes": 13420698,
+          "downloadSha256": "2b1ed9985d4813d24869f618a2c7190bf22ac3dcc28b7f18d8aa465bc9caa773"
+        },
+        {
+          "path": "terrain/N31E077.hgt",
+          "url": "https://s3.amazonaws.com/elevation-tiles-prod/skadi/N31/N31E077.hgt.gz",
+          "downloadBytes": 19057173,
+          "downloadSha256": "9b3dfe53077505ccc586ace88f3c4210764ae9feadaded2a1c2932438d8074cd"
+        },
+        {
+          "path": "terrain/N32E076.hgt",
+          "url": "https://s3.amazonaws.com/elevation-tiles-prod/skadi/N32/N32E076.hgt.gz",
+          "downloadBytes": 19198872,
+          "downloadSha256": "33c85639ba48152ee2eb45d9b8faddeedbe4968229aeb73227d230496fe811c3"
+        },
+        {
+          "path": "terrain/N32E077.hgt",
+          "url": "https://s3.amazonaws.com/elevation-tiles-prod/skadi/N32/N32E077.hgt.gz",
+          "downloadBytes": 18415941,
+          "downloadSha256": "ead497f10d93cbdd555e5b26f0732f4955ad8b9970ca85a6486a0991fc99b184"
+        }
+      ],
+      "manifest": {
+        "schemaVersion": 1,
+        "id": "hampta-pass-trek",
+        "name": "Hampta Pass trek",
+        "version": "1",
+        "horizontalCrs": "EPSG:4326",
+        "verticalDatum": "EGM96",
+        "observerBounds": {
+          "south": 32.2477,
+          "west": 77.2259,
+          "north": 32.3395,
+          "east": 77.415
+        },
+        "terrainBounds": {
+          "south": 31,
+          "west": 76,
+          "north": 33,
+          "east": 78
+        },
+        "radiusM": 30000,
+        "viewpoint": {
+          "latitude": 32.272,
+          "longitude": 77.35,
+          "headingDeg": 0
+        },
+        "source": "Mapzen/Tilezen Skadi; GeoNames CC BY 4.0",
+        "preparedAt": "2026-12-22",
+        "files": [
+          {
+            "path": "terrain/N31E076.hgt",
+            "size": 25934402,
+            "sha256": "0d6a9b56a88a572bf89ccaf467bebbc2ef87c2ae24a5ee0661013b3cd883b18a"
+          },
+          {
+            "path": "terrain/N31E077.hgt",
+            "size": 25934402,
+            "sha256": "b4aa13901bb91504cd4f054d89465003d2510d3e2df66f4189b5dc2f49eb58e6"
+          },
+          {
+            "path": "terrain/N32E076.hgt",
+            "size": 25934402,
+            "sha256": "01b48d40369f394cb960ede11fff9bf895d810fc0922b625555d0bd82d156e30"
+          },
+          {
+            "path": "terrain/N32E077.hgt",
+            "size": 25934402,
+            "sha256": "e786e192841431a215dfbf242e06e0b544edccb3f7a89040ae56c2bcf7c5ccc7"
+          },
+          {
+            "path": "peaks.json",
+            "size": 60905,
+            "sha256": "29ccda51826f44d6c484d70296a178e5e16e348a957f44d814de3b67811e30be"
+          },
+          {
+            "path": "attribution.txt",
+            "size": 1895,
+            "sha256": "dfe3127a0a04e17e1f6a790f9df2adceff448a828a13f87f542c64294272a634"
+          }
+        ]
+      },
+      "trek": {
+        "area": "Himachal Pradesh",
+        "stops": [
+          {
+            "name": "Jobra",
+            "latitude": 32.2677,
+            "longitude": 77.2459,
+            "elevationM": 2830
+          },
+          {
+            "name": "Chika",
+            "latitude": 32.2825,
+            "longitude": 77.2563,
+            "elevationM": 3000
+          },
+          {
+            "name": "Balu ka Ghera",
+            "latitude": 32.2781,
+            "longitude": 77.3052,
+            "elevationM": 3640
+          },
+          {
+            "name": "Hampta Pass",
+            "latitude": 32.272,
+            "longitude": 77.35,
+            "elevationM": 4270
+          },
+          {
+            "name": "Shea Goru",
+            "latitude": 32.2925,
+            "longitude": 77.395,
+            "elevationM": 3920
+          },
+          {
+            "name": "Chatru",
+            "latitude": 32.3195,
+            "longitude": 77.3653,
+            "elevationM": 3360
+          }
+        ]
+      }
+    },
+    {
+      "id": "beas-kund-trek",
+      "country": "India",
+      "description": "Solang → Dhundi → Bakarthach → Beas Kund · Himachal Pradesh",
+      "assetDirectory": "regions/beas-kund-trek",
+      "tiles": [
+        {
+          "path": "terrain/N32E076.hgt",
+          "url": "https://s3.amazonaws.com/elevation-tiles-prod/skadi/N32/N32E076.hgt.gz",
+          "downloadBytes": 19198872,
+          "downloadSha256": "33c85639ba48152ee2eb45d9b8faddeedbe4968229aeb73227d230496fe811c3"
+        },
+        {
+          "path": "terrain/N32E077.hgt",
+          "url": "https://s3.amazonaws.com/elevation-tiles-prod/skadi/N32/N32E077.hgt.gz",
+          "downloadBytes": 18415941,
+          "downloadSha256": "ead497f10d93cbdd555e5b26f0732f4955ad8b9970ca85a6486a0991fc99b184"
+        }
+      ],
+      "manifest": {
+        "schemaVersion": 1,
+        "id": "beas-kund-trek",
+        "name": "Beas Kund trek",
+        "version": "1",
+        "horizontalCrs": "EPSG:4326",
+        "verticalDatum": "EGM96",
+        "observerBounds": {
+          "south": 32.2961,
+          "west": 77.0614,
+          "north": 32.3806,
+          "east": 77.1766
+        },
+        "terrainBounds": {
+          "south": 32,
+          "west": 76,
+          "north": 33,
+          "east": 78
+        },
+        "radiusM": 30000,
+        "viewpoint": {
+          "latitude": 32.3606,
+          "longitude": 77.0814,
+          "headingDeg": 0
+        },
+        "source": "Mapzen/Tilezen Skadi; GeoNames CC BY 4.0",
+        "preparedAt": "2026-12-22",
+        "files": [
+          {
+            "path": "terrain/N32E076.hgt",
+            "size": 25934402,
+            "sha256": "01b48d40369f394cb960ede11fff9bf895d810fc0922b625555d0bd82d156e30"
+          },
+          {
+            "path": "terrain/N32E077.hgt",
+            "size": 25934402,
+            "sha256": "e786e192841431a215dfbf242e06e0b544edccb3f7a89040ae56c2bcf7c5ccc7"
+          },
+          {
+            "path": "peaks.json",
+            "size": 34596,
+            "sha256": "1d5583441cabc7d88856a85514bd26f2a3598c0a72e7d80589807023b2479b2e"
+          },
+          {
+            "path": "attribution.txt",
+            "size": 1751,
+            "sha256": "1cf19045869205504afbc7e0ecbcba551acf3f020eefbcc6197cde5adaca7c73"
+          }
+        ]
+      },
+      "trek": {
+        "area": "Himachal Pradesh",
+        "stops": [
+          {
+            "name": "Solang",
+            "latitude": 32.3161,
+            "longitude": 77.1566,
+            "elevationM": 2480
+          },
+          {
+            "name": "Dhundi",
+            "latitude": 32.3555,
+            "longitude": 77.1265,
+            "elevationM": 2900
+          },
+          {
+            "name": "Bakarthach",
+            "latitude": 32.356,
+            "longitude": 77.106,
+            "elevationM": 3300
+          },
+          {
+            "name": "Beas Kund",
+            "latitude": 32.3606,
+            "longitude": 77.0814,
+            "elevationM": 3700
+          }
+        ]
+      }
+    },
+    {
+      "id": "bhrigu-lake-trek",
+      "country": "India",
+      "description": "Gulaba → Bhrigu Lake · Himachal Pradesh",
+      "assetDirectory": "regions/bhrigu-lake-trek",
+      "tiles": [
+        {
+          "path": "terrain/N32E076.hgt",
+          "url": "https://s3.amazonaws.com/elevation-tiles-prod/skadi/N32/N32E076.hgt.gz",
+          "downloadBytes": 19198872,
+          "downloadSha256": "33c85639ba48152ee2eb45d9b8faddeedbe4968229aeb73227d230496fe811c3"
+        },
+        {
+          "path": "terrain/N32E077.hgt",
+          "url": "https://s3.amazonaws.com/elevation-tiles-prod/skadi/N32/N32E077.hgt.gz",
+          "downloadBytes": 18415941,
+          "downloadSha256": "ead497f10d93cbdd555e5b26f0732f4955ad8b9970ca85a6486a0991fc99b184"
+        }
+      ],
+      "manifest": {
+        "schemaVersion": 1,
+        "id": "bhrigu-lake-trek",
+        "name": "Bhrigu Lake trek",
+        "version": "1",
+        "horizontalCrs": "EPSG:4326",
+        "verticalDatum": "EGM96",
+        "observerBounds": {
+          "south": 32.2732,
+          "west": 77.181,
+          "north": 32.3423,
+          "east": 77.2625
+        },
+        "terrainBounds": {
+          "south": 32,
+          "west": 76,
+          "north": 33,
+          "east": 78
+        },
+        "radiusM": 30000,
+        "viewpoint": {
+          "latitude": 32.2932,
+          "longitude": 77.2425,
+          "headingDeg": 0
+        },
+        "source": "Mapzen/Tilezen Skadi; GeoNames CC BY 4.0",
+        "preparedAt": "2026-12-22",
+        "files": [
+          {
+            "path": "terrain/N32E076.hgt",
+            "size": 25934402,
+            "sha256": "01b48d40369f394cb960ede11fff9bf895d810fc0922b625555d0bd82d156e30"
+          },
+          {
+            "path": "terrain/N32E077.hgt",
+            "size": 25934402,
+            "sha256": "e786e192841431a215dfbf242e06e0b544edccb3f7a89040ae56c2bcf7c5ccc7"
+          },
+          {
+            "path": "peaks.json",
+            "size": 34596,
+            "sha256": "1d5583441cabc7d88856a85514bd26f2a3598c0a72e7d80589807023b2479b2e"
+          },
+          {
+            "path": "attribution.txt",
+            "size": 1753,
+            "sha256": "89c84537c477ea526d6888d1e5e37a6d01626136a6a2ffce895b5cc4af58dad1"
+          }
+        ]
+      },
+      "trek": {
+        "area": "Himachal Pradesh",
+        "stops": [
+          {
+            "name": "Gulaba",
+            "latitude": 32.3223,
+            "longitude": 77.201,
+            "elevationM": 2880
+          },
+          {
+            "name": "Bhrigu Lake",
+            "latitude": 32.2932,
+            "longitude": 77.2425,
+            "elevationM": 4300
+          }
+        ]
+      }
+    },
+    {
+      "id": "kheerganga-trek",
+      "country": "India",
+      "description": "Barshaini → Kheerganga · Himachal Pradesh",
+      "assetDirectory": "regions/kheerganga-trek",
+      "tiles": [
+        {
+          "path": "terrain/N31E077.hgt",
+          "url": "https://s3.amazonaws.com/elevation-tiles-prod/skadi/N31/N31E077.hgt.gz",
+          "downloadBytes": 19057173,
+          "downloadSha256": "9b3dfe53077505ccc586ace88f3c4210764ae9feadaded2a1c2932438d8074cd"
+        },
+        {
+          "path": "terrain/N32E077.hgt",
+          "url": "https://s3.amazonaws.com/elevation-tiles-prod/skadi/N32/N32E077.hgt.gz",
+          "downloadBytes": 18415941,
+          "downloadSha256": "ead497f10d93cbdd555e5b26f0732f4955ad8b9970ca85a6486a0991fc99b184"
+        }
+      ],
+      "manifest": {
+        "schemaVersion": 1,
+        "id": "kheerganga-trek",
+        "name": "Kheerganga trek",
+        "version": "1",
+        "horizontalCrs": "EPSG:4326",
+        "verticalDatum": "EGM96",
+        "observerBounds": {
+          "south": 31.973,
+          "west": 77.4183,
+          "north": 32.0208,
+          "east": 77.53
+        },
+        "terrainBounds": {
+          "south": 31,
+          "west": 77,
+          "north": 33,
+          "east": 78
+        },
+        "radiusM": 30000,
+        "viewpoint": {
+          "latitude": 31.993,
+          "longitude": 77.51,
+          "headingDeg": 0
+        },
+        "source": "Mapzen/Tilezen Skadi; GeoNames CC BY 4.0",
+        "preparedAt": "2026-12-22",
+        "files": [
+          {
+            "path": "terrain/N31E077.hgt",
+            "size": 25934402,
+            "sha256": "b4aa13901bb91504cd4f054d89465003d2510d3e2df66f4189b5dc2f49eb58e6"
+          },
+          {
+            "path": "terrain/N32E077.hgt",
+            "size": 25934402,
+            "sha256": "e786e192841431a215dfbf242e06e0b544edccb3f7a89040ae56c2bcf7c5ccc7"
+          },
+          {
+            "path": "peaks.json",
+            "size": 16318,
+            "sha256": "dd469e9ca4bf5f1befacbd4228fab396e8010333091ae01f3e52d01cd5eeeba0"
+          },
+          {
+            "path": "attribution.txt",
+            "size": 1752,
+            "sha256": "d730e812cebc4159385f21a8bf6bde70a819496d0ebdd768e1a870dc99107b6c"
+          }
+        ]
+      },
+      "trek": {
+        "area": "Himachal Pradesh",
+        "stops": [
+          {
+            "name": "Barshaini",
+            "latitude": 32.0008,
+            "longitude": 77.4383,
+            "elevationM": 2200
+          },
+          {
+            "name": "Kheerganga",
+            "latitude": 31.993,
+            "longitude": 77.51,
+            "elevationM": 2950
+          }
+        ]
+      }
+    },
+    {
+      "id": "kashmir-great-lakes-trek",
+      "country": "India",
+      "description": "Sonamarg → Nichnai → Vishansar Lake → Gadsar Lake → Satsar Lakes → Gangabal Lake → Naranag · Jammu and Kashmir",
+      "assetDirectory": "regions/kashmir-great-lakes-trek",
+      "tiles": [
+        {
+          "path": "terrain/N34E074.hgt",
+          "url": "https://s3.amazonaws.com/elevation-tiles-prod/skadi/N34/N34E074.hgt.gz",
+          "downloadBytes": 16579569,
+          "downloadSha256": "1dd4cbc36a5bc52cb72aa5c2be7c4c7a3cd18cfdd657a1f8d46c91c5f3eed7db"
+        },
+        {
+          "path": "terrain/N34E075.hgt",
+          "url": "https://s3.amazonaws.com/elevation-tiles-prod/skadi/N34/N34E075.hgt.gz",
+          "downloadBytes": 18047911,
+          "downloadSha256": "428e64ec7bd6fe26d31d00d750d469ee62af4ad37599673e1ac282509131306c"
+        }
+      ],
+      "manifest": {
+        "schemaVersion": 1,
+        "id": "kashmir-great-lakes-trek",
+        "name": "Kashmir Great Lakes trek",
+        "version": "1",
+        "horizontalCrs": "EPSG:4326",
+        "verticalDatum": "EGM96",
+        "observerBounds": {
+          "south": 34.2837,
+          "west": 74.9053,
+          "north": 34.4605,
+          "east": 75.3182
+        },
+        "terrainBounds": {
+          "south": 34,
+          "west": 74,
+          "north": 35,
+          "east": 76
+        },
+        "radiusM": 30000,
+        "viewpoint": {
+          "latitude": 34.417,
+          "longitude": 75.056,
+          "headingDeg": 0
+        },
+        "source": "Mapzen/Tilezen Skadi; GeoNames CC BY 4.0",
+        "preparedAt": "2026-12-22",
+        "files": [
+          {
+            "path": "terrain/N34E074.hgt",
+            "size": 25934402,
+            "sha256": "a66596535002965d0853f403ca7283e84780ad7b07f452b137eb6b1672def4fd"
+          },
+          {
+            "path": "terrain/N34E075.hgt",
+            "size": 25934402,
+            "sha256": "ad323338cd49198e2b8f4f82e37c101de7337fb53f3af522b4dead36f78e38bd"
+          },
+          {
+            "path": "peaks.json",
+            "size": 67540,
+            "sha256": "138352fab3b22cbf15c2d2a37528a389c86567cd27f2798ea428c8d6f77d1ef3"
+          },
+          {
+            "path": "attribution.txt",
+            "size": 1761,
+            "sha256": "16c67f5e26ed80f3f3d1b96a5913742cf1981192bceef3206825079bc2d74b3c"
+          }
+        ]
+      },
+      "trek": {
+        "area": "Jammu and Kashmir",
+        "stops": [
+          {
+            "name": "Sonamarg",
+            "latitude": 34.3037,
+            "longitude": 75.2982,
+            "elevationM": 2700
+          },
+          {
+            "name": "Nichnai",
+            "latitude": 34.3341,
+            "longitude": 75.1989,
+            "elevationM": 3530
+          },
+          {
+            "name": "Vishansar Lake",
+            "latitude": 34.3879,
+            "longitude": 75.1182,
+            "elevationM": 3660
+          },
+          {
+            "name": "Gadsar Lake",
+            "latitude": 34.417,
+            "longitude": 75.056,
+            "elevationM": 3720
+          },
+          {
+            "name": "Satsar Lakes",
+            "latitude": 34.4405,
+            "longitude": 74.9981,
+            "elevationM": 3610
+          },
+          {
+            "name": "Gangabal Lake",
+            "latitude": 34.4325,
+            "longitude": 74.9253,
+            "elevationM": 3570
+          },
+          {
+            "name": "Naranag",
+            "latitude": 34.3542,
+            "longitude": 74.976,
+            "elevationM": 2270
+          }
+        ]
+      }
+    },
+    {
+      "id": "markha-valley-trek",
+      "country": "India",
+      "description": "Chilling → Markha → Hankar → Nimaling → Kongmaru La → Shang Sumdo · Ladakh",
+      "assetDirectory": "regions/markha-valley-trek",
+      "tiles": [
+        {
+          "path": "terrain/N33E076.hgt",
+          "url": "https://s3.amazonaws.com/elevation-tiles-prod/skadi/N33/N33E076.hgt.gz",
+          "downloadBytes": 18692665,
+          "downloadSha256": "e9b5b0b4408701bac6e5dc983539dd4bafd8c41d52c968e4392d20ed0f162a02"
+        },
+        {
+          "path": "terrain/N33E077.hgt",
+          "url": "https://s3.amazonaws.com/elevation-tiles-prod/skadi/N33/N33E077.hgt.gz",
+          "downloadBytes": 17833704,
+          "downloadSha256": "89bd0a37682a079c92406999feb3c0bb3abcbe53908aeedb31d0e43206afce45"
+        },
+        {
+          "path": "terrain/N33E078.hgt",
+          "url": "https://s3.amazonaws.com/elevation-tiles-prod/skadi/N33/N33E078.hgt.gz",
+          "downloadBytes": 16537959,
+          "downloadSha256": "3e7662786079ffb81d6f4477ded64a5fea178049ce12f2f28f58cd4d0f890d0d"
+        },
+        {
+          "path": "terrain/N34E076.hgt",
+          "url": "https://s3.amazonaws.com/elevation-tiles-prod/skadi/N34/N34E076.hgt.gz",
+          "downloadBytes": 18519044,
+          "downloadSha256": "3273ad98851532cb64452e4f4cb54afd09e0b2942dd6c3207409749efe395c14"
+        },
+        {
+          "path": "terrain/N34E077.hgt",
+          "url": "https://s3.amazonaws.com/elevation-tiles-prod/skadi/N34/N34E077.hgt.gz",
+          "downloadBytes": 18324059,
+          "downloadSha256": "238378da63e3a97364f151bbd4cf0df5ea1ec4dfb6a4d16d51218eda5a3d2611"
+        },
+        {
+          "path": "terrain/N34E078.hgt",
+          "url": "https://s3.amazonaws.com/elevation-tiles-prod/skadi/N34/N34E078.hgt.gz",
+          "downloadBytes": 16880665,
+          "downloadSha256": "8e250ad206465ca4c9ab4546ace87b04aba86b543d8200173133fbf510510201"
+        }
+      ],
+      "manifest": {
+        "schemaVersion": 1,
+        "id": "markha-valley-trek",
+        "name": "Markha Valley trek",
+        "version": "1",
+        "horizontalCrs": "EPSG:4326",
+        "verticalDatum": "EGM96",
+        "observerBounds": {
+          "south": 33.7665,
+          "west": 77.1829,
+          "north": 34.0585,
+          "east": 77.7276
+        },
+        "terrainBounds": {
+          "south": 33,
+          "west": 76,
+          "north": 35,
+          "east": 79
+        },
+        "radiusM": 30000,
+        "viewpoint": {
+          "latitude": 33.7865,
+          "longitude": 77.5941,
+          "headingDeg": 0
+        },
+        "source": "Mapzen/Tilezen Skadi; GeoNames CC BY 4.0",
+        "preparedAt": "2026-12-22",
+        "files": [
+          {
+            "path": "terrain/N33E076.hgt",
+            "size": 25934402,
+            "sha256": "5d40f59adb1f8f4d11c7b6f2516d5dee77350934c03ec5ea36f04f65edaa35e8"
+          },
+          {
+            "path": "terrain/N33E077.hgt",
+            "size": 25934402,
+            "sha256": "c402072cb9b477f36c67b599346e37c283edac3e7792a29227337a41c78a4439"
+          },
+          {
+            "path": "terrain/N33E078.hgt",
+            "size": 25934402,
+            "sha256": "b1e6c0a423eadf62d3fcdeeeeb024a9f146fda3c243688a0dea20838fd81f7a7"
+          },
+          {
+            "path": "terrain/N34E076.hgt",
+            "size": 25934402,
+            "sha256": "6897a4976321b6317138efc23cf72377828b9d46ae11eaab86898605e5973018"
+          },
+          {
+            "path": "terrain/N34E077.hgt",
+            "size": 25934402,
+            "sha256": "9179642ad2f9ccd90266229b9e9d7c49044bda661ec731d0068879dd607f2c7c"
+          },
+          {
+            "path": "terrain/N34E078.hgt",
+            "size": 25934402,
+            "sha256": "ab9868ce69b1b60e2b1f64f0b2e49141795d7148e90366b9f75d6eb834466f4a"
+          },
+          {
+            "path": "peaks.json",
+            "size": 25640,
+            "sha256": "dd82158edc65cdb4a9eeff2377595fb1edd3e9d9b17ee7b77c39cfd92d1e0c14"
+          },
+          {
+            "path": "attribution.txt",
+            "size": 2039,
+            "sha256": "fca1d50e5a4a55c20c58cc49d3365aff27cc2783096f371e9eba61b178cc7fb0"
+          }
+        ]
+      },
+      "trek": {
+        "area": "Ladakh",
+        "stops": [
+          {
+            "name": "Chilling",
+            "latitude": 34.0385,
+            "longitude": 77.2029,
+            "elevationM": 3230
+          },
+          {
+            "name": "Markha",
+            "latitude": 33.886,
+            "longitude": 77.4234,
+            "elevationM": 3780
+          },
+          {
+            "name": "Hankar",
+            "latitude": 33.8316,
+            "longitude": 77.5059,
+            "elevationM": 4040
+          },
+          {
+            "name": "Nimaling",
+            "latitude": 33.7865,
+            "longitude": 77.5941,
+            "elevationM": 4840
+          },
+          {
+            "name": "Kongmaru La",
+            "latitude": 33.8125,
+            "longitude": 77.5816,
+            "elevationM": 4800
+          },
+          {
+            "name": "Shang Sumdo",
+            "latitude": 33.8535,
+            "longitude": 77.7076,
+            "elevationM": 3670
+          }
+        ]
+      }
+    },
+    {
+      "id": "goecha-la-trek",
+      "country": "India",
+      "description": "Yuksom → Sachen → Tshoka → Dzongri → Thansing → Lamuney → Goecha La View Point 1 · Sikkim",
+      "assetDirectory": "regions/goecha-la-trek",
+      "tiles": [
+        {
+          "path": "terrain/N27E087.hgt",
+          "url": "https://s3.amazonaws.com/elevation-tiles-prod/skadi/N27/N27E087.hgt.gz",
+          "downloadBytes": 19090522,
+          "downloadSha256": "6ba4d52b6943221995ee0301076235336e4934905fab98aa921af425550e3cee"
+        },
+        {
+          "path": "terrain/N27E088.hgt",
+          "url": "https://s3.amazonaws.com/elevation-tiles-prod/skadi/N27/N27E088.hgt.gz",
+          "downloadBytes": 19126851,
+          "downloadSha256": "7fe3800064057256cc431a0d7d7258899b251b8facc355c3c45d93ad5d127ee1"
+        }
+      ],
+      "manifest": {
+        "schemaVersion": 1,
+        "id": "goecha-la-trek",
+        "name": "Goecha La trek",
+        "version": "1",
+        "horizontalCrs": "EPSG:4326",
+        "verticalDatum": "EGM96",
+        "observerBounds": {
+          "south": 27.3492,
+          "west": 88.138,
+          "north": 27.59,
+          "east": 88.2385
+        },
+        "terrainBounds": {
+          "south": 27,
+          "west": 87,
+          "north": 28,
+          "east": 89
+        },
+        "radiusM": 30000,
+        "viewpoint": {
+          "latitude": 27.57,
+          "longitude": 88.18,
+          "headingDeg": 0
+        },
+        "source": "Mapzen/Tilezen Skadi; GeoNames CC BY 4.0",
+        "preparedAt": "2026-12-22",
+        "files": [
+          {
+            "path": "terrain/N27E087.hgt",
+            "size": 25934402,
+            "sha256": "fc37e9eda5856c60efc298716091afa7ac7c2813f4ebf70ff4bbfedd2695cd3f"
+          },
+          {
+            "path": "terrain/N27E088.hgt",
+            "size": 25934402,
+            "sha256": "ee9422b5141d21a2db47a5719a89df00968bd81e4c0631bbf31a33ab6da34322"
+          },
+          {
+            "path": "peaks.json",
+            "size": 51786,
+            "sha256": "b30c50bfd049adf66d8fccf79cdc11f10a25d159e264992ec1b51c9285bee579"
+          },
+          {
+            "path": "attribution.txt",
+            "size": 1751,
+            "sha256": "5b319bd4012bf1b0c829f37bc71a87f8ca58a8ca1504a890ab1bcccdccf942d8"
+          }
+        ]
+      },
+      "trek": {
+        "area": "Sikkim",
+        "stops": [
+          {
+            "name": "Yuksom",
+            "latitude": 27.3692,
+            "longitude": 88.2185,
+            "elevationM": 1780
+          },
+          {
+            "name": "Sachen",
+            "latitude": 27.4139,
+            "longitude": 88.1973,
+            "elevationM": 2210
+          },
+          {
+            "name": "Tshoka",
+            "latitude": 27.4317,
+            "longitude": 88.187,
+            "elevationM": 2700
+          },
+          {
+            "name": "Dzongri",
+            "latitude": 27.4817,
+            "longitude": 88.158,
+            "elevationM": 4020
+          },
+          {
+            "name": "Thansing",
+            "latitude": 27.5169,
+            "longitude": 88.1839,
+            "elevationM": 3930
+          },
+          {
+            "name": "Lamuney",
+            "latitude": 27.5456,
+            "longitude": 88.186,
+            "elevationM": 4180
+          },
+          {
+            "name": "Goecha La View Point 1",
+            "latitude": 27.57,
+            "longitude": 88.18,
+            "elevationM": 4500
+          }
+        ]
+      }
+    },
+    {
+      "id": "sandakphu-phalut-trek",
+      "country": "India",
+      "description": "Manebhanjan → Tumling → Tonglu → Kalipokhri → Sandakphu → Phalut · West Bengal",
+      "assetDirectory": "regions/sandakphu-phalut-trek",
+      "tiles": [
+        {
+          "path": "terrain/N26E087.hgt",
+          "url": "https://s3.amazonaws.com/elevation-tiles-prod/skadi/N26/N26E087.hgt.gz",
+          "downloadBytes": 8234027,
+          "downloadSha256": "05095600ef48793ce1b84157b40c6aa09cf8a63073a275c4fdfe038712f330e6"
+        },
+        {
+          "path": "terrain/N26E088.hgt",
+          "url": "https://s3.amazonaws.com/elevation-tiles-prod/skadi/N26/N26E088.hgt.gz",
+          "downloadBytes": 7777876,
+          "downloadSha256": "026a48813c3363b52bfce9ed71404387cbfeeae2d77944c96cadbaefb0780ebe"
+        },
+        {
+          "path": "terrain/N27E087.hgt",
+          "url": "https://s3.amazonaws.com/elevation-tiles-prod/skadi/N27/N27E087.hgt.gz",
+          "downloadBytes": 19090522,
+          "downloadSha256": "6ba4d52b6943221995ee0301076235336e4934905fab98aa921af425550e3cee"
+        },
+        {
+          "path": "terrain/N27E088.hgt",
+          "url": "https://s3.amazonaws.com/elevation-tiles-prod/skadi/N27/N27E088.hgt.gz",
+          "downloadBytes": 19126851,
+          "downloadSha256": "7fe3800064057256cc431a0d7d7258899b251b8facc355c3c45d93ad5d127ee1"
+        }
+      ],
+      "manifest": {
+        "schemaVersion": 1,
+        "id": "sandakphu-phalut-trek",
+        "name": "Sandakphu and Phalut trek",
+        "version": "1",
+        "horizontalCrs": "EPSG:4326",
+        "verticalDatum": "EGM96",
+        "observerBounds": {
+          "south": 26.9791,
+          "west": 87.9805,
+          "north": 27.2332,
+          "east": 88.0976
+        },
+        "terrainBounds": {
+          "south": 26,
+          "west": 87,
+          "north": 28,
+          "east": 89
+        },
+        "radiusM": 30000,
+        "viewpoint": {
+          "latitude": 27.1044,
+          "longitude": 88.0005,
+          "headingDeg": 0
+        },
+        "source": "Mapzen/Tilezen Skadi; GeoNames CC BY 4.0",
+        "preparedAt": "2026-12-22",
+        "files": [
+          {
+            "path": "terrain/N26E087.hgt",
+            "size": 25934402,
+            "sha256": "d7bce7fe40fb98ea7c4f195268e81dd784aa41febebb781bb4b3bb3bd406d47b"
+          },
+          {
+            "path": "terrain/N26E088.hgt",
+            "size": 25934402,
+            "sha256": "7b7c3df7d07d2785d4ffd51b6090b62f5ae43a50d0f473a5b9fb304337214a89"
+          },
+          {
+            "path": "terrain/N27E087.hgt",
+            "size": 25934402,
+            "sha256": "fc37e9eda5856c60efc298716091afa7ac7c2813f4ebf70ff4bbfedd2695cd3f"
+          },
+          {
+            "path": "terrain/N27E088.hgt",
+            "size": 25934402,
+            "sha256": "ee9422b5141d21a2db47a5719a89df00968bd81e4c0631bbf31a33ab6da34322"
+          },
+          {
+            "path": "peaks.json",
+            "size": 59615,
+            "sha256": "e2155d6b1267f77a250f9b1de5d5c5e2d00fb28bea90a8b268bda0cfa73a69e8"
+          },
+          {
+            "path": "attribution.txt",
+            "size": 1904,
+            "sha256": "e3334b484f1aec68d982c0f826531e310b04ccc59df025c296c5d43ab6d2bdd8"
+          }
+        ]
+      },
+      "trek": {
+        "area": "West Bengal",
+        "stops": [
+          {
+            "name": "Manebhanjan",
+            "latitude": 26.9991,
+            "longitude": 88.0545,
+            "elevationM": 2050
+          },
+          {
+            "name": "Tumling",
+            "latitude": 27.027,
+            "longitude": 88.0741,
+            "elevationM": 2970
+          },
+          {
+            "name": "Tonglu",
+            "latitude": 27.035,
+            "longitude": 88.0776,
+            "elevationM": 3070
+          },
+          {
+            "name": "Kalipokhri",
+            "latitude": 27.073,
+            "longitude": 88.014,
+            "elevationM": 2990
+          },
+          {
+            "name": "Sandakphu",
+            "latitude": 27.1044,
+            "longitude": 88.0005,
+            "elevationM": 3636
+          },
+          {
+            "name": "Phalut",
+            "latitude": 27.2132,
+            "longitude": 88.0137,
+            "elevationM": 3600
+          }
+        ]
+      }
+    },
+    {
+      "id": "everest-base-camp-trek",
+      "country": "Nepal",
+      "description": "Lukla → Phakding → Namche Bazaar → Tengboche → Dingboche → Lobuche → Gorak Shep → Everest Base Camp → Kala Patthar · Khumbu, Nepal",
+      "assetDirectory": "regions/everest-base-camp-trek",
+      "tiles": [
+        {
+          "path": "terrain/N27E086.hgt",
+          "url": "https://s3.amazonaws.com/elevation-tiles-prod/skadi/N27/N27E086.hgt.gz",
+          "downloadBytes": 18934204,
+          "downloadSha256": "0e95b43508321ee2b3d9454797130bf1c972737377eff4cb07b4cf912138aad1"
+        },
+        {
+          "path": "terrain/N27E087.hgt",
+          "url": "https://s3.amazonaws.com/elevation-tiles-prod/skadi/N27/N27E087.hgt.gz",
+          "downloadBytes": 19090522,
+          "downloadSha256": "6ba4d52b6943221995ee0301076235336e4934905fab98aa921af425550e3cee"
+        },
+        {
+          "path": "terrain/N28E086.hgt",
+          "url": "https://s3.amazonaws.com/elevation-tiles-prod/skadi/N28/N28E086.hgt.gz",
+          "downloadBytes": 16133363,
+          "downloadSha256": "492bbef252dc022aa91d7a80d0f1bd913c69b86cc57157e251f77549f1260f0c"
+        },
+        {
+          "path": "terrain/N28E087.hgt",
+          "url": "https://s3.amazonaws.com/elevation-tiles-prod/skadi/N28/N28E087.hgt.gz",
+          "downloadBytes": 16069531,
+          "downloadSha256": "b14ac0f34cb5194a90b22738da6108e677adb5185f51233cf9e7ef302da5693a"
+        }
+      ],
+      "manifest": {
+        "schemaVersion": 1,
+        "id": "everest-base-camp-trek",
+        "name": "Everest Base Camp trek",
+        "version": "1",
+        "horizontalCrs": "EPSG:4326",
+        "verticalDatum": "EGM96",
+        "observerBounds": {
+          "south": 27.6666,
+          "west": 86.6906,
+          "north": 28.0197,
+          "east": 86.8688
+        },
+        "terrainBounds": {
+          "south": 27,
+          "west": 86,
+          "north": 29,
+          "east": 88
+        },
+        "radiusM": 30000,
+        "viewpoint": {
+          "latitude": 27.9958,
+          "longitude": 86.8284,
+          "headingDeg": 0
+        },
+        "source": "Mapzen/Tilezen Skadi; GeoNames CC BY 4.0",
+        "preparedAt": "2026-12-22",
+        "files": [
+          {
+            "path": "terrain/N27E086.hgt",
+            "size": 25934402,
+            "sha256": "150d99a7cee9472de347cf7c5d2baf95b70b8c87d0f9ac992976774d94c8e717"
+          },
+          {
+            "path": "terrain/N27E087.hgt",
+            "size": 25934402,
+            "sha256": "fc37e9eda5856c60efc298716091afa7ac7c2813f4ebf70ff4bbfedd2695cd3f"
+          },
+          {
+            "path": "terrain/N28E086.hgt",
+            "size": 25934402,
+            "sha256": "4064c147cdcab39bd992757443f359a12f2385499f43bf7a0c90df0ca8f07249"
+          },
+          {
+            "path": "terrain/N28E087.hgt",
+            "size": 25934402,
+            "sha256": "bb4dd5d04b331ee2c765e108bcbc2d22e9d75b25a6d375c0f65943a8d5ed63df"
+          },
+          {
+            "path": "peaks.json",
+            "size": 65400,
+            "sha256": "9cb65bdaa8b2723f0f673552ec2fb4e2dc443edf0cea99c7d929a32ee4c5f1a3"
+          },
+          {
+            "path": "attribution.txt",
+            "size": 1778,
+            "sha256": "7c3ab70492c937d6f5a073372fe8002730cf29648967c51979c2958ebf56a4fe"
+          }
+        ]
+      },
+      "trek": {
+        "area": "Khumbu, Nepal",
+        "stops": [
+          {
+            "name": "Lukla",
+            "latitude": 27.6866,
+            "longitude": 86.7314,
+            "elevationM": 2860
+          },
+          {
+            "name": "Phakding",
+            "latitude": 27.7401,
+            "longitude": 86.7127,
+            "elevationM": 2610
+          },
+          {
+            "name": "Namche Bazaar",
+            "latitude": 27.8053,
+            "longitude": 86.7106,
+            "elevationM": 3440
+          },
+          {
+            "name": "Tengboche",
+            "latitude": 27.8358,
+            "longitude": 86.7646,
+            "elevationM": 3867
+          },
+          {
+            "name": "Dingboche",
+            "latitude": 27.8935,
+            "longitude": 86.8309,
+            "elevationM": 4410
+          },
+          {
+            "name": "Lobuche",
+            "latitude": 27.9481,
+            "longitude": 86.8102,
+            "elevationM": 4940
+          },
+          {
+            "name": "Gorak Shep",
+            "latitude": 27.9806,
+            "longitude": 86.8289,
+            "elevationM": 5164
+          },
+          {
+            "name": "Everest Base Camp",
+            "latitude": 27.9997,
+            "longitude": 86.8488,
+            "elevationM": 5364
+          },
+          {
+            "name": "Kala Patthar",
+            "latitude": 27.9958,
+            "longitude": 86.8284,
+            "elevationM": 5645
+          }
+        ]
+      }
+    },
+    {
+      "id": "gokyo-lakes-trek",
+      "country": "Nepal",
+      "description": "Lukla → Namche Bazaar → Dole → Machhermo → Gokyo → Gokyo Ri · Khumbu, Nepal",
+      "assetDirectory": "regions/gokyo-lakes-trek",
+      "tiles": [
+        {
+          "path": "terrain/N27E086.hgt",
+          "url": "https://s3.amazonaws.com/elevation-tiles-prod/skadi/N27/N27E086.hgt.gz",
+          "downloadBytes": 18934204,
+          "downloadSha256": "0e95b43508321ee2b3d9454797130bf1c972737377eff4cb07b4cf912138aad1"
+        },
+        {
+          "path": "terrain/N27E087.hgt",
+          "url": "https://s3.amazonaws.com/elevation-tiles-prod/skadi/N27/N27E087.hgt.gz",
+          "downloadBytes": 19090522,
+          "downloadSha256": "6ba4d52b6943221995ee0301076235336e4934905fab98aa921af425550e3cee"
+        },
+        {
+          "path": "terrain/N28E086.hgt",
+          "url": "https://s3.amazonaws.com/elevation-tiles-prod/skadi/N28/N28E086.hgt.gz",
+          "downloadBytes": 16133363,
+          "downloadSha256": "492bbef252dc022aa91d7a80d0f1bd913c69b86cc57157e251f77549f1260f0c"
+        },
+        {
+          "path": "terrain/N28E087.hgt",
+          "url": "https://s3.amazonaws.com/elevation-tiles-prod/skadi/N28/N28E087.hgt.gz",
+          "downloadBytes": 16069531,
+          "downloadSha256": "b14ac0f34cb5194a90b22738da6108e677adb5185f51233cf9e7ef302da5693a"
+        }
+      ],
+      "manifest": {
+        "schemaVersion": 1,
+        "id": "gokyo-lakes-trek",
+        "name": "Gokyo Lakes trek",
+        "version": "1",
+        "horizontalCrs": "EPSG:4326",
+        "verticalDatum": "EGM96",
+        "observerBounds": {
+          "south": 27.6666,
+          "west": 86.6631,
+          "north": 27.9815,
+          "east": 86.7514
+        },
+        "terrainBounds": {
+          "south": 27,
+          "west": 86,
+          "north": 29,
+          "east": 88
+        },
+        "radiusM": 30000,
+        "viewpoint": {
+          "latitude": 27.9615,
+          "longitude": 86.6831,
+          "headingDeg": 0
+        },
+        "source": "Mapzen/Tilezen Skadi; GeoNames CC BY 4.0",
+        "preparedAt": "2026-12-22",
+        "files": [
+          {
+            "path": "terrain/N27E086.hgt",
+            "size": 25934402,
+            "sha256": "150d99a7cee9472de347cf7c5d2baf95b70b8c87d0f9ac992976774d94c8e717"
+          },
+          {
+            "path": "terrain/N27E087.hgt",
+            "size": 25934402,
+            "sha256": "fc37e9eda5856c60efc298716091afa7ac7c2813f4ebf70ff4bbfedd2695cd3f"
+          },
+          {
+            "path": "terrain/N28E086.hgt",
+            "size": 25934402,
+            "sha256": "4064c147cdcab39bd992757443f359a12f2385499f43bf7a0c90df0ca8f07249"
+          },
+          {
+            "path": "terrain/N28E087.hgt",
+            "size": 25934402,
+            "sha256": "bb4dd5d04b331ee2c765e108bcbc2d22e9d75b25a6d375c0f65943a8d5ed63df"
+          },
+          {
+            "path": "peaks.json",
+            "size": 65400,
+            "sha256": "9cb65bdaa8b2723f0f673552ec2fb4e2dc443edf0cea99c7d929a32ee4c5f1a3"
+          },
+          {
+            "path": "attribution.txt",
+            "size": 1772,
+            "sha256": "508767118661b92893115641549ca2bdb1c250b86c9dff48fc6eb371d8841a41"
+          }
+        ]
+      },
+      "trek": {
+        "area": "Khumbu, Nepal",
+        "stops": [
+          {
+            "name": "Lukla",
+            "latitude": 27.6866,
+            "longitude": 86.7314,
+            "elevationM": 2860
+          },
+          {
+            "name": "Namche Bazaar",
+            "latitude": 27.8053,
+            "longitude": 86.7106,
+            "elevationM": 3440
+          },
+          {
+            "name": "Dole",
+            "latitude": 27.8684,
+            "longitude": 86.7289,
+            "elevationM": 4040
+          },
+          {
+            "name": "Machhermo",
+            "latitude": 27.9,
+            "longitude": 86.711,
+            "elevationM": 4470
+          },
+          {
+            "name": "Gokyo",
+            "latitude": 27.9541,
+            "longitude": 86.6946,
+            "elevationM": 4750
+          },
+          {
+            "name": "Gokyo Ri",
+            "latitude": 27.9615,
+            "longitude": 86.6831,
+            "elevationM": 5357
+          }
+        ]
+      }
+    },
+    {
+      "id": "annapurna-base-camp-trek",
+      "country": "Nepal",
+      "description": "Nayapul → Ghandruk → Chhomrong → Bamboo → Deurali → Machhapuchhre Base Camp → Annapurna Base Camp · Annapurna, Nepal",
+      "assetDirectory": "regions/annapurna-base-camp-trek",
+      "tiles": [
+        {
+          "path": "terrain/N28E083.hgt",
+          "url": "https://s3.amazonaws.com/elevation-tiles-prod/skadi/N28/N28E083.hgt.gz",
+          "downloadBytes": 18840942,
+          "downloadSha256": "81ffb7c4ba700610523c260376eaf7cbbcba39dcd925c6fc0ae00d75d99c6fbc"
+        },
+        {
+          "path": "terrain/N28E084.hgt",
+          "url": "https://s3.amazonaws.com/elevation-tiles-prod/skadi/N28/N28E084.hgt.gz",
+          "downloadBytes": 18407524,
+          "downloadSha256": "83f19d50f954ea7e277bc28cdbe5310f2bd701cae066be3408d6bd2d2acdcce6"
+        }
+      ],
+      "manifest": {
+        "schemaVersion": 1,
+        "id": "annapurna-base-camp-trek",
+        "name": "Annapurna Base Camp trek",
+        "version": "1",
+        "horizontalCrs": "EPSG:4326",
+        "verticalDatum": "EGM96",
+        "observerBounds": {
+          "south": 28.2781,
+          "west": 83.7479,
+          "north": 28.551,
+          "east": 83.9183
+        },
+        "terrainBounds": {
+          "south": 28,
+          "west": 83,
+          "north": 29,
+          "east": 85
+        },
+        "radiusM": 30000,
+        "viewpoint": {
+          "latitude": 28.531,
+          "longitude": 83.8798,
+          "headingDeg": 0
+        },
+        "source": "Mapzen/Tilezen Skadi; GeoNames CC BY 4.0",
+        "preparedAt": "2026-12-22",
+        "files": [
+          {
+            "path": "terrain/N28E083.hgt",
+            "size": 25934402,
+            "sha256": "e844c5cc8cd1d2251b958c1ad7a75329f4e4732aa79f9f84f7e1c0c8ee2e279c"
+          },
+          {
+            "path": "terrain/N28E084.hgt",
+            "size": 25934402,
+            "sha256": "3f74ed8dfadee1039306f43bdf5c8f8f2ec80f8016e5d7bb9ed999e120dacf2f"
+          },
+          {
+            "path": "peaks.json",
+            "size": 49282,
+            "sha256": "8752d8aa9d6a1324141546a86fc3d77fc4476d782633aa029fc9dd3fb21d955a"
+          },
+          {
+            "path": "attribution.txt",
+            "size": 1638,
+            "sha256": "b69bf0900dacd077fced0fdb24718a76b260fb7d26c836c9a5e4c5633647f456"
+          }
+        ]
+      },
+      "trek": {
+        "area": "Annapurna, Nepal",
+        "stops": [
+          {
+            "name": "Nayapul",
+            "latitude": 28.2981,
+            "longitude": 83.7679,
+            "elevationM": 1070
+          },
+          {
+            "name": "Ghandruk",
+            "latitude": 28.3769,
+            "longitude": 83.8078,
+            "elevationM": 2050
+          },
+          {
+            "name": "Chhomrong",
+            "latitude": 28.4185,
+            "longitude": 83.8183,
+            "elevationM": 2160
+          },
+          {
+            "name": "Bamboo",
+            "latitude": 28.457,
+            "longitude": 83.8569,
+            "elevationM": 2310
+          },
+          {
+            "name": "Deurali",
+            "latitude": 28.4976,
+            "longitude": 83.8983,
+            "elevationM": 3200
+          },
+          {
+            "name": "Machhapuchhre Base Camp",
+            "latitude": 28.5059,
+            "longitude": 83.8979,
+            "elevationM": 3700
+          },
+          {
+            "name": "Annapurna Base Camp",
+            "latitude": 28.531,
+            "longitude": 83.8798,
+            "elevationM": 4130
+          }
+        ]
+      }
+    },
+    {
+      "id": "poon-hill-trek",
+      "country": "Nepal",
+      "description": "Nayapul → Tikhedhunga → Ulleri → Ghorepani → Poon Hill → Tadapani → Ghandruk · Annapurna, Nepal",
+      "assetDirectory": "regions/poon-hill-trek",
+      "tiles": [
+        {
+          "path": "terrain/N28E083.hgt",
+          "url": "https://s3.amazonaws.com/elevation-tiles-prod/skadi/N28/N28E083.hgt.gz",
+          "downloadBytes": 18840942,
+          "downloadSha256": "81ffb7c4ba700610523c260376eaf7cbbcba39dcd925c6fc0ae00d75d99c6fbc"
+        },
+        {
+          "path": "terrain/N28E084.hgt",
+          "url": "https://s3.amazonaws.com/elevation-tiles-prod/skadi/N28/N28E084.hgt.gz",
+          "downloadBytes": 18407524,
+          "downloadSha256": "83f19d50f954ea7e277bc28cdbe5310f2bd701cae066be3408d6bd2d2acdcce6"
+        }
+      ],
+      "manifest": {
+        "schemaVersion": 1,
+        "id": "poon-hill-trek",
+        "name": "Ghorepani Poon Hill trek",
+        "version": "1",
+        "horizontalCrs": "EPSG:4326",
+        "verticalDatum": "EGM96",
+        "observerBounds": {
+          "south": 28.2781,
+          "west": 83.6695,
+          "north": 28.4225,
+          "east": 83.8278
+        },
+        "terrainBounds": {
+          "south": 28,
+          "west": 83,
+          "north": 29,
+          "east": 85
+        },
+        "radiusM": 30000,
+        "viewpoint": {
+          "latitude": 28.4001,
+          "longitude": 83.6895,
+          "headingDeg": 0
+        },
+        "source": "Mapzen/Tilezen Skadi; GeoNames CC BY 4.0",
+        "preparedAt": "2026-12-22",
+        "files": [
+          {
+            "path": "terrain/N28E083.hgt",
+            "size": 25934402,
+            "sha256": "e844c5cc8cd1d2251b958c1ad7a75329f4e4732aa79f9f84f7e1c0c8ee2e279c"
+          },
+          {
+            "path": "terrain/N28E084.hgt",
+            "size": 25934402,
+            "sha256": "3f74ed8dfadee1039306f43bdf5c8f8f2ec80f8016e5d7bb9ed999e120dacf2f"
+          },
+          {
+            "path": "peaks.json",
+            "size": 49282,
+            "sha256": "8752d8aa9d6a1324141546a86fc3d77fc4476d782633aa029fc9dd3fb21d955a"
+          },
+          {
+            "path": "attribution.txt",
+            "size": 1638,
+            "sha256": "0876865a2f3dcea8d8bf8020f8814da14953d19566eb51ace2ecc8d812ef9dd7"
+          }
+        ]
+      },
+      "trek": {
+        "area": "Annapurna, Nepal",
+        "stops": [
+          {
+            "name": "Nayapul",
+            "latitude": 28.2981,
+            "longitude": 83.7679,
+            "elevationM": 1070
+          },
+          {
+            "name": "Tikhedhunga",
+            "latitude": 28.3496,
+            "longitude": 83.7457,
+            "elevationM": 1540
+          },
+          {
+            "name": "Ulleri",
+            "latitude": 28.3567,
+            "longitude": 83.7354,
+            "elevationM": 2005
+          },
+          {
+            "name": "Ghorepani",
+            "latitude": 28.4025,
+            "longitude": 83.6999,
+            "elevationM": 2860
+          },
+          {
+            "name": "Poon Hill",
+            "latitude": 28.4001,
+            "longitude": 83.6895,
+            "elevationM": 3210
+          },
+          {
+            "name": "Tadapani",
+            "latitude": 28.3965,
+            "longitude": 83.7653,
+            "elevationM": 2680
+          },
+          {
+            "name": "Ghandruk",
+            "latitude": 28.3769,
+            "longitude": 83.8078,
+            "elevationM": 2050
+          }
+        ]
+      }
+    },
+    {
+      "id": "mardi-himal-trek",
+      "country": "Nepal",
+      "description": "Kande → Forest Camp → High Camp → Mardi Himal Base Camp · Annapurna, Nepal",
+      "assetDirectory": "regions/mardi-himal-trek",
+      "tiles": [
+        {
+          "path": "terrain/N27E083.hgt",
+          "url": "https://s3.amazonaws.com/elevation-tiles-prod/skadi/N27/N27E083.hgt.gz",
+          "downloadBytes": 9516700,
+          "downloadSha256": "f1616016e36e99d3334c2382d70ea2153670026d6da17b8e09e237f16e6bed3d"
+        },
+        {
+          "path": "terrain/N27E084.hgt",
+          "url": "https://s3.amazonaws.com/elevation-tiles-prod/skadi/N27/N27E084.hgt.gz",
+          "downloadBytes": 11659594,
+          "downloadSha256": "31c6ca2861dfd3da1b5e20e8d459584383069882c31ca84ddfab0cd77abe799c"
+        },
+        {
+          "path": "terrain/N28E083.hgt",
+          "url": "https://s3.amazonaws.com/elevation-tiles-prod/skadi/N28/N28E083.hgt.gz",
+          "downloadBytes": 18840942,
+          "downloadSha256": "81ffb7c4ba700610523c260376eaf7cbbcba39dcd925c6fc0ae00d75d99c6fbc"
+        },
+        {
+          "path": "terrain/N28E084.hgt",
+          "url": "https://s3.amazonaws.com/elevation-tiles-prod/skadi/N28/N28E084.hgt.gz",
+          "downloadBytes": 18407524,
+          "downloadSha256": "83f19d50f954ea7e277bc28cdbe5310f2bd701cae066be3408d6bd2d2acdcce6"
+        }
+      ],
+      "manifest": {
+        "schemaVersion": 1,
+        "id": "mardi-himal-trek",
+        "name": "Mardi Himal trek",
+        "version": "1",
+        "horizontalCrs": "EPSG:4326",
+        "verticalDatum": "EGM96",
+        "observerBounds": {
+          "south": 28.2539,
+          "west": 83.8013,
+          "north": 28.4841,
+          "east": 83.9215
+        },
+        "terrainBounds": {
+          "south": 27,
+          "west": 83,
+          "north": 29,
+          "east": 85
+        },
+        "radiusM": 30000,
+        "viewpoint": {
+          "latitude": 28.4641,
+          "longitude": 83.9015,
+          "headingDeg": 0
+        },
+        "source": "Mapzen/Tilezen Skadi; GeoNames CC BY 4.0",
+        "preparedAt": "2026-12-22",
+        "files": [
+          {
+            "path": "terrain/N27E083.hgt",
+            "size": 25934402,
+            "sha256": "fb0804a546ebe203b49a2d05ba23f94ba6bf8334701f2a305f12e66418ce99a3"
+          },
+          {
+            "path": "terrain/N27E084.hgt",
+            "size": 25934402,
+            "sha256": "22e0c84c0a16b4228b00c425e7632155f8a356d53871fd6be965edcb96b3930f"
+          },
+          {
+            "path": "terrain/N28E083.hgt",
+            "size": 25934402,
+            "sha256": "e844c5cc8cd1d2251b958c1ad7a75329f4e4732aa79f9f84f7e1c0c8ee2e279c"
+          },
+          {
+            "path": "terrain/N28E084.hgt",
+            "size": 25934402,
+            "sha256": "3f74ed8dfadee1039306f43bdf5c8f8f2ec80f8016e5d7bb9ed999e120dacf2f"
+          },
+          {
+            "path": "peaks.json",
+            "size": 60014,
+            "sha256": "c59bf392f7c813ab450e01a100c88a2af285e18dd818d8832746f1b6db07ebe4"
+          },
+          {
+            "path": "attribution.txt",
+            "size": 1772,
+            "sha256": "60a122ce11b791654816afda8b48ee3c848a79246a8a64df1acf90bbcdc1aa04"
+          }
+        ]
+      },
+      "trek": {
+        "area": "Annapurna, Nepal",
+        "stops": [
+          {
+            "name": "Kande",
+            "latitude": 28.2739,
+            "longitude": 83.8213,
+            "elevationM": 1770
+          },
+          {
+            "name": "Forest Camp",
+            "latitude": 28.3836,
+            "longitude": 83.8432,
+            "elevationM": 2440
+          },
+          {
+            "name": "High Camp",
+            "latitude": 28.4335,
+            "longitude": 83.8678,
+            "elevationM": 3540
+          },
+          {
+            "name": "Mardi Himal Base Camp",
+            "latitude": 28.4641,
+            "longitude": 83.9015,
+            "elevationM": 4500
+          }
+        ]
+      }
+    },
+    {
+      "id": "langtang-valley-trek",
+      "country": "Nepal",
+      "description": "Syabrubesi → Lama Hotel → Langtang → Kyanjin Gompa → Tserko Ri · Langtang, Nepal",
+      "assetDirectory": "regions/langtang-valley-trek",
+      "tiles": [
+        {
+          "path": "terrain/N27E085.hgt",
+          "url": "https://s3.amazonaws.com/elevation-tiles-prod/skadi/N27/N27E085.hgt.gz",
+          "downloadBytes": 15740650,
+          "downloadSha256": "a0db33f173a26e557fdc9393637118989cea02faeebaab5d287cf6460b40a9dc"
+        },
+        {
+          "path": "terrain/N28E085.hgt",
+          "url": "https://s3.amazonaws.com/elevation-tiles-prod/skadi/N28/N28E085.hgt.gz",
+          "downloadBytes": 17399423,
+          "downloadSha256": "0430900f931bfbd53b5f2cd84ecfc4b23150df5ede14120d28368a63025c0120"
+        }
+      ],
+      "manifest": {
+        "schemaVersion": 1,
+        "id": "langtang-valley-trek",
+        "name": "Langtang Valley trek",
+        "version": "1",
+        "horizontalCrs": "EPSG:4326",
+        "verticalDatum": "EGM96",
+        "observerBounds": {
+          "south": 28.1425,
+          "west": 85.3258,
+          "north": 28.2339,
+          "east": 85.6205
+        },
+        "terrainBounds": {
+          "south": 27,
+          "west": 85,
+          "north": 29,
+          "east": 86
+        },
+        "radiusM": 30000,
+        "viewpoint": {
+          "latitude": 28.2132,
+          "longitude": 85.6005,
+          "headingDeg": 0
+        },
+        "source": "Mapzen/Tilezen Skadi; GeoNames CC BY 4.0",
+        "preparedAt": "2026-12-22",
+        "files": [
+          {
+            "path": "terrain/N27E085.hgt",
+            "size": 25934402,
+            "sha256": "013c3863b612f870d60083b0c1521da7376309a293c832eba2f5152eb18fb3b0"
+          },
+          {
+            "path": "terrain/N28E085.hgt",
+            "size": 25934402,
+            "sha256": "dd37e0c91794b8e663acfc1aa8a17b09c5bc43436b9ae6feef5288ad8ea17af2"
+          },
+          {
+            "path": "peaks.json",
+            "size": 27947,
+            "sha256": "49744dca0ef246cfa88098fe7b019f5b824b96f370ce62f7c4fae3b6d2f74da1"
+          },
+          {
+            "path": "attribution.txt",
+            "size": 1634,
+            "sha256": "41be420b3c7318d15ba910b3ac4b69ef7e6d900e401472d45387210cd75fd6ab"
+          }
+        ]
+      },
+      "trek": {
+        "area": "Langtang, Nepal",
+        "stops": [
+          {
+            "name": "Syabrubesi",
+            "latitude": 28.1631,
+            "longitude": 85.3458,
+            "elevationM": 1460
+          },
+          {
+            "name": "Lama Hotel",
+            "latitude": 28.1625,
+            "longitude": 85.4319,
+            "elevationM": 2470
+          },
+          {
+            "name": "Langtang",
+            "latitude": 28.2139,
+            "longitude": 85.518,
+            "elevationM": 3430
+          },
+          {
+            "name": "Kyanjin Gompa",
+            "latitude": 28.2127,
+            "longitude": 85.569,
+            "elevationM": 3870
+          },
+          {
+            "name": "Tserko Ri",
+            "latitude": 28.2132,
+            "longitude": 85.6005,
+            "elevationM": 4985
+          }
+        ]
+      }
+    },
+    {
+      "id": "annapurna-circuit-trek",
+      "country": "Nepal",
+      "description": "Chame → Pisang → Manang → Yak Kharka → Thorong Phedi → Thorong La → Muktinath · Annapurna, Nepal",
+      "assetDirectory": "regions/annapurna-circuit-trek",
+      "tiles": [
+        {
+          "path": "terrain/N28E083.hgt",
+          "url": "https://s3.amazonaws.com/elevation-tiles-prod/skadi/N28/N28E083.hgt.gz",
+          "downloadBytes": 18840942,
+          "downloadSha256": "81ffb7c4ba700610523c260376eaf7cbbcba39dcd925c6fc0ae00d75d99c6fbc"
+        },
+        {
+          "path": "terrain/N28E084.hgt",
+          "url": "https://s3.amazonaws.com/elevation-tiles-prod/skadi/N28/N28E084.hgt.gz",
+          "downloadBytes": 18407524,
+          "downloadSha256": "83f19d50f954ea7e277bc28cdbe5310f2bd701cae066be3408d6bd2d2acdcce6"
+        },
+        {
+          "path": "terrain/N29E083.hgt",
+          "url": "https://s3.amazonaws.com/elevation-tiles-prod/skadi/N29/N29E083.hgt.gz",
+          "downloadBytes": 15341808,
+          "downloadSha256": "321401d4c67ea0e383da7e8ed807c0b383425ed4d95f9310510e34b28b78563e"
+        },
+        {
+          "path": "terrain/N29E084.hgt",
+          "url": "https://s3.amazonaws.com/elevation-tiles-prod/skadi/N29/N29E084.hgt.gz",
+          "downloadBytes": 14399850,
+          "downloadSha256": "95ab7092a9dfc8ff164d019da8be7d5852c2fbb0f0e12ec88697614d1abee629"
+        }
+      ],
+      "manifest": {
+        "schemaVersion": 1,
+        "id": "annapurna-circuit-trek",
+        "name": "Annapurna Circuit trek",
+        "version": "1",
+        "horizontalCrs": "EPSG:4326",
+        "verticalDatum": "EGM96",
+        "observerBounds": {
+          "south": 28.5307,
+          "west": 83.8516,
+          "north": 28.8369,
+          "east": 84.2624
+        },
+        "terrainBounds": {
+          "south": 28,
+          "west": 83,
+          "north": 30,
+          "east": 85
+        },
+        "radiusM": 30000,
+        "viewpoint": {
+          "latitude": 28.7935,
+          "longitude": 83.9388,
+          "headingDeg": 0
+        },
+        "source": "Mapzen/Tilezen Skadi; GeoNames CC BY 4.0",
+        "preparedAt": "2026-12-22",
+        "files": [
+          {
+            "path": "terrain/N28E083.hgt",
+            "size": 25934402,
+            "sha256": "e844c5cc8cd1d2251b958c1ad7a75329f4e4732aa79f9f84f7e1c0c8ee2e279c"
+          },
+          {
+            "path": "terrain/N28E084.hgt",
+            "size": 25934402,
+            "sha256": "3f74ed8dfadee1039306f43bdf5c8f8f2ec80f8016e5d7bb9ed999e120dacf2f"
+          },
+          {
+            "path": "terrain/N29E083.hgt",
+            "size": 25934402,
+            "sha256": "e3efad24ae411fb55554f49883b65198b8f28a91f7ac7662ee993ecdbefcf78e"
+          },
+          {
+            "path": "terrain/N29E084.hgt",
+            "size": 25934402,
+            "sha256": "a81de2e7dc3eeb145b6589c9097e69e866fb5625f57732a1de03d6ffdc00e4cb"
+          },
+          {
+            "path": "peaks.json",
+            "size": 57591,
+            "sha256": "1e68dc20e23fc7851fcca20d3eba2f77691d8cb771dcc8421080375358a5df7a"
+          },
+          {
+            "path": "attribution.txt",
+            "size": 1778,
+            "sha256": "ac82db813c155a462c1260feeb11d63507cd9ea60a1fd67d18d2de6ea075c0eb"
+          }
+        ]
+      },
+      "trek": {
+        "area": "Annapurna, Nepal",
+        "stops": [
+          {
+            "name": "Chame",
+            "latitude": 28.5507,
+            "longitude": 84.2424,
+            "elevationM": 2670
+          },
+          {
+            "name": "Pisang",
+            "latitude": 28.6154,
+            "longitude": 84.1475,
+            "elevationM": 3250
+          },
+          {
+            "name": "Manang",
+            "latitude": 28.6642,
+            "longitude": 84.0221,
+            "elevationM": 3540
+          },
+          {
+            "name": "Yak Kharka",
+            "latitude": 28.7227,
+            "longitude": 83.9738,
+            "elevationM": 4050
+          },
+          {
+            "name": "Thorong Phedi",
+            "latitude": 28.7768,
+            "longitude": 83.9726,
+            "elevationM": 4540
+          },
+          {
+            "name": "Thorong La",
+            "latitude": 28.7935,
+            "longitude": 83.9388,
+            "elevationM": 5416
+          },
+          {
+            "name": "Muktinath",
+            "latitude": 28.8169,
+            "longitude": 83.8716,
+            "elevationM": 3760
+          }
+        ]
+      }
+    },
+    {
+      "id": "gosaikunda-trek",
+      "country": "Nepal",
+      "description": "Dhunche → Chandanbari → Laurebina → Gosaikunda · Langtang, Nepal",
+      "assetDirectory": "regions/gosaikunda-trek",
+      "tiles": [
+        {
+          "path": "terrain/N27E084.hgt",
+          "url": "https://s3.amazonaws.com/elevation-tiles-prod/skadi/N27/N27E084.hgt.gz",
+          "downloadBytes": 11659594,
+          "downloadSha256": "31c6ca2861dfd3da1b5e20e8d459584383069882c31ca84ddfab0cd77abe799c"
+        },
+        {
+          "path": "terrain/N27E085.hgt",
+          "url": "https://s3.amazonaws.com/elevation-tiles-prod/skadi/N27/N27E085.hgt.gz",
+          "downloadBytes": 15740650,
+          "downloadSha256": "a0db33f173a26e557fdc9393637118989cea02faeebaab5d287cf6460b40a9dc"
+        },
+        {
+          "path": "terrain/N28E084.hgt",
+          "url": "https://s3.amazonaws.com/elevation-tiles-prod/skadi/N28/N28E084.hgt.gz",
+          "downloadBytes": 18407524,
+          "downloadSha256": "83f19d50f954ea7e277bc28cdbe5310f2bd701cae066be3408d6bd2d2acdcce6"
+        },
+        {
+          "path": "terrain/N28E085.hgt",
+          "url": "https://s3.amazonaws.com/elevation-tiles-prod/skadi/N28/N28E085.hgt.gz",
+          "downloadBytes": 17399423,
+          "downloadSha256": "0430900f931bfbd53b5f2cd84ecfc4b23150df5ede14120d28368a63025c0120"
+        }
+      ],
+      "manifest": {
+        "schemaVersion": 1,
+        "id": "gosaikunda-trek",
+        "name": "Gosaikunda trek",
+        "version": "1",
+        "horizontalCrs": "EPSG:4326",
+        "verticalDatum": "EGM96",
+        "observerBounds": {
+          "south": 28.0633,
+          "west": 85.2792,
+          "north": 28.1325,
+          "east": 85.437
+        },
+        "terrainBounds": {
+          "south": 27,
+          "west": 84,
+          "north": 29,
+          "east": 86
+        },
+        "radiusM": 30000,
+        "viewpoint": {
+          "latitude": 28.0833,
+          "longitude": 85.417,
+          "headingDeg": 0
+        },
+        "source": "Mapzen/Tilezen Skadi; GeoNames CC BY 4.0",
+        "preparedAt": "2026-12-22",
+        "files": [
+          {
+            "path": "terrain/N27E084.hgt",
+            "size": 25934402,
+            "sha256": "22e0c84c0a16b4228b00c425e7632155f8a356d53871fd6be965edcb96b3930f"
+          },
+          {
+            "path": "terrain/N27E085.hgt",
+            "size": 25934402,
+            "sha256": "013c3863b612f870d60083b0c1521da7376309a293c832eba2f5152eb18fb3b0"
+          },
+          {
+            "path": "terrain/N28E084.hgt",
+            "size": 25934402,
+            "sha256": "3f74ed8dfadee1039306f43bdf5c8f8f2ec80f8016e5d7bb9ed999e120dacf2f"
+          },
+          {
+            "path": "terrain/N28E085.hgt",
+            "size": 25934402,
+            "sha256": "dd37e0c91794b8e663acfc1aa8a17b09c5bc43436b9ae6feef5288ad8ea17af2"
+          },
+          {
+            "path": "peaks.json",
+            "size": 55085,
+            "sha256": "2e7824a2afd45618914bc55791e34cf38d402a6b5cfa158d3813b3fe6946cd2f"
+          },
+          {
+            "path": "attribution.txt",
+            "size": 1771,
+            "sha256": "9df2f38b3d0f3b110ac97af2a9a808d3edb3b656fd07d5e642bda11b7d574d33"
+          }
+        ]
+      },
+      "trek": {
+        "area": "Langtang, Nepal",
+        "stops": [
+          {
+            "name": "Dhunche",
+            "latitude": 28.1125,
+            "longitude": 85.2992,
+            "elevationM": 1960
+          },
+          {
+            "name": "Chandanbari",
+            "latitude": 28.1115,
+            "longitude": 85.3434,
+            "elevationM": 3330
+          },
+          {
+            "name": "Laurebina",
+            "latitude": 28.1034,
+            "longitude": 85.369,
+            "elevationM": 3610
+          },
+          {
+            "name": "Gosaikunda",
+            "latitude": 28.0833,
+            "longitude": 85.417,
+            "elevationM": 4380
+          }
+        ]
+      }
+    },
+    {
       "id": "uttarakhand-himalaya",
       "country": "India",
       "description": "Garhwal and Kumaon, with surrounding peaks in Tibet, Nepal and Himachal",

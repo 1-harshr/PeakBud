@@ -101,6 +101,7 @@ fun PeakBudApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, rea
     var selectedPeak by remember { mutableStateOf<PeakView?>(null) }
     var attribution by remember { mutableStateOf<String?>(null) }
     var deletePack by remember { mutableStateOf<RegionPack?>(null) }
+    var trekDialog by remember { mutableStateOf<CatalogRegion?>(null) }
     var extendPack by remember { mutableStateOf<RegionPack?>(null) }
     // Opened from the Regions list as its own full-screen page.
     var coverageMap by rememberSaveable { mutableStateOf(false) }
@@ -222,7 +223,7 @@ fun PeakBudApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, rea
                     LaunchedEffect(cell, state.catalog.size, state.placeName) { model.planNearby() }
                     Regions(state, Modifier.weight(1f), barSpace, model::downloadRegion,
                     { model.selectRegion(it); tab = 1 }, { deletePack = it }, { pack -> scope.launch { attribution = runCatching { model.attribution(pack) }.getOrDefault(strings(Str.credits_couldn_t_be_loaded)) } }, model::cancelImport,
-                    model::discardDownload, { downloadArea = true }, { coverageMap = true }, simple = state.preferences.simpleMode) { extendPack = it }
+                    model::discardDownload, { downloadArea = true }, { coverageMap = true }, simple = state.preferences.simpleMode, onTrek = { trekDialog = it }) { extendPack = it }
                 }
             }
         }
@@ -282,6 +283,7 @@ fun PeakBudApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, rea
         val (plan, working) = lookup
         ExtendViewDialog(pack, plan, working, plan?.let { wholeDistance(it.reachM, state, strings) }, { extendPack = null }) { extendPack = null; model.extendView(it) }
     }
+    trekDialog?.let { region -> TrekDialog(region, state, model, onDismiss = { trekDialog = null }) }
     deletePack?.let { pack -> AlertDialog(onDismissRequest = { deletePack = null }, containerColor = MaterialTheme.colorScheme.surface, title = { Text(strings(Str.delete , if (pack.kind == PackKind.FAR) strings(Str.far_view_name, pack.name) else pack.name)) }, text = { Text(strings(Str.its_maps_and_peak_names_will_be_removed_from_this_phone_you_can_download_it)) }, confirmButton = { TextButton(onClick = { model.deleteRegion(pack); deletePack = null }) { Text(strings(Str.delete_2)) } }, dismissButton = { TextButton(onClick = { deletePack = null }) { Text(strings(Str.keep)) } }) }
 }
 
@@ -929,7 +931,7 @@ private fun SectionLabel(text: String, modifier: Modifier = Modifier) {
 
 @Composable
 private fun Regions(state: PanoramaState, modifier: Modifier, bottomSpace: Dp, onDownload: (CatalogRegion) -> Unit, onSelect: (RegionPack?) -> Unit, onDelete: (RegionPack) -> Unit, onAttribution: (RegionPack) -> Unit, onCancel: () -> Unit,
-                    onDiscard: (CatalogRegion) -> Unit, onFindArea: () -> Unit, onMap: () -> Unit, simple: Boolean, onExtend: (RegionPack) -> Unit) {
+                    onDiscard: (CatalogRegion) -> Unit, onFindArea: () -> Unit, onMap: () -> Unit, simple: Boolean, onTrek: (CatalogRegion) -> Unit, onExtend: (RegionPack) -> Unit) {
     val strings = rememberTrailStrings()
     var query by rememberSaveable { mutableStateOf("") }
     val words = query.trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
@@ -941,7 +943,10 @@ private fun Regions(state: PanoramaState, modifier: Modifier, bottomSpace: Dp, o
     // With a location, list areas closest first and show how far each one is.
     val distances = here?.let { point -> Vicinity.suggestions(point, catalog, catalog.size).associate { it.region.id to it.distanceM } }.orEmpty()
     val (onDevice, unsorted) = catalog.partition { installedFor(it) != null }
-    val available = if (distances.isEmpty() || words.isNotEmpty()) unsorted else unsorted.sortedBy { distances[it.id] }
+    // Treks are listed in their own section, to download from anywhere before going (TrekDialog).
+    val (trekRows, areaRows) = unsorted.partition { it.trek != null }
+    val available = if (distances.isEmpty() || words.isNotEmpty()) areaRows else areaRows.sortedBy { distances[it.id] }
+    val treks = if (distances.isEmpty() || words.isNotEmpty()) trekRows else trekRows.sortedBy { distances[it.id] }
     // Already somewhere to stand: an installed area covers this spot, or a listed one is within about a kilometre. Then
     // neither an around-me download nor the "no download for exactly where you are" note makes sense.
     val covered = here != null && (state.packs.any { it.canStand(here) } || distances.values.any { it <= 1000.0 })
@@ -1026,6 +1031,24 @@ private fun Regions(state: PanoramaState, modifier: Modifier, bottomSpace: Dp, o
                         DropdownMenuItem(text = { Text(strings(Str.map_credits)) }, leadingIcon = { Icon(painterResource(Res.drawable.ic_info), null) }, onClick = { close(); onAttribution(pack) })
                         DropdownMenuItem(text = { Text(strings(Str.delete_2)) }, leadingIcon = { Icon(painterResource(Res.drawable.ic_delete), null) }, enabled = state.importing == null, onClick = { close(); onDelete(pack) })
                     }) { Icon(painterResource(Res.drawable.ic_landscape), null, tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+            }
+            if (treks.isNotEmpty()) item { SectionLabel(strings(Str.treks_section)) }
+            items(treks, key = { it.id }) { region ->
+                val saved = state.pendingDownloads.any { transfer -> region.tiles.any { it.url == transfer.address } }
+                val downloading = state.downloadingRegionId == region.id
+                val away = distances[region.id]?.let { if (it < 1.0) strings(Str.you_are_here) else strings(Str.distance_away, roundedDistance(it, state, strings)) }
+                RegionCard(region.name, listOfNotNull(away, trekSubtitle(region, strings)).joinToString(" · "),
+                    if (downloading) strings(Str.downloading) else if (saved) strings(Str.paused) else null, MaterialTheme.colorScheme.tertiary,
+                    menu = if (saved && !downloading) { close -> DropdownMenuItem(text = { Text(strings(Str.discard_download)) }, leadingIcon = { Icon(painterResource(Res.drawable.ic_delete), null) },
+                        enabled = state.importing == null, onClick = { close(); onDiscard(region) }) } else null) {
+                    when {
+                        downloading -> CircularProgressIndicator(Modifier.padding(TrailSpace.md).size(TrailSize.icon), strokeWidth = TrailStroke.progress)
+                        saved -> FilledTonalButton(enabled = state.importing == null, onClick = { onDownload(region) }, contentPadding = PaddingValues(horizontal = TrailSpace.lg)) { Text(strings(Str.resume)) }
+                        else -> FilledTonalIconButton(enabled = state.importing == null, onClick = { onTrek(region) }) {
+                            Icon(painterResource(Res.drawable.ic_download), contentDescription = strings(Str.download , region.name))
+                        }
+                    }
+                }
             }
             if (available.isNotEmpty()) item { SectionLabel(if (words.isNotEmpty()) strings(Str.results)
                 else if (distances.isNotEmpty()) strings.quantity(Plurals.explore_area_count, available.size, available.size) + " · " + strings(Str.closest_first)
