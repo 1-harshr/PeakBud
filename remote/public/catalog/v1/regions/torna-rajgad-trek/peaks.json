@@ -1,0 +1,98 @@
+[
+  {
+    "id": "geonames:1253030",
+    "name": "Wafgaon",
+    "latitude": 18.93201,
+    "longitude": 74.01356,
+    "elevationM": null,
+    "countryCode": "IN",
+    "source": "GeoNames (CC BY 4.0)",
+    "sourceUrl": "https://www.geonames.org/1253030/",
+    "modified": "2024-01-06",
+    "featureCode": "PK"
+  },
+  {
+    "id": "geonames:1254293",
+    "name": "Titvi",
+    "latitude": 18.36667,
+    "longitude": 73.01667,
+    "elevationM": null,
+    "countryCode": "IN",
+    "source": "GeoNames (CC BY 4.0)",
+    "sourceUrl": "https://www.geonames.org/1254293/",
+    "modified": "2024-01-06",
+    "featureCode": "MT"
+  },
+  {
+    "id": "geonames:1256507",
+    "name": "Shingi",
+    "latitude": 18.94685,
+    "longitude": 73.66143,
+    "elevationM": null,
+    "countryCode": "IN",
+    "source": "GeoNames (CC BY 4.0)",
+    "sourceUrl": "https://www.geonames.org/1256507/",
+    "modified": "2024-01-06",
+    "featureCode": "HLL"
+  },
+  {
+    "id": "geonames:1267707",
+    "name": "Karnāla",
+    "latitude": 18.9,
+    "longitude": 73.11667,
+    "elevationM": null,
+    "countryCode": "IN",
+    "source": "GeoNames (CC BY 4.0)",
+    "sourceUrl": "https://www.geonames.org/1267707/",
+    "modified": "2024-01-06",
+    "featureCode": "PK"
+  },
+  {
+    "id": "geonames:1268275",
+    "name": "Kamalgarh",
+    "latitude": 17.9673,
+    "longitude": 73.7449,
+    "elevationM": null,
+    "countryCode": "IN",
+    "source": "GeoNames (CC BY 4.0)",
+    "sourceUrl": "https://www.geonames.org/1268275/",
+    "modified": "2024-01-06",
+    "featureCode": "MT"
+  },
+  {
+    "id": "geonames:1335893",
+    "name": "Gimona Peak",
+    "latitude": 17.8,
+    "longitude": 73.14167,
+    "elevationM": 303,
+    "countryCode": "IN",
+    "source": "GeoNames (CC BY 4.0)",
+    "sourceUrl": "https://www.geonames.org/1335893/",
+    "modified": "2024-01-06",
+    "featureCode": "HLL"
+  },
+  {
+    "id": "geonames:1335897",
+    "name": "Kānte Peak",
+    "latitude": 17.95889,
+    "longitude": 73.0875,
+    "elevationM": 346,
+    "countryCode": "IN",
+    "source": "GeoNames (CC BY 4.0)",
+    "sourceUrl": "https://www.geonames.org/1335897/",
+    "modified": "2024-01-06",
+    "featureCode": "HLL"
+  },
+  {
+    "id": "geonames:1335900",
+    "name": "Madgarh Hill",
+    "latitude": 18.15,
+    "longitude": 73.02611,
+    "elevationM": 291,
+    "countryCode": "IN",
+    "source": "GeoNames (CC BY 4.0)",
+    "sourceUrl": "https://www.geonames.org/1335900/",
+    "modified": "2024-01-06",
+    "featureCode": "HLL"
+  }
+]

@@ -36,3 +36,7 @@ shared/build/
 
 # Firebase iOS config: project-specific, like app/google-services.json
 iosApp/iosApp/GoogleService-Info.plist
+
+# Firebase CLI: the project alias names the project (deploy with --project instead), and its local cache
+.firebaserc
+.firebase/

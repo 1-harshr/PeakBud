@@ -36,6 +36,12 @@ interface PlatformServices {
     /** Degrees east of true north that magnetic north lies at this place and time. */
     fun magneticDeclination(latitude: Double, longitude: Double, altitudeM: Double, epochMs: Long): Double
 
+    /**
+     * Where areas published after this build are fetched from ([com.harsh.peakbud.data.regions.RemoteCatalog]): the
+     * Firebase project's Hosting site, read from the app's Firebase config. Null when the build has none.
+     */
+    val catalogUrl: String? get() = null
+
     /** User-visible version, like "1.1". */
     val appVersion: String?
     /** A time of day in the phone's 12/24-hour style. */

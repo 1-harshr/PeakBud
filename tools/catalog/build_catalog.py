@@ -285,16 +285,84 @@ TREKS = [
     dict(id='gosaikunda-trek', name='Gosaikunda trek', country='Nepal', area='Langtang, Nepal', codes=['NP','CN','IN'],
          stops=[('Dhunche', 28.1125, 85.2992, 1960), ('Chandanbari', 28.1115, 85.3434, 3330), ('Laurebina', 28.1034, 85.369, 3610), ('Gosaikunda', 28.0833, 85.417, 4380)]),
 ]
-for trek in TREKS:
+# Published treks: built the same way but served from the app's Firebase Hosting site rather than bundled, so they
+# reach phones without an app update (build with --published; see docs/region-catalog.md, "Published treks").
+PUBLISHED_TREKS = [
+    dict(id='kudremukh-trek', name='Kudremukh trek', country='India', area='Karnataka', codes=['IN'],
+         stops=[('Mullodi', 13.16224, 75.30685, 1000), ('Ontimara', 13.13482, 75.28443, 1370), ('Kudremukh', 13.1286, 75.2656, 1894)]),
+    dict(id='kumara-parvatha-trek', name='Kumara Parvatha trek', country='India', area='Karnataka', codes=['IN'],
+         stops=[('Kukke Subrahmanya', 12.66343, 75.61584, 120), ('Girigadde', 12.66881, 75.65438, 850), ('Kallu Mantapa', 12.6636, 75.6689, 1210), ('Sesha Parvatha', 12.6653, 75.6786, 1570), ('Kumara Parvatha', 12.66205, 75.68648, 1712)]),
+    dict(id='mullayanagiri-trek', name='Mullayanagiri and Baba Budangiri trek', country='India', area='Karnataka', codes=['IN'],
+         stops=[('Mullayanagiri', 13.39092, 75.7214, 1930), ('Baba Budangiri', 13.4195, 75.7629, 1895), ('Dattatreya Peetha', 13.43208, 75.75495, 1730)]),
+    dict(id='tadiandamol-trek', name='Tadiandamol trek', country='India', area='Karnataka', codes=['IN'],
+         stops=[('Nalknad Palace', 12.23481, 75.64062, 1040), ('Tadiandamol', 12.21756, 75.60882, 1748)]),
+    dict(id='kodachadri-trek', name='Kodachadri trek', country='India', area='Karnataka', codes=['IN'],
+         stops=[('Kollur', 13.86381, 74.81453, 80), ('Kodachadri guest house', 13.86192, 74.87506, 1160), ('Kodachadri', 13.8569, 74.868, 1343)]),
+    dict(id='skandagiri-trek', name='Skandagiri trek', country='India', area='Karnataka', codes=['IN'],
+         stops=[('Papagni Temple', 13.42407, 77.69107, 960), ('Skandagiri', 13.4175, 77.6836, 1450)]),
+    dict(id='chembra-trek', name='Chembra Peak trek', country='India', area='Kerala', codes=['IN'],
+         stops=[('Chembra trailhead', 11.5563, 76.08325, 1030), ('Heart Lake', 11.5473, 76.08278, 1380), ('Chembra Peak', 11.5117, 76.0891, 2100)]),
+    dict(id='banasura-trek', name='Banasura Hill trek', country='India', area='Kerala', codes=['IN'],
+         stops=[('Banasura Sagar', 11.67354, 75.9568, 730), ('Banasura Peak', 11.6938, 75.9082, 2073)]),
+    dict(id='brahmagiri-trek', name='Brahmagiri trek', country='India', area='Kerala', codes=['IN'],
+         stops=[('Thirunelli', 11.91169, 75.99584, 870), ('Brahmagiri', 11.9319, 75.9938, 1608)]),
+    dict(id='meesapulimala-trek', name='Meesapulimala trek', country='India', area='Kerala', codes=['IN'],
+         stops=[('Silent Valley', 10.07941, 77.16747, 1790), ('Meesapulimala', 10.0878, 77.2044, 2640)]),
+    dict(id='kolukkumalai-trek', name='Kolukkumalai trek', country='India', area='Kerala', codes=['IN'],
+         stops=[('Suryanelli', 10.05056, 77.19456, 1470), ('Kolukkumalai', 10.08265, 77.22177, 2060)]),
+    dict(id='agasthyarkoodam-trek', name='Agasthyarkoodam trek', country='India', area='Kerala', codes=['IN'],
+         stops=[('Bonacaud', 8.68183, 77.16745, 550), ('Athirumala', 8.61777, 77.22963, 1010), ('Agasthyarkoodam', 8.616, 77.24582, 1868)]),
+    dict(id='kalsubai-trek', name='Kalsubai trek', country='India', area='Western Ghats, Maharashtra', codes=['IN'], hills=True,
+         stops=[('Bari', 19.61301, 73.73044, 840), ('Kalsubai', 19.6003, 73.7112, 1440)]),
+    dict(id='harishchandragad-trek', name='Harishchandragad trek', country='India', area='Western Ghats, Maharashtra', codes=['IN'], hills=True,
+         stops=[('Khireshwar', 19.37143, 73.81069, 690), ('Tolar Khind', 19.39499, 73.80316, 1030), ('Kedareshwar Cave', 19.39202, 73.77955, 1220), ('Taramati', 19.3871, 73.7758, 1424), ('Pachnai', 19.41392, 73.78221, 860)]),
+    dict(id='rajmachi-trek', name='Rajmachi trek', country='India', area='Western Ghats, Maharashtra', codes=['IN'], hills=True,
+         stops=[('Udhewadi', 18.82546, 73.39447, 638), ('Shrivardhan', 18.8285, 73.3992, 815)]),
+    dict(id='ratangad-trek', name='Ratangad trek', country='India', area='Western Ghats, Maharashtra', codes=['IN'], hills=True,
+         stops=[('Ratanwadi', 19.5159, 73.7233, 760), ('Ratangad', 19.4988, 73.7022, 1297)]),
+    dict(id='sandhan-valley-trek', name='Sandhan Valley trek', country='India', area='Western Ghats, Maharashtra', codes=['IN'], hills=True,
+         stops=[('Samrad', 19.52581, 73.68286, 760), ('Sandhan Valley', 19.51881, 73.68661, 730)]),
+    dict(id='torna-rajgad-trek', name='Torna and Rajgad trek', country='India', area='Western Ghats, Maharashtra', codes=['IN'], hills=True,
+         stops=[('Velhe', 18.29775, 73.63632, 700), ('Torna', 18.2754, 73.6224, 1403), ('Rajgad', 18.2458, 73.6826, 1376), ('Gunjavane', 18.25385, 73.70516, 720)]),
+    dict(id='kuari-pass-trek', name='Kuari Pass trek', country='India', area='Uttarakhand', codes=['IN', 'CN', 'NP', 'PK'],
+         stops=[('Dhak', 30.49886, 79.61134, 2060), ('Karchi', 30.48304, 79.60774, 2290), ('Tugasi', 30.48226, 79.5981, 2570), ('Khullara', 30.45968, 79.58748, 3380), ('Kuari Pass', 30.44805, 79.56819, 3640), ('Tali', 30.47377, 79.57295, 3340), ('Auli', 30.53779, 79.56572, 2670)]),
+    dict(id='pangarchulla-trek', name='Pangarchulla trek', country='India', area='Uttarakhand', codes=['IN', 'CN', 'NP', 'PK'],
+         stops=[('Dhak', 30.49886, 79.61134, 2060), ('Tugasi', 30.48226, 79.5981, 2570), ('Khullara', 30.45968, 79.58748, 3380), ('Pangarchulla', 30.4242, 79.5918, 4575)]),
+    dict(id='kedartal-trek', name='Kedartal trek', country='India', area='Uttarakhand', codes=['IN', 'CN', 'NP', 'PK'],
+         stops=[('Gangotri', 30.99437, 78.93987, 3100), ('Kedar Kharak', 30.93595, 78.95198, 4320), ('Kedartal', 30.91272, 78.95779, 4750)]),
+    dict(id='satopanth-tal-trek', name='Satopanth Tal trek', country='India', area='Uttarakhand', codes=['IN', 'CN', 'NP', 'PK'],
+         stops=[('Mana', 30.77048, 79.49594, 3200), ('Lakshmiban', 30.78199, 79.43651, 3650), ('Chakratirtha', 30.75589, 79.3808, 4160), ('Satopanth Tal', 30.74359, 79.35668, 4330)]),
+    dict(id='pindari-glacier-trek', name='Pindari Glacier trek', country='India', area='Uttarakhand', codes=['IN', 'CN', 'NP', 'PK'],
+         stops=[('Song', 30.03525, 79.95575, 1400), ('Dhakuri', 30.0773, 79.91858, 2700), ('Khati', 30.11209, 79.94006, 2220), ('Dwali', 30.17736, 79.99532, 2600), ('Phurkia', 30.21642, 79.99772, 3190), ('Pindari Zero Point', 30.26596, 80.00519, 3810)]),
+    dict(id='dodital-trek', name='Dodital trek', country='India', area='Uttarakhand', codes=['IN', 'CN', 'NP', 'PK'],
+         stops=[('Sangamchatti', 30.83588, 78.45063, 1600), ('Bebra', 30.85102, 78.49217, 2250), ('Manjhi', 30.87492, 78.51945, 2940), ('Dodital', 30.89725, 78.52606, 3024), ('Darwa Pass', 30.91411, 78.51179, 3780)]),
+    dict(id='ruinsara-tal-trek', name='Ruinsara Tal trek', country='India', area='Uttarakhand', codes=['IN', 'CN', 'NP', 'PK'],
+         stops=[('Sankri', 31.078, 78.1841, 1920), ('Taluka', 31.0778, 78.2458, 2100), ('Seema', 31.11703, 78.34994, 2620), ('Ruinsara Tal', 31.0812, 78.45814, 3500)]),
+    dict(id='rupin-pass-trek', name='Rupin Pass trek', country='India', area='Uttarakhand and Himachal Pradesh', codes=['IN', 'CN', 'NP', 'PK'],
+         stops=[('Dhaula', 31.13152, 78.07661, 1580), ('Sewa', 31.17381, 78.0747, 2010), ('Rupin Pass', 31.35409, 78.1545, 4650), ('Sangla Kanda', 31.39822, 78.23374, 3390), ('Sangla', 31.42588, 78.26373, 2700)]),
+    dict(id='buran-ghati-trek', name='Buran Ghati trek', country='India', area='Himachal Pradesh', codes=['IN', 'CN', 'NP', 'PK'],
+         stops=[('Janglik', 31.31716, 78.00958, 2800), ('Burans Kandi', 31.30949, 78.10085, 3340), ('Litham', 31.36158, 78.10317, 3510), ('Buran Ghati', 31.38742, 78.14567, 4557), ('Barua', 31.4682, 78.17846, 2230)]),
+    dict(id='indrahar-pass-trek', name='Indrahar Pass trek', country='India', area='Himachal Pradesh', codes=['IN', 'CN', 'NP', 'PK'],
+         stops=[('McLeod Ganj', 32.2386, 76.3235, 1750), ('Triund', 32.2594, 76.3553, 2790), ('Lahesh Cave', 32.29019, 76.3742, 3640), ('Indrahar Pass', 32.29748, 76.38124, 4342)]),
+    dict(id='kareri-lake-trek', name='Kareri Lake trek', country='India', area='Himachal Pradesh', codes=['IN', 'CN', 'NP', 'PK'],
+         stops=[('Kareri', 32.27913, 76.27788, 1850), ('Kareri Lake', 32.32564, 76.27384, 2934)]),
+    dict(id='prashar-lake-trek', name='Prashar Lake trek', country='India', area='Himachal Pradesh', codes=['IN', 'CN', 'NP', 'PK'],
+         stops=[('Bagi', 31.78305, 77.07528, 1620), ('Prashar Lake', 31.75447, 77.10106, 2730)]),
+]
+
+def trek_region(trek):
     stops = trek['stops']
     lats = [x[1] for x in stops]; lons = [x[2] for x in stops]
     m = TREK_MARGIN_DEG
     highest = max(stops, key=lambda x: x[3])
-    REGIONS.append(R(id=trek['id'], name=trek['name'], country=trek['country'],
+    return R(id=trek['id'], name=trek['name'], country=trek['country'],
         description=' → '.join(x[0] for x in stops) + ' · ' + trek['area'], codes=trek['codes'],
         observerBounds=[round(min(lats) - m, 4), round(min(lons) - m, 4), round(max(lats) + m, 4), round(max(lons) + m, 4)],
-        viewpoint=[highest[1], highest[2]], radiusM=30000,
-        trek=dict(area=trek['area'], stops=[dict(name=x[0], latitude=x[1], longitude=x[2], elevationM=x[3]) for x in stops])))
+        viewpoint=[highest[1], highest[2]], radiusM=30000, hills=trek.get('hills', False),
+        trek=dict(area=trek['area'], stops=[dict(name=x[0], latitude=x[1], longitude=x[2], elevationM=x[3]) for x in stops]))
+REGIONS += [trek_region(t) for t in TREKS]
+PUBLISHED = [trek_region(t) for t in PUBLISHED_TREKS]
+assert not {r['id'] for r in REGIONS} & {r['id'] for r in PUBLISHED}, 'A published trek shares a bundled id'
 
 import math
 def tile_name(lat, lon): return f'{"N" if lat >= 0 else "S"}{abs(lat):02d}{"E" if lon >= 0 else "W"}{abs(lon):03d}'
@@ -306,7 +374,7 @@ def required_tiles(region):
     lats = range(math.floor(s - angular), math.floor(n + angular) + 1)
     lons = range(math.floor(w - margin), math.floor(e + margin) + 1)
     return [tile_name(lat, lon) for lat in lats for lon in lons], [lats[0], lons[0], lats[-1] + 1, lons[-1] + 1]
-for region in REGIONS:
+for region in REGIONS + PUBLISHED:
     region['tiles'], region['terrainBounds'] = required_tiles(region)
     assert -55 < region['observerBounds'][0] and region['observerBounds'][2] < 59, region['id']
 
@@ -332,7 +400,7 @@ def peaks(dumps, codes, extent, hills=False):
 
 def build(args):
     entries=[]
-    selected = [r for r in REGIONS if not args.regions or r['id'] in args.regions]
+    selected = [r for r in (PUBLISHED if args.published else REGIONS) if not args.regions or r['id'] in args.regions]
     assert not args.regions or set(args.regions) == {r['id'] for r in selected}, 'Unknown region ID'
     for region in selected:
         region_peaks=peaks(args.dumps,region['codes'],region['terrainBounds'],region.get('hills',False))
@@ -387,14 +455,17 @@ if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--dumps',required=True,type=Path)
     parser.add_argument('--tiles',required=True,type=Path)
-    parser.add_argument('--output',default='shared/assets/regions',type=Path)
+    parser.add_argument('--output',type=Path,help='Default: shared/assets/regions, or remote/public/catalog/v1/regions with --published')
+    parser.add_argument('--published',action='store_true',help='Build the published treks (Firebase Hosting) instead of the bundled catalogue')
     parser.add_argument('--date')
     parser.add_argument('--regions',nargs='+',help='Build only these region IDs and preserve other existing entries')
     parser.add_argument('--list-tiles',action='store_true',help='Print required terrain tiles and exit')
     options=parser.parse_args()
+    if options.output is None: options.output = Path('remote/public/catalog/v1/regions' if options.published else 'shared/assets/regions')
     if options.list_tiles:
-        for region in REGIONS: print(region['id'], ' '.join(region['tiles']))
-        print('UNIQUE', ' '.join(sorted({t for r in REGIONS for t in r['tiles']})))
+        listed = PUBLISHED if options.published else REGIONS
+        for region in listed: print(region['id'], ' '.join(region['tiles']))
+        print('UNIQUE', ' '.join(sorted({t for r in listed for t in r['tiles']})))
     else:
         if not options.date: parser.error('--date is required')
         build(options)

@@ -105,6 +105,54 @@ could not be confirmed. Treks are defined in `TREKS` in `tools/catalog/build_cat
 | Annapurna Circuit trek | Annapurna, Nepal | Chame → Pisang → Manang → Yak Kharka → Thorong Phedi → Thorong La → Muktinath | 64 MiB |
 | Gosaikunda trek | Langtang, Nepal | Dhunche → Chandanbari → Laurebina → Gosaikunda | 60 MiB |
 
+## Published treks (Firebase Hosting)
+
+More Indian treks, including the Western Ghats and the Sahyadri, are not bundled: they are built with `--published`
+into `remote/public/catalog/v1/regions` and served from the app's Firebase Hosting site, so treks can be added or
+corrected without an app update (see [firebase.md](firebase.md), "Published treks"). They are defined in
+`PUBLISHED_TREKS` in `tools/catalog/build_catalog.py`, checked the same way as the bundled treks, and appear in the
+same Treks lists once the app has fetched them. A published entry with a bundled id replaces the bundled one.
+
+Heights where the terrain overrode the published figure by more than 200 m: Kalsubai 1,440 m (often 1,646 m),
+Satopanth Tal 4,330 m (often 4,600 m) and Darwa Pass 3,780 m (often 4,150 m). Summits whose mapped point was off the
+high ground were moved onto it. GeoNames names few Sahyadri summits, so the Maharashtra treks name only 4–8 peaks.
+Left out because their stops couldn't be confirmed: Netravati Peak, Sar Pass, Tarsar Marsar, Kafni Glacier,
+Brahmatal, Pin Parvati, Phulara Ridge and Chandrakhani Pass; Chadar has no fixed stops; Anamudi and Mukurthi are
+closed to trekkers.
+
+| Trek | Area | Stops | Download |
+| --- | --- | --- | --- |
+| Kudremukh trek | Karnataka | Mullodi → Ontimara → Kudremukh | 30 MiB |
+| Kumara Parvatha trek | Karnataka | Kukke Subrahmanya → Girigadde → Kallu Mantapa → Sesha Parvatha → Kumara Parvatha | 12 MiB |
+| Mullayanagiri and Baba Budangiri trek | Karnataka | Mullayanagiri → Baba Budangiri → Dattatreya Peetha | 20 MiB |
+| Tadiandamol trek | Karnataka | Nalknad Palace → Tadiandamol | 17 MiB |
+| Kodachadri trek | Karnataka | Kollur → Kodachadri guest house → Kodachadri | 32 MiB |
+| Skandagiri trek | Karnataka | Papagni Temple → Skandagiri | 9 MiB |
+| Chembra Peak trek | Kerala | Chembra trailhead → Heart Lake → Chembra Peak | 18 MiB |
+| Banasura Hill trek | Kerala | Banasura Sagar → Banasura Peak | 18 MiB |
+| Brahmagiri trek | Kerala | Thirunelli → Brahmagiri | 38 MiB |
+| Meesapulimala trek | Kerala | Silent Valley → Meesapulimala | 40 MiB |
+| Kolukkumalai trek | Kerala | Suryanelli → Kolukkumalai | 40 MiB |
+| Agasthyarkoodam trek | Kerala | Bonacaud → Athirumala → Agasthyarkoodam | 11 MiB |
+| Kalsubai trek | Western Ghats, Maharashtra | Bari → Kalsubai | 20 MiB |
+| Harishchandragad trek | Western Ghats, Maharashtra | Khireshwar → Tolar Khind → Kedareshwar Cave → Taramati → Pachnai | 20 MiB |
+| Rajmachi trek | Western Ghats, Maharashtra | Udhewadi → Shrivardhan | 24 MiB |
+| Ratangad trek | Western Ghats, Maharashtra | Ratanwadi → Ratangad | 20 MiB |
+| Sandhan Valley trek | Western Ghats, Maharashtra | Samrad → Sandhan Valley | 12 MiB |
+| Torna and Rajgad trek | Western Ghats, Maharashtra | Velhe → Torna → Rajgad → Gunjavane | 40 MiB |
+| Kuari Pass trek | Uttarakhand | Dhak → Karchi → Tugasi → Khullara → Kuari Pass → Tali → Auli | 18 MiB |
+| Pangarchulla trek | Uttarakhand | Dhak → Tugasi → Khullara → Pangarchulla | 18 MiB |
+| Kedartal trek | Uttarakhand | Gangotri → Kedar Kharak → Kedartal | 70 MiB |
+| Satopanth Tal trek | Uttarakhand | Mana → Lakshmiban → Chakratirtha → Satopanth Tal | 34 MiB |
+| Pindari Glacier trek | Uttarakhand | Song → Dhakuri → Khati → Dwali → Phurkia → Pindari Zero Point | 66 MiB |
+| Dodital trek | Uttarakhand | Sangamchatti → Bebra → Manjhi → Dodital → Darwa Pass | 36 MiB |
+| Ruinsara Tal trek | Uttarakhand | Sankri → Taluka → Seema → Ruinsara Tal | 66 MiB |
+| Rupin Pass trek | Uttarakhand and Himachal Pradesh | Dhaula → Sewa → Rupin Pass → Sangla Kanda → Sangla | 66 MiB |
+| Buran Ghati trek | Himachal Pradesh | Janglik → Burans Kandi → Litham → Buran Ghati → Barua | 37 MiB |
+| Indrahar Pass trek | Himachal Pradesh | McLeod Ganj → Triund → Lahesh Cave → Indrahar Pass | 50 MiB |
+| Kareri Lake trek | Himachal Pradesh | Kareri → Kareri Lake | 50 MiB |
+| Prashar Lake trek | Himachal Pradesh | Bagi → Prashar Lake | 67 MiB |
+
 ## Files and sources
 
 `app/src/main/assets/regions/catalog.json` is the built-in download catalogue.

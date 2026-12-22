@@ -1,0 +1,12 @@
+{
+  "hosting": {
+    "public": "remote/public",
+    "ignore": ["**/.*"],
+    "headers": [
+      {
+        "source": "/catalog/**",
+        "headers": [{ "key": "Cache-Control", "value": "public, max-age=600" }]
+      }
+    ]
+  }
+}

@@ -53,6 +53,11 @@ class AndroidPlatformServices(context: Context) : PlatformServices {
     override fun magneticDeclination(latitude: Double, longitude: Double, altitudeM: Double, epochMs: Long): Double =
         GeomagneticField(latitude.toFloat(), longitude.toFloat(), altitudeM.toFloat(), epochMs).declination.toDouble()
 
+    // The Google Services plugin turns app/google-services.json into string resources, "project_id" among them.
+    override val catalogUrl: String? by lazy { com.harsh.peakbud.data.regions.RemoteCatalog.firebaseUrl(firebaseProjectId()) }
+    @android.annotation.SuppressLint("DiscouragedApi")
+    private fun firebaseProjectId(): String? =
+        context.resources.getIdentifier("project_id", "string", context.packageName).takeIf { it != 0 }?.let(context::getString)
     override val appVersion: String? by lazy { runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() }
     override fun formatTime(epochMs: Long): String = android.text.format.DateFormat.getTimeFormat(context).format(Date(epochMs))
     override fun formatDate(epochMs: Long): String = java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM).format(Date(epochMs))

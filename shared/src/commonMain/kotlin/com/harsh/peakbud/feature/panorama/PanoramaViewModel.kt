@@ -22,6 +22,7 @@ import com.harsh.peakbud.feature.camera.CameraAlignmentController
 import com.harsh.peakbud.core.alignment.AlignmentProblem
 import com.harsh.peakbud.platform.*
 import okio.Buffer
+import okio.BufferedSource
 import okio.IOException
 import okio.use
 import kotlinx.coroutines.*
@@ -103,6 +104,13 @@ class PanoramaViewModel(
     val state: StateFlow<PanoramaState> = mutable.asStateFlow()
     private val store = RegionStore(platform.storageDir.resolve("regions"))
     private val downloader = RegionDownloader(platform.storageDir.resolve("downloads"))
+    /** Areas published after this build (new treks), checked against the pack format before they are offered. */
+    private val published = RemoteCatalog(platform.storageDir.resolve("published"), platform.catalogUrl,
+        validate = { manifest -> store.parse(manifest, platform.storageDir.resolve("published")) })
+
+    /** A catalogue area's file: generated for Around-me packs, then published areas, then those bundled with the app. */
+    private fun catalogAsset(path: String): BufferedSource =
+        Vicinity.generatedAsset(path)?.let { Buffer().write(it) } ?: published.openAsset(path) ?: platform.openAsset(path)
     private var calculation: Job? = null
     /** Camera alignment state lives here, apart from the raw sensor pose in [state]. */
     val alignment = CameraAlignmentController(viewModelScope, log = { Telemetry.log(it) })
@@ -142,8 +150,15 @@ class PanoramaViewModel(
         }
         viewModelScope.launch {
             val packs = withContext(Dispatchers.IO) { store.cleanupInterruptedInstalls(); store.installed() }
-            val catalog = withContext(Dispatchers.IO) { RegionCatalog.load(platform::openAsset) }
-            mutable.update { it.copy(packs = packs, catalog = catalog) }
+            val bundled = withContext(Dispatchers.IO) { RegionCatalog.load(platform::openAsset) }
+            mutable.update { it.copy(packs = packs, catalog = RegionCatalog.merge(bundled, withContext(Dispatchers.IO) { published.regions() })) }
+            // Newly published areas appear once fetched; offline, the last fetched copy serves.
+            launch {
+                val changed = withContext(Dispatchers.IO) {
+                    runCatching { published.sync() }.onFailure { if (it !is IOException) Telemetry.error("published catalogue", it) }.getOrDefault(false)
+                }
+                if (changed) mutable.update { it.copy(catalog = RegionCatalog.merge(bundled, published.regions())) }
+            }
             refreshDownloads()
             val selected = runCatching { settings.selectedRegion.first() }.getOrNull()
             selectRegion(packs.firstOrNull { it.key == selected && it.kind == PackKind.AREA })
@@ -440,10 +455,7 @@ class PanoramaViewModel(
             try {
                 val pack = withContext(Dispatchers.IO) {
                     val context = currentCoroutineContext()
-                    CatalogInstaller(platform.storageDir.resolve("preparing"), store, downloader) { path ->
-                        // Around-me packs carry generated peaks/credits; everything else is a bundled asset.
-                        Vicinity.generatedAsset(path)?.let { Buffer().write(it) } ?: platform.openAsset(path)
-                    }.install(trusted, { context.ensureActive() }) { progress -> mutable.update { it.copy(importing = progressText(progress)) } }
+                    CatalogInstaller(platform.storageDir.resolve("preparing"), store, downloader, ::catalogAsset).install(trusted, { context.ensureActive() }) { progress -> mutable.update { it.copy(importing = progressText(progress)) } }
                 }
                 Telemetry.event("region_download_complete", "region" to trusted.id)
                 mutable.update { it.copy(packs = (it.packs + pack).sortedBy { p -> p.name }, importing = null, downloadingRegionId = null) }
@@ -586,7 +598,7 @@ class PanoramaViewModel(
         nearbyJob?.cancel()
         nearbyJob = viewModelScope.launch {
             val (plan, recommendation) = withContext(Dispatchers.IO) {
-                val plan = runCatching { Vicinity.plan(point, input.catalog, { platform.openAsset(it).use { r -> r.readUtf8() } }, input.placeName) }
+                val plan = runCatching { Vicinity.plan(point, input.catalog, { catalogAsset(it).use { r -> r.readUtf8() } }, input.placeName) }
                     .onFailure { Telemetry.error("plan nearby", it) }.getOrNull()
                 // The relief table loads lazily here, off the main thread, as for far views.
                 val peaks = plan?.let { Vicinity.generatedAsset("${it.assetDirectory}/peaks.json") }
