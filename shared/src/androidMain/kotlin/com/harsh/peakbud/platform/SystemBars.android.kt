@@ -91,9 +91,10 @@ actual fun fullScreenDialogProperties() = androidx.compose.ui.window.DialogPrope
 actual fun LandscapeLock(enabled: Boolean) {
     val activity = LocalContext.current.activity() ?: return
     DisposableEffect(activity, enabled) {
-        val previous = activity.requestedOrientation
         if (enabled) activity.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-        // Leave the lock in place across the recreation a rotation causes; restore it when the Simple UI really leaves.
-        onDispose { if (enabled && !activity.isChangingConfigurations) activity.requestedOrientation = previous }
+        // Leave the lock in place across the recreation a rotation causes; when the Simple UI really leaves, go back to the
+        // manifest's default (follow the phone). Not "the orientation before": after a rotation that is the lock itself,
+        // which used to keep Classic stuck in landscape.
+        onDispose { if (enabled && !activity.isChangingConfigurations) activity.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
     }
 }
