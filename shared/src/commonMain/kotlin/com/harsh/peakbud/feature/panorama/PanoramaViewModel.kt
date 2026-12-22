@@ -69,6 +69,8 @@ data class PanoramaState(
     val focusedPeakId: String? = null,
     /** 1° tiles (like N30E079.hgt) the current view reads, from the terrain pool; the coverage map marks them in use. */
     val viewTiles: Set<String> = emptySet(),
+    /** How far the view reaches in every direction ([com.harsh.peakbud.data.regions.ViewTerrain.rangeM]); null until known. */
+    val viewRangeM: Double? = null,
     /** The area GPS just switched away from, so Home can offer Undo; cleared by Undo, dismissing, or a manual pick. */
     val switchedFrom: RegionPack? = null,
     /** Why there is no view from [point] in the active area; shown once, inside the skyline, with ways out. */
@@ -170,7 +172,7 @@ class PanoramaViewModel(
         alignment.reset()
         calculation?.cancel()
         val input = mutable.value
-        if (input.noRegion) { mutable.update { it.copy(calculating = false, scene = null, message = null, spotProblem = null, viewTiles = emptySet()) }; return }
+        if (input.noRegion) { mutable.update { it.copy(calculating = false, scene = null, message = null, spotProblem = null, viewTiles = emptySet(), viewRangeM = null) }; return }
         calculation = viewModelScope.launch {
             mutable.update { it.copy(calculating = true, scene = null, message = null, spotProblem = null) }
             try {
@@ -184,7 +186,8 @@ class PanoramaViewModel(
                     val view = pack?.let { store.viewTerrain(it, input.point, input.packs) { context.ensureActive() } }
                     viewKeys = view?.packs.orEmpty().map { it.key }.toSet()
                     val tiles = view?.tiles.orEmpty()
-                    viewModelScope.launch { if (context.isActive) mutable.update { s -> s.copy(viewTiles = tiles) } }
+                    val range = view?.rangeM
+                    viewModelScope.launch { if (context.isActive) mutable.update { s -> s.copy(viewTiles = tiles, viewRangeM = range) } }
                     Telemetry.log("terrain verified in ${monotonicMillis() - calculationStarted} ms, ${view?.packs?.size ?: 0} packs, view ${((view?.radiusM ?: 0.0) / 1000).toInt()} km")
                     val terrain: Terrain = view?.terrain ?: DemoTerrain()
                     terrain.use {
@@ -233,7 +236,7 @@ class PanoramaViewModel(
                 else Telemetry.error("calculate view", error)
                 // A spot problem is explained once, inside the skyline; only unexpected failures use the banner.
                 val problem = (error as? SpotException)?.problem
-                mutable.update { it.copy(calculating = false, scene = null, viewTiles = emptySet(), spotProblem = problem,
+                mutable.update { it.copy(calculating = false, scene = null, viewTiles = emptySet(), viewRangeM = null, spotProblem = problem,
                     message = if (problem != null) null else strings(Str.couldn_t_work_out_the_view_from_here_please_try_again)) }
             }
         }

@@ -298,7 +298,7 @@ fun PanoramaCanvas(state: PanoramaState, modifier: Modifier, onPan: (Double) -> 
             if (occupied.none { it.overlaps(box) }) text.draw(this, label, (TrailSpace.md).toPx(), y - (TrailCanvas.marker).toPx(), type.axisPx, palette.axis)
         }
         if (!chrome.caption) return@Canvas
-        val range = if (state.isDemo) strings(Str.demo_landscape) else strings(Str.peaks_up_to, wholeDistance(state.scene?.radiusM ?: state.activePack?.radiusM ?: 0.0, state, strings))
+        val range = if (state.isDemo) strings(Str.demo_landscape) else strings(Str.peaks_up_to, wholeDistance(viewRange(state) ?: 0.0, state, strings))
         val bottom = if (dragHint) strings(Str.caption_drag_to_look_around, range) else range
         val footer = text.ellipsize(bottom, type.axisPx, w - TrailCanvas.labelPadding.toPx() * 2)
         val footerTop = h - footerHeight - TrailSpace.xs.toPx()

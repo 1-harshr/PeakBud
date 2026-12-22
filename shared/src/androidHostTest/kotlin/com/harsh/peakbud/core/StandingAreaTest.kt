@@ -77,7 +77,9 @@ class StandingAreaTest {
         assertEquals(strings(Str.finding_your_location), headerStatus(fine.copy(gpsFresh = false, gpsFix = null, gpsStatus = strings(Str.finding_your_location)), strings))
         val rough = fine.copy(gpsFix = PositionFix(village, 120f, 0), gpsStatus = strings(Str.location_accurate_to_m, 120))
         assertEquals(strings(Str.location_accurate_to_m, 120), headerStatus(rough, strings))
-        assertEquals(strings(Str.last_known_place, "Zermatt"), headerStatus(fine.copy(followingGps = false), strings))
+        // Not following location: the view is from the area's own spot, so the header names the area, not the last GPS place.
+        val pack = zermatt()
+        assertEquals(pack.name, headerStatus(fine.copy(followingGps = false, activePack = pack, placeName = "Mori, Uttarakhand"), strings))
         assertEquals(strings(Str.location_off), headerStatus(PanoramaState(), strings))
     }
 

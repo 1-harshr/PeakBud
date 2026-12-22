@@ -85,7 +85,12 @@ fun standingArea(terrain: GeoBounds, radiusM: Double): GeoBounds? {
  * the 1° tiles (like N30E079.hgt) the view actually reads: resolved to a file and reaching within [radiusM] of the
  * viewpoint. The coverage map shows these as "in use", so it never disagrees with what Home draws.
  */
-class ViewTerrain(val terrain: Terrain, val radiusM: Double, val packs: List<RegionPack>, val tiles: Set<String> = emptySet())
+/**
+ * [radiusM] is how far the view is worked out in any direction where terrain reaches (borrowed tiles can stretch it far in
+ * one direction). [rangeM] is how far it reaches all the way round: the largest radius of the packs made for this spot.
+ */
+class ViewTerrain(val terrain: Terrain, val radiusM: Double, val packs: List<RegionPack>, val tiles: Set<String> = emptySet(),
+                  val rangeM: Double = radiusM)
 
 /** Complete, validated packs are activated by a same-filesystem directory rename. */
 class RegionStore(internal val root: Path) {
@@ -186,7 +191,10 @@ class RegionStore(internal val root: Path) {
             val nearest = GeoPoint(point.latitude.coerceIn(lat.toDouble(), lat + 1.0), point.longitude.coerceIn(lon.toDouble(), lon + 1.0))
             Geography.distance(point, nearest) <= radius
         }
-        return ViewTerrain(terrain, radius, used.toList(), tiles)
+        // Only packs made for this spot (it lies in their observer area, as with a far view) cover every direction to their
+        // radius. A patch borrowed from a pack elsewhere reaches far in one direction only, so it never sets the range.
+        val range = used.filter { it.observerBounds.contains(point) }.maxOfOrNull { it.radiusM }?.coerceIn(active.radiusM, radius) ?: active.radiusM
+        return ViewTerrain(terrain, radius, used.toList(), tiles, range)
     }
 
     /** [Horizon.limitM] from the ground at [point] in [pack] (or from the highest ground on Earth if it has none there). */

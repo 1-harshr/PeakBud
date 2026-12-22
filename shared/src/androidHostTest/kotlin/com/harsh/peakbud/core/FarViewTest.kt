@@ -144,6 +144,8 @@ class FarViewTest {
         // No fixed range: the view reaches the farthest corner of the borrowed tiles.
         val corner = listOf(GeoPoint(28.0, 85.0), GeoPoint(29.0, 85.0), GeoPoint(30.0, 83.0), GeoPoint(30.0, 84.0)).maxOf { Geography.distance(origin, it) }
         assertEquals(corner, view.radiusM, 1.0)
+        // All the way round, only the far view made for this spot counts: 120 km, not the borrowed corner.
+        assertEquals(120_000.0, view.rangeM, 0.0)
         assertEquals(setOf(area.key, neighbour.key, ring.key), view.packs.map { it.key }.toSet())
         assertEquals(area.key, view.packs.first().key)
 
@@ -153,6 +155,15 @@ class FarViewTest {
         restarted.viewTerrain(area, origin, restarted.installed()).terrain.use {
             assertEquals(TerrainSample.Valid(300.0), it.sample(GeoPoint(28.5, 84.5)))
         }
+    }
+
+    @Test fun aPatchBorrowedFromAnotherAreaDoesNotStretchTheRange() = withRoot { _, store ->
+        val area = install(store, "area", mapOf("N28E083.hgt" to tile(3601, 100)), origin, oneDegree(28, 83))
+        install(store, "neighbour", mapOf("N28E084.hgt" to tile(3601, 200)), GeoPoint(28.5, 84.5), oneDegree(28, 84))
+        val view = store.viewTerrain(area, origin, store.installed())
+        view.terrain.close()
+        assertTrue(view.radiusM > area.radiusM)
+        assertEquals(area.radiusM, view.rangeM, 0.0)
     }
 
     @Test fun withNothingToBorrowTheViewIsTheAreasOwn() = withRoot { _, store ->
