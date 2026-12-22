@@ -12,6 +12,7 @@ import java.nio.file.Files
 import java.security.MessageDigest
 import java.util.zip.GZIPOutputStream
 import kotlin.math.*
+import okio.Path.Companion.toOkioPath
 import org.json.*
 import org.junit.Assert.*
 import org.junit.Test
@@ -49,6 +50,18 @@ class RegionCatalogTest {
                 for (lon in floor(b.getDouble("west") - margin).toInt()..floor(b.getDouble("east") + margin).toInt())
                     assertTrue("${region.id} missing terrain", "terrain/${HgtTerrain.tileName(lat, lon)}" in expected)
         }
+    }
+
+    /** Every shipped manifest must pass the installer's own checks, or Download fails before fetching anything. */
+    @Test fun everyShippedManifestPassesTheInstallersValidation() {
+        val root = Files.createTempDirectory("peakbud-manifest-test").toFile()
+        try {
+            val store = RegionStore(root.resolve("installed"))
+            loadCatalog { assets.resolve(it).inputStream() }.forEach { region ->
+                val parsed = runCatching { store.parse(region.manifest, root.resolve(region.id).toOkioPath()) }
+                assertTrue("${region.id} manifest rejected: ${parsed.exceptionOrNull()}", parsed.isSuccess)
+            }
+        } finally { root.deleteRecursively() }
     }
 
     private fun fixture(block: (File, RegionStore, CatalogRegion, RegionDownloader, Map<String, ByteArray>, () -> Int) -> Unit) {
