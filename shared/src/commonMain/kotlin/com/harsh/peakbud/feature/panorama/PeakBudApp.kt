@@ -83,8 +83,10 @@ fun PeakBudApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, rea
     val cameraTab = tab == 0
     // Full screen hides navigation but keeps position metadata and an explicit exit control.
     var immersive by rememberSaveable { mutableStateOf(false) }
+    // Switching tab leaves full screen; rotating (which recreates the screen) keeps it.
+    var fullScreenTabShown by rememberSaveable { mutableIntStateOf(tab) }
     LaunchedEffect(tab) {
-        immersive = false
+        if (tab != fullScreenTabShown) { immersive = false; fullScreenTabShown = tab }
         Telemetry.screen(listOf("camera", "home", "peaks", "regions")[tab])
     }
     PlatformBackHandler(enabled = immersive) { immersive = false }
@@ -157,7 +159,9 @@ fun PeakBudApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, rea
     var locationDetails by rememberSaveable { mutableStateOf(false) }
     // Light status-bar icons over the camera, dark ones over the paper background.
     val lightChrome = !cameraTab && MaterialTheme.colorScheme.background.luminance() > .5f
-    SystemBarsEffect(lightChrome, immersive = cameraTab && immersive)
+    // Camera and Home both have a full-screen mode: system bars, header and tab bar give way to the view.
+    val fullScreen = fullScreenTab(tab, immersive)
+    SystemBarsEffect(lightChrome, immersive = fullScreen)
     Box(Modifier.fillMaxSize().background(if (cameraTab) Color.Black else MaterialTheme.colorScheme.background)) {
         // Space the floating tab bar occupies above the system navigation bar.
         // Portrait: floating bar at the bottom. Landscape: a vertical rail on the left so the scene keeps its height.
@@ -166,6 +170,8 @@ fun PeakBudApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, rea
             else TrailSize.bottomBarClearance + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         if (cameraTab) CameraTab(state, model, cameraFov, barSpace, railSpace, compact, immersive, onImmersive = { immersive = it }, onFov = { cameraFov = it },
             onRegions = { tab = 3 }, onGps = ::gps, onSettings = { settings = true }, onPeak = { selectedPeak = it })
+        else if (tab == 1 && fullScreen) PanoramaPanel(state, model, Modifier.fillMaxSize(), { tab = 3 }, ::gps, { manual = true },
+            fullScreen = true, onFullScreen = { immersive = it }) { selectedPeak = it }
         else Column(Modifier.fillMaxSize().statusBarsPadding().padding(start = railSpace).padding(horizontal = TrailSpace.lg).padding(bottom = if (tab == 1 || compact) barSpace else TrailSpace.none),
             verticalArrangement = Arrangement.spacedBy(if (compact) TrailSpace.sm else TrailSpace.md)) {
             AppHeader(compact, when (tab) {
@@ -205,7 +211,8 @@ fun PeakBudApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, rea
                 // The bearing is on the skyline's compass ruler and location detail sits behind the header, so the skyline
                 // gets the whole height.
                 1 -> Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(if (compact) TrailSpace.xs else TrailSpace.sm)) {
-                    PanoramaPanel(state, model, Modifier.fillMaxWidth().weight(1f), { tab = 3 }, ::gps, { manual = true }) { selectedPeak = it }
+                    PanoramaPanel(state, model, Modifier.fillMaxWidth().weight(1f), { tab = 3 }, ::gps, { manual = true },
+                        onFullScreen = { immersive = it }) { selectedPeak = it }
                     // Simple mode keeps Home to the skyline itself: no secondary notes under it.
                     if (!state.noRegion && !state.preferences.simpleMode) HomeNotes(state)
                 }
@@ -219,11 +226,11 @@ fun PeakBudApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, rea
                 }
             }
         }
-        if (compact) AnimatedVisibility(!(cameraTab && immersive), Modifier.align(Alignment.CenterStart),
+        if (compact) AnimatedVisibility(!fullScreen, Modifier.align(Alignment.CenterStart),
             enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.slideInHorizontally { -it / 2 },
             exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.slideOutHorizontally { -it / 2 }) {
             TabRail(tab, cameraTab, { tab = it }, Modifier.displayCutoutPadding().padding(start = TrailSpace.sm))
-        } else AnimatedVisibility(!(cameraTab && immersive), Modifier.align(Alignment.BottomCenter),
+        } else AnimatedVisibility(!fullScreen, Modifier.align(Alignment.BottomCenter),
             enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.slideInVertically { it / 2 },
             exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.slideOutVertically { it / 2 }) {
             FloatingTabBar(tab, cameraTab, { tab = it }, Modifier.navigationBarsPadding().padding(bottom = TrailSpace.md))
@@ -719,7 +726,7 @@ private fun LocationDetailsDialog(state: PanoramaState, onLocate: () -> Unit, on
 
 @Composable
 private fun PanoramaPanel(state: PanoramaState, model: PanoramaViewModel, modifier: Modifier, onRegions: () -> Unit, onGps: () -> Unit,
-                          onViewpoint: () -> Unit, onPeak: (PeakView) -> Unit) {
+                          onViewpoint: () -> Unit, fullScreen: Boolean = false, onFullScreen: (Boolean) -> Unit = {}, onPeak: (PeakView) -> Unit) {
     val strings = rememberTrailStrings()
     var info by rememberSaveable { mutableStateOf(false) }
     // The canvas is recorded into a layer so Share can save exactly what is on screen.
@@ -732,7 +739,9 @@ private fun PanoramaPanel(state: PanoramaState, model: PanoramaViewModel, modifi
             platform.formatDate(currentTimeMillis())).joinToString(" · ")
         scope.launch { runCatching { platform.shareImage(layer.toImageBitmap(), caption) }.onFailure { Telemetry.error("share view", it) } }
     }
-    Card(modifier, shape = MaterialTheme.shapes.large) {
+    // Full screen: the same skyline edge to edge on all four sides (cutouts included), square corners, behind hidden
+    // system bars; only the overlay buttons keep clear of cutouts and system-bar areas.
+    Card(modifier, shape = if (fullScreen) androidx.compose.ui.graphics.RectangleShape else MaterialTheme.shapes.large) {
         Box(Modifier.fillMaxSize()) {
             // Drag turns the view, pinch zooms (replaces the old Width slider).
             PanoramaCanvas(state, Modifier.fillMaxSize().drawWithContent { layer.record { this@drawWithContent.drawContent() }; drawLayer(layer) }, model::pan, onPeak, onZoom = model::zoomBy,
@@ -741,8 +750,12 @@ private fun PanoramaPanel(state: PanoramaState, model: PanoramaViewModel, modifi
             // Two round map-style buttons for the modes people switch often (locate me, follow the phone's direction),
             // and one overflow for the occasional actions. All three stack in the bottom-right corner, within thumb
             // reach and clear of the compass ruler along the top.
-            if (state.scene != null || !state.isDemo && !state.noRegion) Column(Modifier.align(Alignment.BottomEnd).padding(end = TrailSpace.sm, bottom = TrailCanvas.footerClearance + TrailSpace.xs),
+            if (state.scene != null || !state.isDemo && !state.noRegion) Column(Modifier.align(Alignment.BottomEnd).then(if (fullScreen) Modifier.windowInsetsPadding(WindowInsets.safeDrawing) else Modifier)
+                .padding(end = TrailSpace.sm, bottom = TrailCanvas.footerClearance + TrailSpace.xs),
                 verticalArrangement = Arrangement.spacedBy(TrailSpace.sm), horizontalAlignment = Alignment.CenterHorizontally) {
+                // Full screen on and off, as on the Camera tab; on top of the stack so it is easy to find.
+                if (state.scene != null) MapButton(if (fullScreen) Res.drawable.ic_fullscreen_exit else Res.drawable.ic_fullscreen,
+                    strings(if (fullScreen) Str.exit_full_screen else Str.enter_full_screen), active = false, small = true) { onFullScreen(!fullScreen) }
                 var more by remember { mutableStateOf(false) }
                 Box {
                     MapButton(Res.drawable.ic_more_vert, strings(Str.more_view_options), active = false, small = true) { more = true }
@@ -1329,3 +1342,6 @@ internal fun peakReason(peak: PeakView, strings: TrailStrings): String = when (p
 internal fun storageSize(bytes: Long, strings: TrailStrings): String = if (bytes >= 1_000_000_000)
     strings(Str.storage_gb, bytes / 1_000_000_000.0)
 else strings(Str.storage_mb, (bytes + 999_999) / 1_000_000)
+
+/** Whether [tab] shows full screen: Camera (0) and Home (1) have a full-screen mode; Peaks and Regions don't. */
+internal fun fullScreenTab(tab: Int, immersive: Boolean): Boolean = immersive && (tab == 0 || tab == 1)
