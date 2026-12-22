@@ -49,6 +49,12 @@ fun PanoramaCanvas(state: PanoramaState, modifier: Modifier, onPan: (Double) -> 
     val select by rememberUpdatedState(onPeak)
     val zoom by rememberUpdatedState(onZoom)
     val dragged by rememberUpdatedState(onDragged)
+    // Tap on the landscape (not a pin): the ridge under the finger and how far away it is, for a few seconds.
+    var ridge by remember(state.scene) { mutableStateOf<com.harsh.peakbud.core.projection.RidgePick.Ridge?>(null) }
+    LaunchedEffect(ridge) { if (ridge != null) { kotlinx.coroutines.delay(RIDGE_LABEL_MS); ridge = null } }
+    // Screen position to (bearing, angle up), written while drawing so a tap reads the frame that is on screen.
+    val unproject = remember { arrayOfNulls<(Offset) -> Pair<Double, Double>>(1) }
+    val tapSlopDeg = remember { doubleArrayOf(0.0) }
     // A viewport fraction preserves the framing across layout and orientation changes.
     var verticalOffset by rememberSaveable(state.activePack?.key, state.isDemo) { mutableFloatStateOf(0f) }
     // Following the phone's direction also follows its tilt while it is held up (TiltFollow), if the setting is on.
@@ -102,7 +108,13 @@ fun PanoramaCanvas(state: PanoramaState, modifier: Modifier, onPan: (Double) -> 
             }
             if (zoomBy != 1f) zoom(zoomBy)
         } }
-        .pointerInput(Unit) { detectTapGestures { point -> hits.lastOrNull { it.first.contains(point) }?.let { select(it.second) } } }
+        .pointerInput(Unit) { detectTapGestures { point ->
+            val pin = hits.lastOrNull { it.first.contains(point) }
+            if (pin != null) { ridge = null; select(pin.second); return@detectTapGestures }
+            val scene = currentState.scene
+            val (bearing, angle) = unproject[0]?.invoke(point) ?: return@detectTapGestures
+            ridge = scene?.let { com.harsh.peakbud.core.projection.RidgePick.at(it.horizon, it.depth, bearing, angle, tapSlopDeg[0]) }
+        } }
     ) {
         val w = size.width
         val h = size.height
@@ -132,6 +144,8 @@ fun PanoramaCanvas(state: PanoramaState, modifier: Modifier, onPan: (Double) -> 
         fun project(b: Double, e: Double) = PanoramaProjector.project(b, 0.0, heading, 0.0, w, h, state.fov).let {
             com.harsh.peakbud.core.projection.ScreenPoint(it.x, ((topY + bottomY) / 2 + offsetPx - (e - centreDeg) * pxPerDeg).toFloat())
         }
+        unproject[0] = { p -> (heading + (p.x - w / 2) / w * state.fov) to (centreDeg + ((topY + bottomY) / 2 + offsetPx - p.y) / pxPerDeg) }
+        tapSlopDeg[0] = TrailSpace.md.toPx() / pxPerDeg
         val axisMetrics = text.metrics(type.axisPx)
         val axisHeight = axisMetrics.descent - axisMetrics.ascent
         val axisBaseline = TrailSpace.md.toPx() + TrailSpace.xs.toPx() - axisMetrics.ascent
@@ -254,6 +268,8 @@ fun PanoramaCanvas(state: PanoramaState, modifier: Modifier, onPan: (Double) -> 
             occupied += hit
             hits += hit to pin.item
         }
+        ridge?.let { r -> drawRidgeDistance(project(r.bearingDeg, r.elevationDeg), strings(Str.ridge_distance, distance(r.distanceM, state, strings)),
+            text, type.axisPx, palette.labelSurface, palette.labelText, palette.leader, w, occupied) }
         // Simple UI: faint compass letters along the top at their true bearings, skipped where a label or the rail is.
         val quiet = chrome.eyeLine
         if (chrome.compassLetters && quiet != null && state.scene != null) {
@@ -328,4 +344,28 @@ internal fun rememberMinuteClock(): Long {
     var now by remember { mutableLongStateOf(currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(60_000 - currentTimeMillis() % 60_000); now = currentTimeMillis() } }
     return now
+}
+
+/** How long a tapped ridge's distance stays on screen. */
+private const val RIDGE_LABEL_MS = 4_000L
+
+/** A dot on the tapped crest with a small "18 km away" card just above it, kept inside the view. */
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawRidgeDistance(point: com.harsh.peakbud.core.projection.ScreenPoint, label: String,
+    text: com.harsh.peakbud.ui.theme.CanvasText, px: Float, surface: Color, onSurface: Color, ring: Color, w: Float, occupied: List<Rect>) {
+    if (point.x !in 0f..w) return
+    val m = text.metrics(px)
+    val padX = TrailSpace.sm.toPx(); val padY = TrailSpace.xs.toPx()
+    val boxW = text.width(label, px) + padX * 2; val boxH = m.descent - m.ascent + padY * 2
+    val left = (point.x - boxW / 2).coerceIn(TrailSpace.xs.toPx(), w - boxW - TrailSpace.xs.toPx())
+    val r = TrailSpace.xs.toPx() * 1.6f
+    // Above the crest, or below it where that would cover a peak's label.
+    val above = point.y - TrailSpace.md.toPx() - boxH
+    val clear = occupied.none { it.overlaps(Rect(left, above, left + boxW, above + boxH)) }
+    val top = if (clear) above else point.y + TrailSpace.md.toPx()
+    drawCircle(surface, r, Offset(point.x, point.y))
+    drawCircle(ring, r, Offset(point.x, point.y), style = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx()))
+    if (clear) drawLine(ring, Offset(point.x, point.y - r), Offset(point.x, top + boxH), 1.dp.toPx())
+    else drawLine(ring, Offset(point.x, point.y + r), Offset(point.x, top), 1.dp.toPx())
+    drawRoundRect(surface, Offset(left, top), androidx.compose.ui.geometry.Size(boxW, boxH), androidx.compose.ui.geometry.CornerRadius(boxH / 2))
+    text.draw(this, label, left + padX, top + padY - m.ascent, px, onSurface)
 }

@@ -27,6 +27,8 @@ class TerrainEngine {
         val bandAngles = List(bandStarts.size) { FloatArray(count) { Float.NaN } }
         // Where a band's highest terrain is its last sample, the slope continues across the boundary: not a ridge.
         val bandEdges = List(bandStarts.size) { BooleanArray(count) }
+        // How far each band's crest is, so a tap on a layer can say exactly how far that ridge is.
+        val bandDistances = List(bandStarts.size) { FloatArray(count) { Float.NaN } }
         val horizon = List(count) { index ->
             checkpoint()
             val bearing = index * 360.0 / count
@@ -37,6 +39,7 @@ class TerrainEngine {
             var band = 0
             var nextBandM = bandStarts.getOrNull(1) ?: Double.POSITIVE_INFINITY
             var bandHighest = Double.NEGATIVE_INFINITY
+            var bandHighestM = Double.NaN
             var bandLast = Double.NEGATIVE_INFINITY
             // Same near-field skip as the per-peak sight lines, so the drawn skyline never hides a peak judged visible.
             var d = max(terrain.resolutionM / 2, NEAR_SKIP_M)
@@ -45,16 +48,17 @@ class TerrainEngine {
                 while (d >= nextBandM) {
                     if (bandHighest.isFinite()) {
                         bandAngles[band][index] = toDegrees(atan(bandHighest)).toFloat()
+                        bandDistances[band][index] = bandHighestM.toFloat()
                         bandEdges[band][index] = bandLast >= bandHighest
                     }
-                    band++; bandHighest = Double.NEGATIVE_INFINITY; bandLast = Double.NEGATIVE_INFINITY
+                    band++; bandHighest = Double.NEGATIVE_INFINITY; bandHighestM = Double.NaN; bandLast = Double.NEGATIVE_INFINITY
                     nextBandM = bandStarts.getOrNull(band + 1) ?: Double.POSITIVE_INFINITY
                 }
                 when (val sample = terrain.sample(ray.pointAt(d))) {
                     is TerrainSample.Valid -> {
                         val slope = ray.slope(sample.heightM)
                         if (slope > highest) { highest = slope; distance = d }
-                        if (slope > bandHighest) bandHighest = slope
+                        if (slope > bandHighest) { bandHighest = slope; bandHighestM = d }
                         bandLast = slope
                     }
                     // Past the area's own coverage the view reaches only as far as downloaded terrain does.
@@ -64,7 +68,10 @@ class TerrainEngine {
                 // Draft skyline only. Named targets use a finer, independent ray.
                 d += max(terrain.resolutionM, d * 0.004)
             }
-            if (bandHighest.isFinite()) bandAngles[band][index] = toDegrees(atan(bandHighest)).toFloat()
+            if (bandHighest.isFinite()) {
+                bandAngles[band][index] = toDegrees(atan(bandHighest)).toFloat()
+                bandDistances[band][index] = bandHighestM.toFloat()
+            }
             HorizonSample(bearing, highest.takeIf { it.isFinite() }?.let { toDegrees(atan(it)) }, distance, complete)
         }
         // Tallest summits first (unknown heights last), so progressive results show the peaks people look for early.
@@ -72,7 +79,7 @@ class TerrainEngine {
             .filter { it.second in 1.0..settings.radiusM }
             .sortedWith(compareByDescending<Pair<Peak, Double>> { it.first.publishedHeightM ?: Double.NEGATIVE_INFINITY }.thenBy { it.second })
             .map { it.first }
-        val depth = DepthBands(bandStarts, bandAngles, bandEdges)
+        val depth = DepthBands(bandStarts, bandAngles, bandEdges, bandDistances)
         val views = ArrayList<PeakView>(candidates.size)
         var lastProgress = monotonicNanos()
         for (peak in candidates) {

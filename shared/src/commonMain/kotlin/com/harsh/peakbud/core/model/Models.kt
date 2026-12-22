@@ -92,8 +92,12 @@ data class MountainScene(val observer: Observer, val horizon: List<HorizonSample
  * Band [i] covers [startsM][i] up to the next start (the last band reaches the scene radius). The highest band at an
  * azimuth equals that azimuth's skyline angle. NaN where a band has no terrain (no data, or the sight line ended first).
  */
-class DepthBands(val startsM: List<Double>, private val angles: List<FloatArray>, private val edges: List<BooleanArray>? = null) {
-    init { require(startsM.size == angles.size && angles.map { it.size }.distinct().size <= 1 && (edges == null || edges.size == angles.size)) }
+class DepthBands(val startsM: List<Double>, private val angles: List<FloatArray>, private val edges: List<BooleanArray>? = null,
+                 private val distances: List<FloatArray>? = null) {
+    init { require(startsM.size == angles.size && angles.map { it.size }.distinct().size <= 1 && (edges == null || edges.size == angles.size)
+        && (distances == null || distances.size == angles.size)) }
+    /** How far away band [band]'s highest terrain (its crest) is at horizon sample [sample], in metres; null where unknown. */
+    fun crestDistanceM(band: Int, sample: Int): Double? = distances?.get(band)?.get(sample)?.takeIf { !it.isNaN() }?.toDouble()
     /**
      * Whether band [band]'s top at [sample] is a real ridge: false where the band's highest terrain is at its far edge,
      * i.e. one slope runs on across the band boundary. A crest line drawn there would be an artefact of the fixed bands.
@@ -108,7 +112,8 @@ class DepthBands(val startsM: List<Double>, private val angles: List<FloatArray>
     fun endM(band: Int, radiusM: Double): Double = startsM.getOrNull(band + 1) ?: radiusM
     override fun equals(other: Any?) = other is DepthBands && startsM == other.startsM &&
         angles.size == other.angles.size && angles.indices.all { angles[it].contentEquals(other.angles[it]) } &&
-        (edges == null) == (other.edges == null) && (edges == null || edges.indices.all { edges[it].contentEquals(other.edges!![it]) })
+        (edges == null) == (other.edges == null) && (edges == null || edges.indices.all { edges[it].contentEquals(other.edges!![it]) }) &&
+        (distances == null) == (other.distances == null) && (distances == null || distances.indices.all { distances[it].contentEquals(other.distances!![it]) })
     override fun hashCode() = 31 * startsM.hashCode() + angles.sumOf { it.contentHashCode() }
 
     companion object {
