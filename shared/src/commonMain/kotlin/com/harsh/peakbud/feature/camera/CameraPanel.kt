@@ -38,11 +38,13 @@ import com.harsh.peakbud.platform.rememberPermissionRequest
 /**
  * Live rear camera preview filling [modifier] (CameraX on Android, AVFoundation on iOS). Reports the calibrated lens
  * in preview pixels through [onLens] (null while not streaming) and status text through [onStatus] (null once
- * streaming). While [alignment] wants frames, hands it small upright frames mapped to preview pixels.
+ * streaming). While [alignment] wants frames, hands it small upright frames mapped to preview pixels. While streaming,
+ * sets [capture]'s frame grab: the frame as shown on screen, at the view's pixel size.
  */
 @Composable
 internal expect fun CameraPreview(modifier: Modifier, onLens: (CameraLens?) -> Unit, onStatus: (String?) -> Unit,
-                                  alignment: CameraAlignmentController?, rawPose: () -> CameraPose?, peaks: () -> List<PeakView>)
+                                  alignment: CameraAlignmentController?, rawPose: () -> CameraPose?, peaks: () -> List<PeakView>,
+                                  capture: PhotoCapture?)
 
 /** Camera permission is requested only by the explicit Enable camera action. */
 @Composable
@@ -50,7 +52,8 @@ fun CameraPanel(state: PanoramaState, modifier: Modifier, onRegions: () -> Unit,
                 fullScreen: Boolean = false, safeTop: androidx.compose.ui.unit.Dp = TrailSpace.none, safeBottom: androidx.compose.ui.unit.Dp = TrailSpace.none,
                 onBackgroundTap: () -> Unit = {}, onDragNudge: (Double) -> Unit = {}, onDragEnd: () -> Unit = {},
                 pose: CameraPose? = state.cameraPose, aligned: Boolean = false, hiddenPeaks: Set<String> = emptySet(),
-                alignment: CameraAlignmentController? = null, rawPose: () -> CameraPose? = { state.cameraPose }, onPeak: (PeakView) -> Unit) {
+                alignment: CameraAlignmentController? = null, rawPose: () -> CameraPose? = { state.cameraPose }, capture: PhotoCapture? = null,
+                onPeak: (PeakView) -> Unit) {
     val strings = rememberTrailStrings()
     val platform = LocalPlatformServices.current
     val owner = LocalLifecycleOwner.current
@@ -83,11 +86,12 @@ fun CameraPanel(state: PanoramaState, modifier: Modifier, onRegions: () -> Unit,
         lens == null -> strings(Str.this_phone_s_camera_can_t_place_labels_accurately_use_home_instead)
         else -> null
     }
+    SideEffect { capture?.labelsShown = notice == null }
     Box(modifier.onSizeChanged { viewport = it }.clipToBounds().background(Color.Black)) {
-        if (permission) CameraPreview(Modifier.fillMaxSize(), { lens = it }, { cameraStatus = it }, alignment, rawPose) { state.scene?.peaks.orEmpty() }
+        if (permission) CameraPreview(Modifier.fillMaxSize(), { lens = it }, { cameraStatus = it }, alignment, rawPose, { state.scene?.peaks.orEmpty() }, capture)
         if (permission && cameraStatus == null && state.followingCompass && pose != null && lens != null && com.harsh.peakbud.ui.simple.theme.LocalSceneChrome.current.levelHorizon)
             CameraHorizon(pose, lens!!, Modifier.fillMaxSize())
-        if (notice == null) CameraLabels(state, pose!!, aligned, hiddenPeaks, lens!!, Modifier.fillMaxSize(), safeTop, safeBottom, onBackgroundTap, onDragNudge, onDragEnd, onPeak)
+        if (notice == null) CameraLabels(state, pose!!, aligned, hiddenPeaks, lens!!, Modifier.fillMaxSize().recordLabels(capture), safeTop, safeBottom, onBackgroundTap, onDragNudge, onDragEnd, onPeak)
         else if (fullScreen) Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { onBackgroundTap() } }
             .pointerInput(Unit) { detectHorizontalDragGestures { change, _ -> change.consume() } })  // a swipe is not a tap
         if (notice != null) {
@@ -124,6 +128,7 @@ fun CameraPanel(state: PanoramaState, modifier: Modifier, onRegions: () -> Unit,
         if (notice == null && !fullScreen) Surface(Modifier.align(Alignment.BottomCenter).padding(TrailSpace.md), shape = MaterialTheme.shapes.small, color = TrailCameraColors.scrim, contentColor = Color.White) {
             Text(strings(Str.labels_off_use_nudge_labels_to_line_them_up), Modifier.padding(TrailSpace.sm), style = MaterialTheme.typography.labelSmall)
         }
+        if (capture != null) ShutterFlash(capture, Modifier.fillMaxSize())
     }
 }
 

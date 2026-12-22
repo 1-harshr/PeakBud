@@ -56,7 +56,14 @@ interface PlatformServices {
     fun openEmail(address: String, subject: String): Boolean
     /** Saves [image] with a caption strip and opens the share sheet. */
     suspend fun shareImage(image: ImageBitmap, caption: String)
+    /** Saves a finished camera photo to the phone's gallery (Photos on iOS); false when it could not. */
+    suspend fun savePhoto(image: ImageBitmap): Boolean = false
+    /** Opens the share sheet for a finished camera photo as it is (it carries its own footer). */
+    suspend fun sharePhoto(image: ImageBitmap, caption: String) = shareImage(image, caption)
 }
+
+/** A copy of [image] that can be drawn into an ordinary (software) canvas; Android's captured layers live on the GPU. */
+expect fun softwareCopy(image: ImageBitmap): ImageBitmap
 
 enum class AppPermission { LOCATION, CAMERA }
 

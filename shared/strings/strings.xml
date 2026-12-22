@@ -458,4 +458,10 @@
     <string name="trek_far_detail">Name peaks up to %1$s away · about %2$s more</string>
     <string name="trek_download">Download · %1$s</string>
     <string name="no_treks_match">No treks match \"%1$s\".</string>
+    <string name="take_photo">Take photo</string>
+    <string name="share_photo">Share photo</string>
+    <string name="photo_saved">Saved to your photos</string>
+    <string name="photo_not_saved">Couldn\'t save. Tap the photo to share it</string>
+    <string name="photo_failed">Couldn\'t take the photo</string>
+    <string name="photo_when">%1$s · %2$s</string>
 </resources>
