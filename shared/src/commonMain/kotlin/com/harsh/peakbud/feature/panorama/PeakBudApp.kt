@@ -195,7 +195,7 @@ fun PeakBudApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, rea
             verticalArrangement = Arrangement.spacedBy(if (compact) TrailSpace.sm else TrailSpace.md)) {
             AppHeader(compact, when (tab) { 1 -> headerStatus(state, strings); 2 -> strings(Str.peaks); else -> strings(Str.regions) }, when (tab) {
                 2 -> if (state.noRegion) strings(Str.peaks_pick_a_hiking_area_to_start) else if (state.isDemo) strings(Str.peaks_demo_landscape)
-                    else if (state.preferences.simpleMode) strings(Str.peaks_in_view_from_here) else strings(Str.peaks_within_km_of_this_spot , roundedDistance(state.scene?.radiusM ?: state.activePack?.radiusM ?: 0.0, state, strings))
+                    else if (state.preferences.simpleMode) strings(Str.peaks_in_view_from_here) else strings(Str.peaks_within_km_of_this_spot , roundedDistance(viewRange(state) ?: 0.0, state, strings))
                 3 -> strings(Str.hiking_areas_download_once_works_offline)
                 else -> homeSubtitle
             }, onContext = if (home && !state.noRegion && !state.isDemo) ({ locationDetails = true }) else null, modifier = margins,
@@ -939,7 +939,7 @@ private fun homeSubtitle(state: PanoramaState): String? {
     }
     if (state.noRegion) return null
     val range = if (state.isDemo) strings(Str.demo_landscape)
-        else (state.scene?.radiusM ?: state.activePack?.radiusM)?.let { strings(Str.peaks_up_to, wholeDistance(it, state, strings)) }
+        else viewRange(state)?.let { strings(Str.peaks_up_to, wholeDistance(it, state, strings)) }
     val note = if (state.preferences.simpleMode) null else listOfNotNull(
         state.compassStatus,
         state.scene?.horizon?.count { !it.complete }?.takeIf { it > 0 }?.let { strings(Str.some_directions_have_no_map_data_so_peaks_there_may_be_missing) },
@@ -1393,12 +1393,23 @@ private fun SettingSlider(title: String, value: String, current: Float, range: C
 }
 
 /** Where the phone is right now: a place name when online, otherwise coordinates. */
+/**
+ * How far peaks are named all the way round: the packs made for this spot, not a far patch borrowed in one direction
+ * (that once read "Peaks up to 576 km" at Ghorepani).
+ */
+internal fun viewRange(state: PanoramaState): Double? = state.viewRangeM ?: state.activePack?.radiusM ?: state.scene?.radiusM
+
 internal fun currentPlace(state: PanoramaState, strings: TrailStrings): String {
     if (state.isDemo) return strings(Str.demo_landscape)
-    val fix = state.gpsFix ?: return if (state.followingGps) strings(Str.finding_your_location) else strings(Str.location_off)
+    // Not following the phone's location: the view is from the area's own spot (or one picked on the map), so name that
+    // area, not where the phone last was.
+    if (!state.followingGps) {
+        val area = state.activePack?.name ?: return strings(Str.location_off)
+        return state.scene?.observer?.groundHeightM?.let { strings(Str.place_with_height, area, height(it, state, strings)) } ?: area
+    }
+    val fix = state.gpsFix ?: return strings(Str.finding_your_location)
     val where = state.placeName ?: strings(Str.place_coordinates, kotlin.math.abs(fix.point.latitude),
         strings(if (fix.point.latitude >= 0) Str.n else Str.s), kotlin.math.abs(fix.point.longitude), strings(if (fix.point.longitude >= 0) Str.e else Str.w))
-    if (!state.followingGps) return strings(Str.last_known_place, where)
     // Height of the ground the view is worked out from, so the subtitle reads like a trail sign: "Dhanaulti · 2245 m".
     val ground = state.scene?.observer?.takeIf { Geography.distance(it.point, fix.point) < 500 }?.groundHeightM
     return ground?.let { strings(Str.place_with_height, where, height(it, state, strings)) } ?: where

@@ -214,7 +214,6 @@
     <string name="angle_down">%1$.1f° down</string>
     <string name="signed_angle">%1$s%2$.0f°</string>
     <string name="place_coordinates">%1$.4f° %2$s, %3$.4f° %4$s</string>
-    <string name="last_known_place">%1$s · last known</string>
     <string name="peak_reason_no_summit">There\'s no map data at the summit.</string>
     <string name="peak_reason_visible">Nothing in the landscape blocks it, though clouds or trees still might.</string>
     <string name="peak_reason_occluded">A closer ridge blocks your view of the summit.</string>
