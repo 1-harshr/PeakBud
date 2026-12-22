@@ -1,6 +1,13 @@
 package com.harsh.peakbud
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.window.ComposeUIViewController
+import com.harsh.peakbud.ui.splash.LaunchSplash
+import platform.Foundation.NSBundle
 import com.harsh.peakbud.platform.AppGraph
 import com.harsh.peakbud.platform.IosPlatformServices
 import com.harsh.peakbud.telemetry.Telemetry
@@ -21,5 +28,12 @@ fun MainViewController(): UIViewController {
     }
     check(previous == null) { "MainViewController() called twice" }
     AppGraph.install(IosPlatformServices())
-    return ComposeUIViewController { PeakBudRoot() }
+    val version = NSBundle.mainBundle.infoDictionary?.get("CFBundleShortVersionString") as? String ?: ""
+    return ComposeUIViewController {
+        var showSplash by remember { mutableStateOf(true) }
+        Box {
+            PeakBudRoot()
+            if (showSplash) LaunchSplash(version, onFinished = { showSplash = false })
+        }
+    }
 }
