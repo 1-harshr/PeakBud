@@ -141,9 +141,10 @@ fun PanoramaCanvas(state: PanoramaState, modifier: Modifier, onPan: (Double) -> 
         val compassLabels = mutableListOf<Rect>()
         val elevationLabels = mutableListOf<Pair<Float, String>>()
         // Finer angle lines when heights are stretched, so they keep marking true angles at a readable spacing.
-        // Pick the smallest of 2/5/10/20° steps that keeps lines at least ~56 dp apart on screen.
+        // Pick the smallest of 2/5/10/20° steps that keeps lines well apart on screen (about 120 dp), so the grid stays a
+        // faint reference rather than a ruled page.
         val gridPxPerDeg = abs(project(heading, 1.0).y - project(heading, 0.0).y)
-        val stepDeg = listOf(.5, 1.0, 2.0, 5.0, 10.0, 20.0).firstOrNull { it * gridPxPerDeg >= TrailSpace.section.toPx() + TrailSpace.sm.toPx() } ?: 20.0
+        val stepDeg = listOf(.5, 1.0, 2.0, 5.0, 10.0, 20.0).firstOrNull { it * gridPxPerDeg >= TrailSpace.section.toPx() * 2.5f } ?: 20.0
         var angleIndex = (-20 / stepDeg).toInt()
         while (angleIndex * stepDeg <= 40) {
             val angle = angleIndex * stepDeg; angleIndex++
@@ -224,7 +225,7 @@ fun PanoramaCanvas(state: PanoramaState, modifier: Modifier, onPan: (Double) -> 
             if (horizonY in compassBand..(h - footerClearance)) drawLevelHorizon(
                 com.harsh.peakbud.core.projection.ScreenLine(com.harsh.peakbud.core.projection.ScreenPoint(0f, horizonY),
                     com.harsh.peakbud.core.projection.ScreenPoint(w, horizonY)), palette.axis, palette.labelSurface,
-                strings(Str.level_horizon), type.axisPx, text)
+                strings(Str.level_horizon), type.axisPx, text, startInset = safeLeft)
         }
         if (w <= TrailCanvas.labelPadding.toPx() * 2) return@Canvas
         if (chrome.compassRuler) drawLine(palette.axis, Offset(w / 2, (TrailSpace.xxl).toPx()), Offset(w / 2, (TrailCanvas.compassBand + TrailSpace.sm).toPx()), (TrailSpace.xxs).toPx())
@@ -236,7 +237,7 @@ fun PanoramaCanvas(state: PanoramaState, modifier: Modifier, onPan: (Double) -> 
         } } }.filter { it.x in TrailCanvas.labelMargin.toPx()..(w - TrailCanvas.labelMargin.toPx()) && it.y in compassBand..(h - footerClearance) }
         // Same still pins as the camera: dot on the summit, vertical stick, tilted name/height pill.
         val style = PinStyle(stick = palette.leader, dot = palette.marker, nameSurface = palette.labelSurface, nameText = palette.labelText,
-            heightSurface = TrailCameraColors.pinHeight, heightText = Color.White)
+            heightSurface = TrailCameraColors.skylinePinHeight, heightText = Color.White)
         val textSize = type.detailPx * 1.05f; val pinTop = compassBand + TrailSpace.xs.toPx()
         chrome.simplePins?.let { colors ->
             // Simple UI: upright name cards instead of tilted name/height pills.
@@ -309,7 +310,8 @@ fun pinName(peak: PeakView, strings: TrailStrings): String = when (peak.visibili
 
 /** A maybe-visible peak gets an amber dot and height with a dashed stick; the focused peak gets a ring. */
 fun pinStyleFor(peak: PeakView, base: PinStyle, focused: Boolean): PinStyle =
-    (if (peak.visibility == Visibility.UNCERTAIN) base.copy(dot = TrailCameraColors.uncertain, heightSurface = TrailCameraColors.uncertain,
+    (if (peak.visibility == Visibility.UNCERTAIN) base.copy(dot = TrailCameraColors.uncertain,
+        heightSurface = if (base.heightSurface == TrailCameraColors.skylinePinHeight) TrailCameraColors.skylineUncertain else TrailCameraColors.uncertain,
         heightText = TrailCameraColors.onUncertain, dashedStick = true) else base)
         .let { if (focused) it.copy(ring = TrailCameraColors.focusRing) else it }
 

@@ -158,12 +158,24 @@ fun PeakBudApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, rea
         if (!hasLocation()) requestLocation() else model.startGps()
     }
     var locationDetails by rememberSaveable { mutableStateOf(false) }
+    // The skyline is recorded into a layer so Share (in Home's menu) saves exactly what is on screen.
+    val viewLayer = androidx.compose.ui.graphics.rememberGraphicsLayer()
+    var homeInfo by rememberSaveable { mutableStateOf(false) }
+    fun shareView() {
+        Telemetry.event("share_view")
+        val caption = listOf(strings(Str.app_name), currentPlace(state, strings), strings(Str.bearing_with_cardinal, state.heading.toInt(), cardinal(state.heading, strings)),
+            platform.formatDate(currentTimeMillis())).joinToString(" · ")
+        scope.launch { runCatching { platform.shareImage(viewLayer.toImageBitmap(), caption) }.onFailure { Telemetry.error("share view", it) } }
+    }
+    val homeSubtitle = homeSubtitle(state)
     // Light status-bar icons over the camera, dark ones over the paper background.
     val lightChrome = !cameraTab && MaterialTheme.colorScheme.background.luminance() > .5f
     // Camera and Home both have a full-screen mode: system bars, header and tab bar give way to the view.
     val fullScreen = fullScreenTab(tab, immersive)
     SystemBarsEffect(lightChrome, immersive = fullScreen)
-    Box(Modifier.fillMaxSize().background(if (cameraTab) Color.Black else MaterialTheme.colorScheme.background)) {
+    // Home's header sits on the top of the sky, so the view seems to fill the screen with no seam under the header.
+    val homeSky = LocalTrailSceneColors.current.skyTop
+    Box(Modifier.fillMaxSize().background(if (cameraTab) Color.Black else if (tab == 1 && !state.noRegion) homeSky else MaterialTheme.colorScheme.background)) {
         // Space the floating tab bar occupies above the system navigation bar.
         // Portrait: floating bar at the bottom. Landscape: a vertical rail on the left so the scene keeps its height.
         val railSpace = if (compact) TrailSize.tabWidth + TrailSpace.lg + WindowInsets.displayCutout.asPaddingValues().calculateLeftPadding(androidx.compose.ui.unit.LayoutDirection.Ltr) else TrailSpace.none
@@ -171,19 +183,24 @@ fun PeakBudApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, rea
             else TrailSize.bottomBarClearance + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         if (cameraTab) CameraTab(state, model, cameraFov, barSpace, railSpace, compact, immersive, onImmersive = { immersive = it }, onFov = { cameraFov = it },
             onRegions = { tab = 3 }, onGps = ::gps, onSettings = { settings = true }, onPeak = { selectedPeak = it })
-        else if (tab == 1 && fullScreen) PanoramaPanel(state, model, Modifier.fillMaxSize(), { tab = 3 }, ::gps, { manual = true },
-            fullScreen = true, onFullScreen = { immersive = it }) { selectedPeak = it }
-        else Column(Modifier.fillMaxSize().statusBarsPadding().padding(start = railSpace).padding(horizontal = TrailSpace.lg).padding(bottom = if (tab == 1 || compact) barSpace else TrailSpace.none),
+        else if (tab == 1 && fullScreen) PanoramaPanel(state, model, viewLayer, Modifier.fillMaxSize(), { tab = 3 }, ::gps, { manual = true },
+            onShare = ::shareView, onInfo = { homeInfo = true }, fullScreen = true, onFullScreen = { immersive = it }) { selectedPeak = it }
+        else {
+        // Home: the skyline runs edge to edge and under the tab bar; only the header and notices keep the side margins.
+        val home = tab == 1
+        val margins = Modifier.padding(horizontal = if (home) TrailSpace.lg else TrailSpace.none)
+        Column(Modifier.fillMaxSize().statusBarsPadding().padding(start = railSpace).padding(horizontal = if (home) TrailSpace.none else TrailSpace.lg)
+            .padding(bottom = if (!home && compact) barSpace else TrailSpace.none),
             verticalArrangement = Arrangement.spacedBy(if (compact) TrailSpace.sm else TrailSpace.md)) {
-            AppHeader(compact, when (tab) {
+            AppHeader(compact, when (tab) { 1 -> headerStatus(state, strings); 2 -> strings(Str.peaks); else -> strings(Str.regions) }, when (tab) {
                 2 -> if (state.noRegion) strings(Str.peaks_pick_a_hiking_area_to_start) else if (state.isDemo) strings(Str.peaks_demo_landscape)
                     else if (state.preferences.simpleMode) strings(Str.peaks_in_view_from_here) else strings(Str.peaks_within_km_of_this_spot , roundedDistance(state.scene?.radiusM ?: state.activePack?.radiusM ?: 0.0, state, strings))
                 3 -> strings(Str.hiking_areas_download_once_works_offline)
-                else -> headerStatus(state, strings)
-            }, contextIcon = if (tab == 1) Res.drawable.ic_my_location else null,
-                onContext = if (tab == 1 && !state.noRegion && !state.isDemo) ({ locationDetails = true }) else null) { settings = true }
+                else -> homeSubtitle
+            }, onContext = if (home && !state.noRegion && !state.isDemo) ({ locationDetails = true }) else null, modifier = margins,
+                actions = { if (home && (state.scene != null || !state.isDemo && !state.noRegion)) HomeMenu(state, onShare = ::shareView, onViewpoint = { manual = true }, onInfo = { homeInfo = true }) }) { settings = true }
             state.message?.let { message ->
-                Surface(color = MaterialTheme.colorScheme.errorContainer, contentColor = MaterialTheme.colorScheme.onErrorContainer, shape = MaterialTheme.shapes.medium) {
+                Surface(modifier = margins, color = MaterialTheme.colorScheme.errorContainer, contentColor = MaterialTheme.colorScheme.onErrorContainer, shape = MaterialTheme.shapes.medium) {
                     Row(Modifier.padding(start = TrailSpace.lg, top = TrailSpace.xxs, bottom = TrailSpace.xxs), verticalAlignment = Alignment.CenterVertically) {
                         Text(message, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
                         TextButton(onClick = model::clearMessage) { Text(strings(Str.dismiss)) }
@@ -191,7 +208,7 @@ fun PeakBudApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, rea
                 }
             }
             state.switchedFrom?.let { _ ->
-                Surface(color = MaterialTheme.colorScheme.secondaryContainer, contentColor = MaterialTheme.colorScheme.onSecondaryContainer, shape = MaterialTheme.shapes.medium) {
+                Surface(modifier = margins, color = MaterialTheme.colorScheme.secondaryContainer, contentColor = MaterialTheme.colorScheme.onSecondaryContainer, shape = MaterialTheme.shapes.medium) {
                     Row(Modifier.padding(start = TrailSpace.lg, top = TrailSpace.xxs, bottom = TrailSpace.xxs), verticalAlignment = Alignment.CenterVertically) {
                         Text(strings(Str.switched_area, state.activePack?.name.orEmpty()), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
                         TextButton(onClick = model::undoAutoSwitch) { Text(strings(Str.undo)) }
@@ -200,7 +217,7 @@ fun PeakBudApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, rea
                 }
             }
             if (tab == 1) state.farOffer?.let { offer ->
-                Surface(color = MaterialTheme.colorScheme.secondaryContainer, contentColor = MaterialTheme.colorScheme.onSecondaryContainer, shape = MaterialTheme.shapes.medium) {
+                Surface(modifier = margins, color = MaterialTheme.colorScheme.secondaryContainer, contentColor = MaterialTheme.colorScheme.onSecondaryContainer, shape = MaterialTheme.shapes.medium) {
                     Row(Modifier.padding(start = TrailSpace.lg, top = TrailSpace.xxs, bottom = TrailSpace.xxs), verticalAlignment = Alignment.CenterVertically) {
                         Text(strings(Str.far_offer, wholeDistance(offer.reachM, state, strings), storageSize(offer.downloadBytes, strings)), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
                         TextButton(onClick = { model.extendView(offer) }, enabled = state.importing == null) { Text(strings(Str.extend_view_action)) }
@@ -211,12 +228,8 @@ fun PeakBudApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, rea
             when (tab) {
                 // The bearing is on the skyline's compass ruler and location detail sits behind the header, so the skyline
                 // gets the whole height.
-                1 -> Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(if (compact) TrailSpace.xs else TrailSpace.sm)) {
-                    PanoramaPanel(state, model, Modifier.fillMaxWidth().weight(1f), { tab = 3 }, ::gps, { manual = true },
-                        onFullScreen = { immersive = it }) { selectedPeak = it }
-                    // Simple mode keeps Home to the skyline itself: no secondary notes under it.
-                    if (!state.noRegion && !state.preferences.simpleMode) HomeNotes(state)
-                }
+                1 -> PanoramaPanel(state, model, viewLayer, Modifier.fillMaxWidth().weight(1f), { tab = 3 }, ::gps, { manual = true },
+                    onShare = ::shareView, onInfo = { homeInfo = true }, bottomInset = barSpace, onFullScreen = { immersive = it }) { selectedPeak = it }
                 2 -> PeakList(state, Modifier.weight(1f), barSpace) { selectedPeak = it }
                 3 -> {
                     val cell = state.gpsFix?.point?.let { (it.latitude * 100).toInt() to (it.longitude * 100).toInt() }
@@ -226,6 +239,7 @@ fun PeakBudApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, rea
                     model::discardDownload, { downloadArea = true }, { coverageMap = true }, simple = state.preferences.simpleMode, onTrek = { trekDialog = it }) { extendPack = it }
                 }
             }
+        }
         }
         if (compact) AnimatedVisibility(!fullScreen, Modifier.align(Alignment.CenterStart),
             enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.slideInHorizontally { -it / 2 },
@@ -237,6 +251,7 @@ fun PeakBudApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, rea
             FloatingTabBar(tab, cameraTab, { tab = it }, Modifier.navigationBarsPadding().padding(bottom = TrailSpace.md))
         }
     }
+    if (homeInfo) HomeInfoDialog(state.preferences.simpleMode) { homeInfo = false }
     if (locationDetails) LocationDetailsDialog(state, onLocate = { locationDetails = false; gps() }) { locationDetails = false }
     if (manual) ViewpointDialog(state, { manual = false }) { point, ground -> model.manualViewpoint(point, ground); manual = false }
     if (coverageMap) CoverageMapScreen(state, model, onDelete = { deletePack = it }) { coverageMap = false }
@@ -529,27 +544,53 @@ private fun GlassPill(modifier: Modifier = Modifier, color: Color = TrailCameraC
     }
 }
 
+/**
+ * Screen title (on Home, the place) with one quiet line under it, an optional menu and Settings. No logo tile or
+ * tinted buttons: the view, not the chrome, is what people look at.
+ */
 @Composable
-private fun AppHeader(compact: Boolean, context: String, contextIcon: DrawableResource? = null, onContext: (() -> Unit)? = null, onSettings: () -> Unit) {
+private fun AppHeader(compact: Boolean, title: String, context: String?, onContext: (() -> Unit)? = null, modifier: Modifier = Modifier,
+                      actions: @Composable RowScope.() -> Unit = {}, onSettings: () -> Unit) {
     val strings = rememberTrailStrings()
-    Row(Modifier.fillMaxWidth().padding(top = if (compact) TrailSpace.xs else TrailSpace.md, bottom = TrailSpace.xxs), verticalAlignment = Alignment.CenterVertically) {
-        // Multicolour artwork: draw as an image, never tinted (a tint flattens it into a solid square).
-        Image(painterResource(Res.drawable.ic_logo_mark), contentDescription = null, modifier = Modifier.size(if (compact) TrailSpace.xxl else TrailSize.chip))
-        Spacer(Modifier.width(TrailSpace.md))
-        // On Home the place line opens Location details; the whole title block is the (48 dp tall) target.
+    Row(modifier.fillMaxWidth().padding(top = if (compact) TrailSpace.xs else TrailSpace.sm, bottom = TrailSpace.xxs), verticalAlignment = Alignment.CenterVertically) {
+        // On Home the title block opens Location details; the whole block is the (48 dp tall) target.
         Column(Modifier.weight(1f).heightIn(min = TrailSize.touchTarget).clip(MaterialTheme.shapes.small)
             .then(if (onContext != null) Modifier.clickable(onClickLabel = strings(Str.location_details), role = Role.Button, onClick = onContext) else Modifier),
             verticalArrangement = Arrangement.Center) {
-            Text(strings(Str.app_name), style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onBackground)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                contextIcon?.let { Icon(painterResource(it), null, Modifier.padding(end = TrailSpace.xs).size(TrailSize.iconSmall), tint = MaterialTheme.colorScheme.primary) }
-                Text(context, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (onContext != null) Icon(painterResource(Res.drawable.ic_expand_more), null, Modifier.size(TrailSize.iconSmall), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(title, Modifier.weight(1f, fill = false), style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onBackground, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (onContext != null) Icon(painterResource(Res.drawable.ic_expand_more), null, Modifier.padding(start = TrailSpace.xxs).size(TrailSize.iconMedium), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            if (!context.isNullOrBlank()) Text(context, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        FilledTonalIconButton(onClick = onSettings, colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)) {
-            Icon(painterResource(Res.drawable.ic_settings), contentDescription = strings(Str.settings))
-        }
+        actions()
+        IconButton(onClick = onSettings) { Icon(painterResource(Res.drawable.ic_settings), contentDescription = strings(Str.settings), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+    }
+}
+
+/** Home's occasional actions (share, choose a spot, what the view shows), kept out of the view itself. */
+@Composable
+private fun HomeMenu(state: PanoramaState, onShare: () -> Unit, onViewpoint: () -> Unit, onInfo: () -> Unit) {
+    val strings = rememberTrailStrings()
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { open = true }) { Icon(painterResource(Res.drawable.ic_more_vert), contentDescription = strings(Str.more_view_options), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+        ViewMenu(open, { open = false }, state, onShare, onViewpoint, onInfo)
+    }
+}
+
+@Composable
+private fun ViewMenu(open: Boolean, onClose: () -> Unit, state: PanoramaState, onShare: () -> Unit, onViewpoint: () -> Unit, onInfo: () -> Unit) {
+    val strings = rememberTrailStrings()
+    DropdownMenu(open, onClose, shape = MaterialTheme.shapes.medium, containerColor = MaterialTheme.colorScheme.surface) {
+        if (state.scene != null) DropdownMenuItem(text = { Text(strings(Str.share_view)) }, leadingIcon = { Icon(painterResource(Res.drawable.ic_share), null) },
+            onClick = { onClose(); onShare() })
+        if (!state.isDemo && !state.preferences.simpleMode) DropdownMenuItem(text = { Text(strings(Str.choose_spot)) }, leadingIcon = { Icon(painterResource(Res.drawable.ic_pin_drop), null) },
+            trailingIcon = if (!state.followingGps) ({ Icon(painterResource(Res.drawable.ic_check_circle), null, tint = MaterialTheme.colorScheme.primary) }) else null,
+            onClick = { onClose(); onViewpoint() })
+        DropdownMenuItem(text = { Text(strings(Str.home_info_title)) }, leadingIcon = { Icon(painterResource(Res.drawable.ic_info), null) },
+            onClick = { onClose(); onInfo() })
     }
 }
 
@@ -726,78 +767,78 @@ private fun LocationDetailsDialog(state: PanoramaState, onLocate: () -> Unit, on
         dismissButton = { if (!state.followingGps && !state.isDemo) TextButton(onClick = onLocate) { Text(strings(Str.use_my_location)) } })
 }
 
+/**
+ * The drawn skyline, edge to edge. On Home it carries one clear "Full screen" button and the two modes people switch
+ * often (follow the phone's direction, use my location); occasional actions live in the header menu. In full screen the
+ * same view fills the display, with exit, the menu and the two modes stacked in the corner.
+ */
 @Composable
-private fun PanoramaPanel(state: PanoramaState, model: PanoramaViewModel, modifier: Modifier, onRegions: () -> Unit, onGps: () -> Unit,
-                          onViewpoint: () -> Unit, fullScreen: Boolean = false, onFullScreen: (Boolean) -> Unit = {}, onPeak: (PeakView) -> Unit) {
+private fun PanoramaPanel(state: PanoramaState, model: PanoramaViewModel, layer: androidx.compose.ui.graphics.layer.GraphicsLayer, modifier: Modifier,
+                          onRegions: () -> Unit, onGps: () -> Unit, onViewpoint: () -> Unit, onShare: () -> Unit, onInfo: () -> Unit,
+                          fullScreen: Boolean = false, bottomInset: Dp = TrailSpace.none, onFullScreen: (Boolean) -> Unit = {}, onPeak: (PeakView) -> Unit) {
     val strings = rememberTrailStrings()
-    var info by rememberSaveable { mutableStateOf(false) }
-    // The canvas is recorded into a layer so Share can save exactly what is on screen.
-    val layer = androidx.compose.ui.graphics.rememberGraphicsLayer()
-    val scope = rememberCoroutineScope()
-    val platform = LocalPlatformServices.current
-    fun share() {
-        Telemetry.event("share_view")
-        val caption = listOf(strings(Str.app_name), currentPlace(state, strings), strings(Str.bearing_with_cardinal, state.heading.toInt(), cardinal(state.heading, strings)),
-            platform.formatDate(currentTimeMillis())).joinToString(" · ")
-        scope.launch { runCatching { platform.shareImage(layer.toImageBitmap(), caption) }.onFailure { Telemetry.error("share view", it) } }
-    }
-    // Full screen: the same skyline edge to edge on all four sides (cutouts included), square corners, behind hidden
-    // system bars; only the overlay buttons keep clear of cutouts and system-bar areas.
-    Card(modifier, shape = if (fullScreen) androidx.compose.ui.graphics.RectangleShape else MaterialTheme.shapes.large) {
-        Box(Modifier.fillMaxSize()) {
-            // Drag turns the view, pinch zooms (replaces the old Width slider).
-            PanoramaCanvas(state, Modifier.fillMaxSize().drawWithContent { layer.record { this@drawWithContent.drawContent() }; drawLayer(layer) }, model::pan, onPeak, onZoom = model::zoomBy,
-                dragHint = state.hintsSeen?.contains(com.harsh.peakbud.data.settings.Hint.DRAG_SKYLINE) == false,
-                onDragged = { model.markHintSeen(com.harsh.peakbud.data.settings.Hint.DRAG_SKYLINE) })
-            // Two round map-style buttons for the modes people switch often (locate me, follow the phone's direction),
-            // and one overflow for the occasional actions. All three stack in the bottom-right corner, within thumb
-            // reach and clear of the compass ruler along the top.
-            if (state.scene != null || !state.isDemo && !state.noRegion) Column(Modifier.align(Alignment.BottomEnd).then(if (fullScreen) Modifier.windowInsetsPadding(WindowInsets.safeDrawing) else Modifier)
-                .padding(end = TrailSpace.sm, bottom = TrailCanvas.footerClearance + TrailSpace.xs),
-                verticalArrangement = Arrangement.spacedBy(TrailSpace.sm), horizontalAlignment = Alignment.CenterHorizontally) {
-                // Full screen on and off, as on the Camera tab; on top of the stack so it is easy to find.
-                if (state.scene != null) MapButton(if (fullScreen) Res.drawable.ic_fullscreen_exit else Res.drawable.ic_fullscreen,
-                    strings(if (fullScreen) Str.exit_full_screen else Str.enter_full_screen), active = false, small = true) { onFullScreen(!fullScreen) }
-                var more by remember { mutableStateOf(false) }
-                Box {
-                    MapButton(Res.drawable.ic_more_vert, strings(Str.more_view_options), active = false, small = true) { more = true }
-                    DropdownMenu(more, { more = false }, shape = MaterialTheme.shapes.medium, containerColor = MaterialTheme.colorScheme.surface) {
-                        if (state.scene != null) DropdownMenuItem(text = { Text(strings(Str.share_view)) }, leadingIcon = { Icon(painterResource(Res.drawable.ic_share), null) },
-                            onClick = { more = false; share() })
-                        if (!state.isDemo && !state.preferences.simpleMode) DropdownMenuItem(text = { Text(strings(Str.choose_spot)) }, leadingIcon = { Icon(painterResource(Res.drawable.ic_pin_drop), null) },
-                            trailingIcon = if (!state.followingGps) ({ Icon(painterResource(Res.drawable.ic_check_circle), null, tint = MaterialTheme.colorScheme.primary) }) else null,
-                            onClick = { more = false; onViewpoint() })
-                        DropdownMenuItem(text = { Text(strings(Str.home_info_title)) }, leadingIcon = { Icon(painterResource(Res.drawable.ic_info), null) },
-                            onClick = { more = false; info = true })
-                    }
-                }
+    Box(modifier) {
+        // Drag turns the view, pinch zooms. Recorded into [layer] so Share saves exactly what is on screen.
+        PanoramaCanvas(state, Modifier.fillMaxSize().drawWithContent { layer.record { this@drawWithContent.drawContent() }; drawLayer(layer) }, model::pan, onPeak, onZoom = model::zoomBy,
+            dragHint = state.hintsSeen?.contains(com.harsh.peakbud.data.settings.Hint.DRAG_SKYLINE) == false,
+            onDragged = { model.markHintSeen(com.harsh.peakbud.data.settings.Hint.DRAG_SKYLINE) })
+        val controls = state.scene != null || !state.isDemo && !state.noRegion
+        if (controls && fullScreen) Column(Modifier.align(Alignment.BottomEnd).windowInsetsPadding(WindowInsets.safeDrawing)
+            .padding(end = TrailSpace.sm, bottom = TrailSpace.lg),
+            verticalArrangement = Arrangement.spacedBy(TrailSpace.sm), horizontalAlignment = Alignment.CenterHorizontally) {
+            MapButton(Res.drawable.ic_fullscreen_exit, strings(Str.exit_full_screen), active = false, small = true) { onFullScreen(false) }
+            var more by remember { mutableStateOf(false) }
+            Box {
+                MapButton(Res.drawable.ic_more_vert, strings(Str.more_view_options), active = false, small = true) { more = true }
+                ViewMenu(more, { more = false }, state, onShare, onViewpoint, onInfo)
+            }
+            if (!state.isDemo) MapButton(Res.drawable.ic_explore, strings(Str.follow_phone), active = state.followingCompass, onClick = model::toggleCompass)
+            if (!state.isDemo) MapButton(Res.drawable.ic_my_location, strings(Str.use_my_location_chip), active = state.followingGps, onClick = onGps)
+        }
+        if (controls && !fullScreen) Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = TrailSpace.lg).padding(bottom = bottomInset + TrailSpace.md),
+            verticalAlignment = Alignment.Bottom) {
+            if (state.scene != null) FullScreenButton { onFullScreen(true) }
+            Spacer(Modifier.weight(1f))
+            Column(verticalArrangement = Arrangement.spacedBy(TrailSpace.sm)) {
                 if (!state.isDemo) MapButton(Res.drawable.ic_explore, strings(Str.follow_phone), active = state.followingCompass, onClick = model::toggleCompass)
                 if (!state.isDemo) MapButton(Res.drawable.ic_my_location, strings(Str.use_my_location_chip), active = state.followingGps, onClick = onGps)
             }
-            if (state.calculating && state.scene == null) Surface(Modifier.align(Alignment.Center), shape = MaterialTheme.shapes.medium) {
-                Row(Modifier.padding(TrailSpace.lg), horizontalArrangement = Arrangement.spacedBy(TrailSpace.md), verticalAlignment = Alignment.CenterVertically) {
-                    CircularProgressIndicator(Modifier.size(TrailSize.icon), strokeWidth = TrailStroke.normal)
-                    Text(strings(Str.tracing_the_ridgelines), style = MaterialTheme.typography.bodySmall)
-                }
+        }
+        if (state.calculating && state.scene == null) Surface(Modifier.align(Alignment.Center), shape = MaterialTheme.shapes.medium) {
+            Row(Modifier.padding(TrailSpace.lg), horizontalArrangement = Arrangement.spacedBy(TrailSpace.md), verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator(Modifier.size(TrailSize.icon), strokeWidth = TrailStroke.normal)
+                Text(strings(Str.tracing_the_ridgelines), style = MaterialTheme.typography.bodySmall)
             }
-            // The only place a spot problem is explained (no banner as well), with both ways out.
-            val problem = state.spotProblem
-            if (!state.calculating && state.scene == null && (state.noRegion || problem != null)) Column(Modifier.align(Alignment.Center).padding(TrailSpace.xl).widthIn(max = TrailSize.noticeWidth),
-                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(TrailSpace.md)) {
-                val text = when {
-                    state.noRegion -> strings(Str.pick_a_hiking_area_to_see_the_mountains_around_you)
-                    problem == SpotProblem.OUTSIDE_AREA -> strings(Str.outside_area, state.activePack?.name.orEmpty())
-                    else -> strings(Str.there_s_no_map_data_for_this_spot_choose_a_spot_inside_the_hiking_area)
-                }
-                Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                Row(horizontalArrangement = Arrangement.spacedBy(TrailSpace.sm)) {
-                    Button(onClick = onRegions) { Text(strings(Str.choose_region)) }
-                    if (!state.noRegion) OutlinedButton(onClick = onViewpoint) { Text(strings(Str.choose_spot)) }
-                }
+        }
+        // The only place a spot problem is explained (no banner as well), with both ways out.
+        val problem = state.spotProblem
+        if (!state.calculating && state.scene == null && (state.noRegion || problem != null)) Column(Modifier.align(Alignment.Center).padding(TrailSpace.xl).widthIn(max = TrailSize.noticeWidth),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(TrailSpace.md)) {
+            val text = when {
+                state.noRegion -> strings(Str.pick_a_hiking_area_to_see_the_mountains_around_you)
+                problem == SpotProblem.OUTSIDE_AREA -> strings(Str.outside_area, state.activePack?.name.orEmpty())
+                else -> strings(Str.there_s_no_map_data_for_this_spot_choose_a_spot_inside_the_hiking_area)
+            }
+            Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            Row(horizontalArrangement = Arrangement.spacedBy(TrailSpace.sm)) {
+                Button(onClick = onRegions) { Text(strings(Str.choose_region)) }
+                if (!state.noRegion) OutlinedButton(onClick = onViewpoint) { Text(strings(Str.choose_spot)) }
             }
         }
     }
-    if (info) HomeInfoDialog(state.preferences.simpleMode) { info = false }
+}
+
+/** The one call to action on Home: open the view full screen. The screen's only filled (green) control. */
+@Composable
+private fun FullScreenButton(onClick: () -> Unit) {
+    val strings = rememberTrailStrings()
+    Surface(onClick = onClick, shape = CircleShape, color = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary,
+        shadowElevation = TrailSpace.xs, modifier = Modifier.heightIn(min = TrailSize.touchTarget)) {
+        Row(Modifier.padding(start = TrailSpace.md, end = TrailSpace.lg), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(TrailSpace.sm)) {
+            Icon(painterResource(Res.drawable.ic_fullscreen), null, Modifier.size(TrailSize.iconMedium))
+            Text(strings(Str.enter_full_screen), style = MaterialTheme.typography.labelLarge)
+        }
+    }
 }
 
 /** Plain-language key to the Home skyline: what it is and what each part means. */
@@ -823,23 +864,27 @@ private fun HomeInfoDialog(simple: Boolean, onDismiss: () -> Unit) {
         confirmButton = { TextButton(onClick = onDismiss) { Text(strings(Str.got_it)) } })
 }
 
-/** Round floating button in the style of map apps; filled when its mode is on. */
+/** Round floating button in the style of map apps; its icon takes the accent colour when its mode is on. */
 @Composable
 private fun MapButton(icon: DrawableResource, description: String, active: Boolean, small: Boolean = false, onClick: () -> Unit) {
     // A small button draws a smaller disc but keeps the full 48 dp touch target around it.
     Box(Modifier.size(TrailSize.touchTarget), contentAlignment = Alignment.Center) {
         Surface(onClick = onClick, shape = CircleShape, shadowElevation = TrailSpace.xs,
-            color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
-            contentColor = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+            // On: the icon turns the accent colour on the same white disc, as map apps show "following".
+            color = MaterialTheme.colorScheme.surface,
+            contentColor = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(if (small) TrailSize.chip else TrailSize.touchTarget).semantics { contentDescription = description; if (!small) selected = active }) {
             Box(contentAlignment = Alignment.Center) { Icon(painterResource(icon), null, Modifier.size(if (small) TrailSize.iconSmall else TrailSize.iconMedium)) }
         }
     }
 }
 
-/** A single short note under the skyline, only when something needs attention. */
+/**
+ * Home's one quiet line under the place: how far peaks are named, then one note when there is one (compass trouble,
+ * directions without map data, or when the sun next clears or drops behind the ridges).
+ */
 @Composable
-private fun HomeNotes(state: PanoramaState) {
+private fun homeSubtitle(state: PanoramaState): String? {
     val strings = rememberTrailStrings()
     val now = rememberMinuteClock()
     val platform = LocalPlatformServices.current  // formatTime follows the phone's 12/24-hour setting
@@ -852,11 +897,15 @@ private fun HomeNotes(state: PanoramaState) {
             strings(if (event.kind == com.harsh.peakbud.core.sky.SunEvent.Kind.SET) Str.sun_sets_behind_ridge else Str.sun_clears_ridge, time)
         }
     }
-    listOfNotNull(
+    if (state.noRegion) return null
+    val range = if (state.isDemo) strings(Str.demo_landscape)
+        else (state.scene?.radiusM ?: state.activePack?.radiusM)?.let { strings(Str.peaks_up_to, wholeDistance(it, state, strings)) }
+    val note = if (state.preferences.simpleMode) null else listOfNotNull(
         state.compassStatus,
         state.scene?.horizon?.count { !it.complete }?.takeIf { it > 0 }?.let { strings(Str.some_directions_have_no_map_data_so_peaks_there_may_be_missing) },
         sunNote,
-    ).firstOrNull()?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+    ).firstOrNull()
+    return listOfNotNull(range, note).joinToString(" · ").ifEmpty { null }
 }
 
 @Composable
@@ -1010,7 +1059,7 @@ private fun Regions(state: PanoramaState, modifier: Modifier, bottomSpace: Dp, o
                         DropdownMenuItem(text = { Text(strings(Str.delete_2)) }, leadingIcon = { Icon(painterResource(Res.drawable.ic_delete), null) }, enabled = state.importing == null, onClick = { close(); onDelete(installed) })
                     }) {
                     if (active) FilledTonalButton(onClick = { onSelect(installed) }, contentPadding = PaddingValues(horizontal = TrailSpace.lg)) { Text(strings(Str.open)) }
-                    else Button(onClick = { onSelect(installed) }, contentPadding = PaddingValues(horizontal = TrailSpace.lg)) { Text(strings(Str.use)) }
+                    else OutlinedButton(onClick = { onSelect(installed) }, contentPadding = PaddingValues(horizontal = TrailSpace.lg)) { Text(strings(Str.use)) }
                 }
             }
             items(legacy, key = { it.key }) { pack ->
@@ -1022,7 +1071,7 @@ private fun Regions(state: PanoramaState, modifier: Modifier, bottomSpace: Dp, o
                         DropdownMenuItem(text = { Text(strings(Str.delete_2)) }, leadingIcon = { Icon(painterResource(Res.drawable.ic_delete), null) }, enabled = state.importing == null, onClick = { close(); onDelete(pack) })
                     }) {
                     if (active) FilledTonalButton(onClick = { onSelect(pack) }, contentPadding = PaddingValues(horizontal = TrailSpace.lg)) { Text(strings(Str.open)) }
-                    else Button(onClick = { onSelect(pack) }, contentPadding = PaddingValues(horizontal = TrailSpace.lg)) { Text(strings(Str.use)) }
+                    else OutlinedButton(onClick = { onSelect(pack) }, contentPadding = PaddingValues(horizontal = TrailSpace.lg)) { Text(strings(Str.use)) }
                 }
             }
             items(far, key = { it.key }) { pack ->
