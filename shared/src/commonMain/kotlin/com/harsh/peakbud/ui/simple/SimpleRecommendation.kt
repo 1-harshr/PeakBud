@@ -60,7 +60,8 @@ internal fun recommendationView(state: PanoramaState, strings: TrailStrings): Re
  * card, when there is nothing to show) and at the top of Settings › Hiking areas.
  */
 @Composable
-internal fun RecommendationContent(view: RecommendationView, state: PanoramaState, model: PanoramaViewModel, onMore: () -> Unit, modifier: Modifier = Modifier) {
+internal fun RecommendationContent(view: RecommendationView, state: PanoramaState, model: PanoramaViewModel, onMore: () -> Unit, modifier: Modifier = Modifier,
+                                   onTreks: (() -> Unit)? = null) {
     val strings = rememberTrailStrings()
     Column(modifier, verticalArrangement = Arrangement.spacedBy(SimpleSpace.xs)) {
         Text(view.heading, style = MaterialTheme.typography.titleMedium)
@@ -75,6 +76,10 @@ internal fun RecommendationContent(view: RecommendationView, state: PanoramaStat
                 else FilledTonalButton(enabled = state.importing == null, onClick = { area.download(model) }) { Text(strings(Str.download_action)) }
             }
         }
-        TextButton(onClick = onMore, contentPadding = PaddingValues(horizontal = SimpleSpace.none)) { Text(strings(Str.recommend_more_areas)) }
+        Row(horizontalArrangement = Arrangement.spacedBy(SimpleSpace.md)) {
+            TextButton(onClick = onMore, contentPadding = PaddingValues(horizontal = SimpleSpace.none)) { Text(strings(Str.recommend_more_areas)) }
+            // Going somewhere else: download a trek's whole route from here (TrekDialog).
+            onTreks?.let { TextButton(onClick = it, contentPadding = PaddingValues(horizontal = SimpleSpace.none)) { Text(strings(Str.trek_question)) } }
+        }
     }
 }

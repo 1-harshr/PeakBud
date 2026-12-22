@@ -444,4 +444,15 @@
     <string name="recommend_view_body">Download the area around you with the distant terrain in view, to name the far peaks too.</string>
     <string name="recommend_view_action">This view</string>
     <string name="recommend_more_areas">More areas</string>
+    <string name="treks_section">Treks · India and Nepal</string>
+    <string name="trek_plan">Plan a trek</string>
+    <string name="trek_plan_detail">Download a whole trek route before you go</string>
+    <string name="trek_question">Planning a trek?</string>
+    <string name="trek_subtitle">%1$s · %2$d stops · %3$s</string>
+    <string name="trek_dialog_body">Covers the whole route in %1$s, so peaks are named at every stop, even without signal:</string>
+    <string name="trek_far_working">Working out the distant mountains in view…</string>
+    <string name="trek_far_title">Add distant mountains</string>
+    <string name="trek_far_detail">Name peaks up to %1$s away · about %2$s more</string>
+    <string name="trek_download">Download · %1$s</string>
+    <string name="no_treks_match">No treks match \"%1$s\".</string>
 </resources>

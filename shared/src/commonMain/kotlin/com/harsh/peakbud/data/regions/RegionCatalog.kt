@@ -1,5 +1,6 @@
 package com.harsh.peakbud.data.regions
 
+import com.harsh.peakbud.core.model.GeoPoint
 import com.harsh.peakbud.data.download.RegionDownloader
 import com.harsh.peakbud.platform.*
 import okio.BufferedSource
@@ -9,8 +10,25 @@ import okio.buffer
 import okio.use
 
 data class CatalogTile(val path: String, val url: String, val downloadBytes: Long, val downloadSha256: String)
+/** One stop of a [Trek]: a village, camp, lake, pass or summit on the route, with its height above sea level. */
+data class TrekStop(val name: String, val point: GeoPoint, val elevationM: Double)
+
+/**
+ * A catalogue area laid out along a trekking route rather than around one viewpoint: its observer bounds cover every
+ * [stops] (in walking order) plus a margin, so the view works from the trailhead to the top. [area] is the state or
+ * region shown with it, like "Uttarakhand" or "Khumbu, Nepal".
+ */
+data class Trek(val area: String, val stops: List<TrekStop>) {
+    init { require(stops.size >= 2) }
+    /** "Sankri → Juda ka Talab → … → Kedarkantha summit". */
+    val route: String get() = stops.joinToString(" → ") { it.name }
+    val highest: TrekStop get() = stops.maxBy { it.elevationM }
+}
+
 data class CatalogRegion(val id: String, val name: String, val country: String, val description: String,
-                         val assetDirectory: String, val tiles: List<CatalogTile>, val manifest: String) {
+                         val assetDirectory: String, val tiles: List<CatalogTile>, val manifest: String,
+                         /** Set for a trek (see [Trek]); null for an area around a viewpoint. */
+                         val trek: Trek? = null) {
     val downloadBytes get() = tiles.sumOf { it.downloadBytes }
     val installedBytes get() = tiles.size * HGT_BYTES
     val radiusKm get() = parseJsonObject(manifest).getDouble("radiusM").toInt() / 1000
@@ -44,9 +62,22 @@ object RegionCatalog {
                     CatalogTile(tile.getString("path").also { require(it.matches(Regex("terrain/[NS]\\d{2}[EW]\\d{3}\\.hgt"))) },
                         tile.getString("url").also { require(it.startsWith("https://s3.amazonaws.com/elevation-tiles-prod/skadi/")) },
                         tile.getLong("downloadBytes"), tile.getString("downloadSha256"))
-                } }, manifest.toString())
+                } }, manifest.toString(), row.optJsonObject("trek")?.let(::parseTrek))
         }.also { require(it.map { r -> r.id }.distinct().size == it.size) }
     }
+}
+
+/** A catalogue row's "trek" object: {"area": …, "stops": [{"name", "latitude", "longitude", "elevationM"}, …]}. */
+internal fun parseTrek(obj: kotlinx.serialization.json.JsonObject): Trek {
+    val rows = obj.getJsonArray("stops")
+    require(rows.size in 2..20)
+    return Trek(obj.getString("area").also { require(it.isNotBlank() && it.length <= 60) }, List(rows.size) { i ->
+        val stop = rows.getJsonObject(i)
+        val point = GeoPoint(stop.getDouble("latitude"), stop.getDouble("longitude"))
+        require(point.latitude in -56.0..60.0 && point.longitude in -180.0..180.0)
+        TrekStop(stop.getString("name").also { require(it.isNotBlank() && it.length <= 60) }, point,
+            stop.getDouble("elevationM").also { require(it in -500.0..9_000.0) })
+    })
 }
 
 /** Decompresses a gzip terrain tile into [output], which must come out at exactly [CatalogRegion.HGT_BYTES]. */

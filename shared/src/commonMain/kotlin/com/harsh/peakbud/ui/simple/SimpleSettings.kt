@@ -24,6 +24,8 @@ import com.harsh.peakbud.feature.panorama.PanoramaState
 import com.harsh.peakbud.feature.panorama.PanoramaViewModel
 import com.harsh.peakbud.feature.panorama.roundedDistance
 import com.harsh.peakbud.feature.panorama.storageSize
+import com.harsh.peakbud.feature.panorama.TrekDialog
+import com.harsh.peakbud.feature.panorama.trekSubtitle
 import com.harsh.peakbud.resources.*
 import com.harsh.peakbud.ui.simple.theme.SimpleSize
 import com.harsh.peakbud.ui.simple.theme.SimpleSpace
@@ -37,7 +39,7 @@ import kotlinx.coroutines.launch
  * the way to Classic, and help/privacy. No credits, data-source notes or advanced controls (those stay in Classic).
  */
 @Composable
-internal fun SimpleSettings(state: PanoramaState, model: PanoramaViewModel, onBack: () -> Unit, onAreas: () -> Unit, onTutorial: () -> Unit) {
+internal fun SimpleSettings(state: PanoramaState, model: PanoramaViewModel, onBack: () -> Unit, onAreas: () -> Unit, onTreks: () -> Unit, onTutorial: () -> Unit) {
     val strings = rememberTrailStrings()
     val prefs = state.preferences
     var delete by remember { mutableStateOf<RegionPack?>(null) }
@@ -71,6 +73,8 @@ internal fun SimpleSettings(state: PanoramaState, model: PanoramaViewModel, onBa
                     }
                     Divider()
                 }
+                LinkRow(strings(Str.trek_plan), strings(Str.trek_plan_detail), onClick = onTreks)
+                Divider()
                 LinkRow(strings(Str.simple_browse_areas), onClick = onAreas)
             }
 
@@ -142,24 +146,27 @@ internal fun SimpleSettings(state: PanoramaState, model: PanoramaViewModel, onBa
         AlertDialog(onDismissRequest = { delete = null }, containerColor = MaterialTheme.colorScheme.surface,
             title = { Text(strings(Str.delete, pack.name)) },
             text = { Text(strings(Str.its_maps_and_peak_names_will_be_removed_from_this_phone_you_can_download_it)) },
-            confirmButton = { TextButton(onClick = { model.deleteRegion(pack); delete = null }) { Text(strings(Str.delete_2)) } },
+            confirmButton = { TextButton(onClick = { model.deleteRegion(pack, withFarViews = true); delete = null }) { Text(strings(Str.delete_2)) } },
             dismissButton = { TextButton(onClick = { delete = null }) { Text(strings(Str.keep)) } })
     }
 }
 
-/** Browse the catalogue: search, closest first, one action per row. */
+/** Browse the catalogue: search, closest first, one action per row. With [treks], only treks ("Plan a trek"); otherwise only areas. */
 @Composable
-internal fun SimpleAreas(state: PanoramaState, model: PanoramaViewModel, onBack: () -> Unit, onUsed: () -> Unit) {
+internal fun SimpleAreas(state: PanoramaState, model: PanoramaViewModel, onBack: () -> Unit, onUsed: () -> Unit, treks: Boolean = false) {
     val strings = rememberTrailStrings()
     var query by rememberSaveable { mutableStateOf("") }
     val words = query.trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
     val here = state.gpsFix?.point
     val regions = remember(state.catalog, state.packs, query, here) {
-        val listed = state.catalog.filter { r -> (r.offered || installed(state, r) != null) && words.all { w -> listOf(r.name, r.country, r.description).any { it.lowercase().contains(w) } } }
+        val listed = state.catalog.filter { r -> (r.trek != null) == treks && (r.offered || installed(state, r) != null) &&
+            words.all { w -> listOfNotNull(r.name, r.country, r.description, r.trek?.area).any { it.lowercase().contains(w) } } }
         val distances = here?.let { p -> Vicinity.suggestions(p, listed, listed.size).associate { it.region.id to it.distanceM } }.orEmpty()
         if (distances.isEmpty()) listed else listed.sortedBy { distances[it.id] ?: Double.MAX_VALUE }
     }
-    PageScaffold(strings(Str.simple_browse_areas), onBack) {
+    var trekDialog by remember { mutableStateOf<CatalogRegion?>(null) }
+    trekDialog?.let { TrekDialog(it, state, model, onDismiss = { trekDialog = null }) }
+    PageScaffold(strings(if (treks) Str.trek_plan else Str.simple_browse_areas), onBack) {
         OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(horizontal = SimpleSpace.screen), singleLine = true, shape = CircleShape,
             placeholder = { Text(strings(Str.search_keywords)) }, leadingIcon = { Icon(painterResource(Res.drawable.ic_search), null) },
             trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(painterResource(Res.drawable.ic_close), contentDescription = strings(Str.clear_search)) } },
@@ -167,21 +174,21 @@ internal fun SimpleAreas(state: PanoramaState, model: PanoramaViewModel, onBack:
                 unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant))
         state.importing?.let { Box(Modifier.padding(SimpleSpace.screen)) { Group { ImportRow(it, model::cancelImport) } } }
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(SimpleSpace.screen)) {
-            if (regions.isEmpty()) item { Text(strings(Str.no_hiking_areas_match, query), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            if (regions.isEmpty()) item { Text(strings(if (treks) Str.no_treks_match else Str.no_hiking_areas_match, query), color = MaterialTheme.colorScheme.onSurfaceVariant) }
             items(regions, key = { it.id }) { region ->
                 val pack = installed(state, region)
                 val downloading = state.downloadingRegionId == region.id
                 Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(vertical = SimpleSpace.sm), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(region.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(listOf(region.country, storageSize(region.downloadBytes, strings)).joinToString(" · "), style = MaterialTheme.typography.bodyMedium,
+                        Text(if (region.trek != null) trekSubtitle(region, strings) else listOf(region.country, storageSize(region.downloadBytes, strings)).joinToString(" · "), style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     Spacer(Modifier.width(SimpleSpace.md))
                     when {
                         downloading -> CircularProgressIndicator(Modifier.size(SimpleSize.icon), strokeWidth = 2.dp)
                         pack != null -> FilledTonalButton(onClick = { model.selectRegion(pack); onUsed() }) { Text(strings(if (pack.key == state.activePack?.key) Str.in_use else Str.use)) }
-                        else -> OutlinedButton(enabled = state.importing == null, onClick = { model.downloadRegion(region) }) { Text(strings(Str.download_action)) }
+                        else -> OutlinedButton(enabled = state.importing == null, onClick = { if (region.trek != null) trekDialog = region else model.downloadRegion(region) }) { Text(strings(Str.download_action)) }
                     }
                 }
             }

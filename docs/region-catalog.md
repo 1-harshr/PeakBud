@@ -56,6 +56,55 @@ The catalogue includes broad **Uttarakhand Himalaya** and **Jharkhand · Hills a
 Downloading another region does not extend an existing region's observer bounds.
 Users can filter the list with the search field (place name, country or description).
 
+## Treks (India and Nepal)
+
+A trek is a catalogue area laid along a whole route, so a hiker can download it at home before going and have the view
+at every stop, with no signal on the trail. Its entry carries a `trek` object (`area` and the `stops` in walking order,
+each with name, latitude, longitude and height); the manifest's observer bounds are the stops' bounding box plus 0.02°,
+its viewpoint is the highest stop, and its radius is 30 km, so the usual coverage rule pins every tile it needs.
+
+In the app, treks have their own section in Regions (Classic) and their own **Plan a trek** page (Simple: Settings ›
+Hiking areas, and "Planning a trek?" on the empty view). Searching also matches stop names, so "Lukla" finds the
+Everest Base Camp and Gokyo treks. Before downloading, a dialog lists the stops and offers the distant mountains in view
+from the route as a far view (on by default). The estimate traces sight lines from every stop over the bundled relief
+table (`TrekPlanner`); after the trek is installed the far view is planned again from the downloaded ground at each stop.
+In Simple mode, deleting a trek also deletes its far view, which Simple does not list.
+
+Stop positions were checked against OpenStreetMap and GeoNames, and every stop against the Skadi terrain itself: a stop
+whose published height disagrees with the terrain by more than 200 m shows the terrain's height instead (so Chandrashila
+reads 3,630 m, not the often-quoted 4,000 m). Brahmatal and Hemkund Sahib were left out because their positions
+could not be confirmed. Treks are defined in `TREKS` in `tools/catalog/build_catalog.py`; rebuild them with
+`--regions <trek ids>`.
+
+| Trek | Area | Stops | Download |
+| --- | --- | --- | --- |
+| Kedarkantha trek | Uttarakhand | Sankri → Juda ka Talab → Kedarkantha Base → Kedarkantha | 66 MiB |
+| Kedarnath trek | Uttarakhand | Gaurikund → Bhimbali → Lincholi → Kedarnath | 70 MiB |
+| Har Ki Dun trek | Uttarakhand | Sankri → Taluka → Osla → Har Ki Dun | 66 MiB |
+| Roopkund trek | Uttarakhand | Didna → Ali Bugyal → Bedni Bugyal → Patar Nachauni → Bhagwabasa → Roopkund | 66 MiB |
+| Valley of Flowers trek | Uttarakhand | Govindghat → Ghangaria → Valley of Flowers | 34 MiB |
+| Tungnath and Chandrashila trek | Uttarakhand | Chopta → Tungnath → Chandrashila | 36 MiB |
+| Dayara Bugyal trek | Uttarakhand | Raithal → Dayara Bugyal | 36 MiB |
+| Nag Tibba trek | Uttarakhand | Pantwari → Nag Tibba | 30 MiB |
+| Gaumukh and Tapovan trek | Uttarakhand | Gangotri → Bhojbasa → Gaumukh → Tapovan | 70 MiB |
+| Triund trek | Himachal Pradesh | McLeod Ganj → Triund → Snowline | 50 MiB |
+| Hampta Pass trek | Himachal Pradesh | Jobra → Chika → Balu ka Ghera → Hampta Pass → Shea Goru → Chatru | 67 MiB |
+| Beas Kund trek | Himachal Pradesh | Solang → Dhundi → Bakarthach → Beas Kund | 36 MiB |
+| Bhrigu Lake trek | Himachal Pradesh | Gulaba → Bhrigu Lake | 36 MiB |
+| Kheerganga trek | Himachal Pradesh | Barshaini → Kheerganga | 36 MiB |
+| Kashmir Great Lakes trek | Jammu and Kashmir | Sonamarg → Nichnai → Vishansar Lake → Gadsar Lake → Satsar Lakes → Gangabal Lake → Naranag | 33 MiB |
+| Markha Valley trek | Ladakh | Chilling → Markha → Hankar → Nimaling → Kongmaru La → Shang Sumdo | 102 MiB |
+| Goecha La trek | Sikkim | Yuksom → Sachen → Tshoka → Dzongri → Thansing → Lamuney → Goecha La View Point 1 | 36 MiB |
+| Sandakphu and Phalut trek | West Bengal | Manebhanjan → Tumling → Tonglu → Kalipokhri → Sandakphu → Phalut | 52 MiB |
+| Everest Base Camp trek | Khumbu, Nepal | Lukla → Phakding → Namche Bazaar → Tengboche → Dingboche → Lobuche → Gorak Shep → Everest Base Camp → Kala Patthar | 67 MiB |
+| Gokyo Lakes trek | Khumbu, Nepal | Lukla → Namche Bazaar → Dole → Machhermo → Gokyo → Gokyo Ri | 67 MiB |
+| Annapurna Base Camp trek | Annapurna, Nepal | Nayapul → Ghandruk → Chhomrong → Bamboo → Deurali → Machhapuchhre Base Camp → Annapurna Base Camp | 36 MiB |
+| Ghorepani Poon Hill trek | Annapurna, Nepal | Nayapul → Tikhedhunga → Ulleri → Ghorepani → Poon Hill → Tadapani → Ghandruk | 36 MiB |
+| Mardi Himal trek | Annapurna, Nepal | Kande → Forest Camp → High Camp → Mardi Himal Base Camp | 56 MiB |
+| Langtang Valley trek | Langtang, Nepal | Syabrubesi → Lama Hotel → Langtang → Kyanjin Gompa → Tserko Ri | 32 MiB |
+| Annapurna Circuit trek | Annapurna, Nepal | Chame → Pisang → Manang → Yak Kharka → Thorong Phedi → Thorong La → Muktinath | 64 MiB |
+| Gosaikunda trek | Langtang, Nepal | Dhunche → Chandanbari → Laurebina → Gosaikunda | 60 MiB |
+
 ## Files and sources
 
 `app/src/main/assets/regions/catalog.json` is the built-in download catalogue.
@@ -67,7 +116,7 @@ Terrain is public [Mapzen/Tilezen Skadi](https://github.com/tilezen/joerd/blob/m
 1 arc-second, 3601×3601 HGT with WGS84 / EGM96 heights. Sources are a composite;
 we do not relabel it NASA SRTMGL1 v003. Download links follow the provider's
 [documented public S3 layout](https://github.com/tilezen/joerd/blob/master/docs/use-service.md).
-The catalogue currently pins 194 unique tiles. Every source URL, compressed size/hash, and uncompressed size/hash is recorded in `app/src/main/assets/regions/catalog.json`. URL layout:
+The catalogue currently pins 243 unique tiles. Every source URL, compressed size/hash, and uncompressed size/hash is recorded in `app/src/main/assets/regions/catalog.json`. URL layout:
 
 ```text
 https://s3.amazonaws.com/elevation-tiles-prod/skadi/N30/N30E079.hgt.gz

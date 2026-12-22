@@ -226,6 +226,76 @@ REGIONS = [
       observerBounds=[-43.75,170.08,-43.72,170.12], viewpoint=[-43.735,170.096], radiusM=25000),
 ]
 
+# Treks: an area along a whole route, so a hiker can download it from home and have the view at every stop.
+# Each stop is (name, latitude, longitude, height in metres) in walking order. Positions and heights were checked
+# against OpenStreetMap, GeoNames and the Skadi terrain itself (see docs/region-catalog.md, "Treks"). Observer bounds
+# are the stops' bounding box plus TREK_MARGIN_DEG; the viewpoint is the highest stop.
+TREK_MARGIN_DEG = 0.02
+TREKS = [
+    dict(id='kedarkantha-trek', name='Kedarkantha trek', country='India', area='Uttarakhand', codes=['IN','CN','NP','PK'],
+         stops=[('Sankri', 31.078, 78.1841, 1920), ('Juda ka Talab', 31.0525, 78.1843, 2780), ('Kedarkantha Base', 31.0411, 78.1755, 3080), ('Kedarkantha', 31.0229, 78.1718, 3800)]),
+    dict(id='kedarnath-trek', name='Kedarnath trek', country='India', area='Uttarakhand', codes=['IN','CN','NP','PK'],
+         stops=[('Gaurikund', 30.6534, 79.0268, 1980), ('Bhimbali', 30.68, 79.042, 2700), ('Lincholi', 30.7069, 79.0658, 3000), ('Kedarnath', 30.7354, 79.0668, 3583)]),
+    dict(id='har-ki-dun-trek', name='Har Ki Dun trek', country='India', area='Uttarakhand', codes=['IN','CN','NP','PK'],
+         stops=[('Sankri', 31.078, 78.1841, 1920), ('Taluka', 31.0778, 78.2458, 2100), ('Osla', 31.1189, 78.3428, 2560), ('Har Ki Dun', 31.1506, 78.4282, 3560)]),
+    dict(id='roopkund-trek', name='Roopkund trek', country='India', area='Uttarakhand', codes=['IN','CN','NP','PK'],
+         stops=[('Didna', 30.1653, 79.6333, 2450), ('Ali Bugyal', 30.1718, 79.6528, 3400), ('Bedni Bugyal', 30.2057, 79.6662, 3350), ('Patar Nachauni', 30.23, 79.7, 3700), ('Bhagwabasa', 30.2513, 79.7117, 4100), ('Roopkund', 30.2622, 79.7316, 4770)]),
+    dict(id='valley-of-flowers-trek', name='Valley of Flowers trek', country='India', area='Uttarakhand', codes=['IN','CN','NP','PK'],
+         stops=[('Govindghat', 30.6256, 79.5585, 1830), ('Ghangaria', 30.7007, 79.593, 3050), ('Valley of Flowers', 30.728, 79.605, 3500)]),
+    dict(id='chandrashila-trek', name='Tungnath and Chandrashila trek', country='India', area='Uttarakhand', codes=['IN','CN','NP','PK'],
+         stops=[('Chopta', 30.4849, 79.2, 2860), ('Tungnath', 30.4893, 79.2153, 3420), ('Chandrashila', 30.4865, 79.2212, 3630)]),
+    dict(id='dayara-bugyal-trek', name='Dayara Bugyal trek', country='India', area='Uttarakhand', codes=['IN','CN','NP','PK'],
+         stops=[('Raithal', 30.8167, 78.6038, 2150), ('Dayara Bugyal', 30.8299, 78.5543, 3390)]),
+    dict(id='nag-tibba-trek', name='Nag Tibba trek', country='India', area='Uttarakhand', codes=['IN','CN','NP','PK'],
+         stops=[('Pantwari', 30.562, 78.194, 2340), ('Nag Tibba', 30.5865, 78.1515, 3022)]),
+    dict(id='gaumukh-tapovan-trek', name='Gaumukh and Tapovan trek', country='India', area='Uttarakhand', codes=['IN','CN','NP','PK'],
+         stops=[('Gangotri', 30.9944, 78.9399, 3100), ('Bhojbasa', 30.9499, 79.0467, 3790), ('Gaumukh', 30.9257, 79.0818, 4060), ('Tapovan', 30.9142, 79.0765, 4320)]),
+    dict(id='triund-trek', name='Triund trek', country='India', area='Himachal Pradesh', codes=['IN','CN','NP','PK'],
+         stops=[('McLeod Ganj', 32.2386, 76.3235, 1750), ('Triund', 32.2594, 76.3553, 2790), ('Snowline', 32.2744, 76.3615, 3160)]),
+    dict(id='hampta-pass-trek', name='Hampta Pass trek', country='India', area='Himachal Pradesh', codes=['IN','CN','NP','PK'],
+         stops=[('Jobra', 32.2677, 77.2459, 2830), ('Chika', 32.2825, 77.2563, 3000), ('Balu ka Ghera', 32.2781, 77.3052, 3640), ('Hampta Pass', 32.272, 77.35, 4270), ('Shea Goru', 32.2925, 77.395, 3920), ('Chatru', 32.3195, 77.3653, 3360)]),
+    dict(id='beas-kund-trek', name='Beas Kund trek', country='India', area='Himachal Pradesh', codes=['IN','CN','NP','PK'],
+         stops=[('Solang', 32.3161, 77.1566, 2480), ('Dhundi', 32.3555, 77.1265, 2900), ('Bakarthach', 32.356, 77.106, 3300), ('Beas Kund', 32.3606, 77.0814, 3700)]),
+    dict(id='bhrigu-lake-trek', name='Bhrigu Lake trek', country='India', area='Himachal Pradesh', codes=['IN','CN','NP','PK'],
+         stops=[('Gulaba', 32.3223, 77.201, 2880), ('Bhrigu Lake', 32.2932, 77.2425, 4300)]),
+    dict(id='kheerganga-trek', name='Kheerganga trek', country='India', area='Himachal Pradesh', codes=['IN','CN','NP','PK'],
+         stops=[('Barshaini', 32.0008, 77.4383, 2200), ('Kheerganga', 31.993, 77.51, 2950)]),
+    dict(id='kashmir-great-lakes-trek', name='Kashmir Great Lakes trek', country='India', area='Jammu and Kashmir', codes=['IN','CN','NP','PK'],
+         stops=[('Sonamarg', 34.3037, 75.2982, 2700), ('Nichnai', 34.3341, 75.1989, 3530), ('Vishansar Lake', 34.3879, 75.1182, 3660), ('Gadsar Lake', 34.417, 75.056, 3720), ('Satsar Lakes', 34.4405, 74.9981, 3610), ('Gangabal Lake', 34.4325, 74.9253, 3570), ('Naranag', 34.3542, 74.976, 2270)]),
+    dict(id='markha-valley-trek', name='Markha Valley trek', country='India', area='Ladakh', codes=['IN','CN','NP','PK'],
+         stops=[('Chilling', 34.0385, 77.2029, 3230), ('Markha', 33.886, 77.4234, 3780), ('Hankar', 33.8316, 77.5059, 4040), ('Nimaling', 33.7865, 77.5941, 4840), ('Kongmaru La', 33.8125, 77.5816, 4800), ('Shang Sumdo', 33.8535, 77.7076, 3670)]),
+    dict(id='goecha-la-trek', name='Goecha La trek', country='India', area='Sikkim', codes=['IN','NP','BT','CN'],
+         stops=[('Yuksom', 27.3692, 88.2185, 1780), ('Sachen', 27.4139, 88.1973, 2210), ('Tshoka', 27.4317, 88.187, 2700), ('Dzongri', 27.4817, 88.158, 4020), ('Thansing', 27.5169, 88.1839, 3930), ('Lamuney', 27.5456, 88.186, 4180), ('Goecha La View Point 1', 27.57, 88.18, 4500)]),
+    dict(id='sandakphu-phalut-trek', name='Sandakphu and Phalut trek', country='India', area='West Bengal', codes=['IN','NP','BT','CN'],
+         stops=[('Manebhanjan', 26.9991, 88.0545, 2050), ('Tumling', 27.027, 88.0741, 2970), ('Tonglu', 27.035, 88.0776, 3070), ('Kalipokhri', 27.073, 88.014, 2990), ('Sandakphu', 27.1044, 88.0005, 3636), ('Phalut', 27.2132, 88.0137, 3600)]),
+    dict(id='everest-base-camp-trek', name='Everest Base Camp trek', country='Nepal', area='Khumbu, Nepal', codes=['NP','CN','IN'],
+         stops=[('Lukla', 27.6866, 86.7314, 2860), ('Phakding', 27.7401, 86.7127, 2610), ('Namche Bazaar', 27.8053, 86.7106, 3440), ('Tengboche', 27.8358, 86.7646, 3867), ('Dingboche', 27.8935, 86.8309, 4410), ('Lobuche', 27.9481, 86.8102, 4940), ('Gorak Shep', 27.9806, 86.8289, 5164), ('Everest Base Camp', 27.9997, 86.8488, 5364), ('Kala Patthar', 27.9958, 86.8284, 5645)]),
+    dict(id='gokyo-lakes-trek', name='Gokyo Lakes trek', country='Nepal', area='Khumbu, Nepal', codes=['NP','CN','IN'],
+         stops=[('Lukla', 27.6866, 86.7314, 2860), ('Namche Bazaar', 27.8053, 86.7106, 3440), ('Dole', 27.8684, 86.7289, 4040), ('Machhermo', 27.9, 86.711, 4470), ('Gokyo', 27.9541, 86.6946, 4750), ('Gokyo Ri', 27.9615, 86.6831, 5357)]),
+    dict(id='annapurna-base-camp-trek', name='Annapurna Base Camp trek', country='Nepal', area='Annapurna, Nepal', codes=['NP','CN','IN'],
+         stops=[('Nayapul', 28.2981, 83.7679, 1070), ('Ghandruk', 28.3769, 83.8078, 2050), ('Chhomrong', 28.4185, 83.8183, 2160), ('Bamboo', 28.457, 83.8569, 2310), ('Deurali', 28.4976, 83.8983, 3200), ('Machhapuchhre Base Camp', 28.5059, 83.8979, 3700), ('Annapurna Base Camp', 28.531, 83.8798, 4130)]),
+    dict(id='poon-hill-trek', name='Ghorepani Poon Hill trek', country='Nepal', area='Annapurna, Nepal', codes=['NP','CN','IN'],
+         stops=[('Nayapul', 28.2981, 83.7679, 1070), ('Tikhedhunga', 28.3496, 83.7457, 1540), ('Ulleri', 28.3567, 83.7354, 2005), ('Ghorepani', 28.4025, 83.6999, 2860), ('Poon Hill', 28.4001, 83.6895, 3210), ('Tadapani', 28.3965, 83.7653, 2680), ('Ghandruk', 28.3769, 83.8078, 2050)]),
+    dict(id='mardi-himal-trek', name='Mardi Himal trek', country='Nepal', area='Annapurna, Nepal', codes=['NP','CN','IN'],
+         stops=[('Kande', 28.2739, 83.8213, 1770), ('Forest Camp', 28.3836, 83.8432, 2440), ('High Camp', 28.4335, 83.8678, 3540), ('Mardi Himal Base Camp', 28.4641, 83.9015, 4500)]),
+    dict(id='langtang-valley-trek', name='Langtang Valley trek', country='Nepal', area='Langtang, Nepal', codes=['NP','CN','IN'],
+         stops=[('Syabrubesi', 28.1631, 85.3458, 1460), ('Lama Hotel', 28.1625, 85.4319, 2470), ('Langtang', 28.2139, 85.518, 3430), ('Kyanjin Gompa', 28.2127, 85.569, 3870), ('Tserko Ri', 28.2132, 85.6005, 4985)]),
+    dict(id='annapurna-circuit-trek', name='Annapurna Circuit trek', country='Nepal', area='Annapurna, Nepal', codes=['NP','CN','IN'],
+         stops=[('Chame', 28.5507, 84.2424, 2670), ('Pisang', 28.6154, 84.1475, 3250), ('Manang', 28.6642, 84.0221, 3540), ('Yak Kharka', 28.7227, 83.9738, 4050), ('Thorong Phedi', 28.7768, 83.9726, 4540), ('Thorong La', 28.7935, 83.9388, 5416), ('Muktinath', 28.8169, 83.8716, 3760)]),
+    dict(id='gosaikunda-trek', name='Gosaikunda trek', country='Nepal', area='Langtang, Nepal', codes=['NP','CN','IN'],
+         stops=[('Dhunche', 28.1125, 85.2992, 1960), ('Chandanbari', 28.1115, 85.3434, 3330), ('Laurebina', 28.1034, 85.369, 3610), ('Gosaikunda', 28.0833, 85.417, 4380)]),
+]
+for trek in TREKS:
+    stops = trek['stops']
+    lats = [x[1] for x in stops]; lons = [x[2] for x in stops]
+    m = TREK_MARGIN_DEG
+    highest = max(stops, key=lambda x: x[3])
+    REGIONS.append(R(id=trek['id'], name=trek['name'], country=trek['country'],
+        description=' → '.join(x[0] for x in stops) + ' · ' + trek['area'], codes=trek['codes'],
+        observerBounds=[round(min(lats) - m, 4), round(min(lons) - m, 4), round(max(lats) + m, 4), round(max(lons) + m, 4)],
+        viewpoint=[highest[1], highest[2]], radiusM=30000,
+        trek=dict(area=trek['area'], stops=[dict(name=x[0], latitude=x[1], longitude=x[2], elevationM=x[3]) for x in stops])))
+
 import math
 def tile_name(lat, lon): return f'{"N" if lat >= 0 else "S"}{abs(lat):02d}{"E" if lon >= 0 else "W"}{abs(lon):03d}'
 def required_tiles(region):
@@ -304,7 +374,9 @@ Tile source URLs:
         manifest=dict(schemaVersion=1,id=region['id'],name=region['name'],version='1',horizontalCrs='EPSG:4326',verticalDatum='EGM96',
                       observerBounds=bounds(region['observerBounds']),terrainBounds=bounds(region['terrainBounds']),radiusM=region['radiusM'],
                       viewpoint=dict(latitude=view[0],longitude=view[1],headingDeg=0),source='Mapzen/Tilezen Skadi; GeoNames CC BY 4.0',preparedAt=args.date,files=files)
-        entries.append(dict(id=region['id'],country=region['country'],description=region['description'],assetDirectory='regions/'+region['id'],tiles=tiles,manifest=manifest))
+        entry=dict(id=region['id'],country=region['country'],description=region['description'],assetDirectory='regions/'+region['id'],tiles=tiles,manifest=manifest)
+        if 'trek' in region: entry['trek']=region['trek']
+        entries.append(entry)
         print(region['name'],len(json.loads(peak_data)),'mountains',sum(t['downloadBytes'] for t in tiles),'download bytes')
     if args.regions and (args.output/'catalog.json').exists():
         existing = json.loads((args.output/'catalog.json').read_text())['regions']
@@ -315,7 +387,7 @@ if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--dumps',required=True,type=Path)
     parser.add_argument('--tiles',required=True,type=Path)
-    parser.add_argument('--output',default='app/src/main/assets/regions',type=Path)
+    parser.add_argument('--output',default='shared/assets/regions',type=Path)
     parser.add_argument('--date')
     parser.add_argument('--regions',nargs='+',help='Build only these region IDs and preserve other existing entries')
     parser.add_argument('--list-tiles',action='store_true',help='Print required terrain tiles and exit')
