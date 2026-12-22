@@ -44,3 +44,30 @@ the AD_ID / AdServices permissions are removed from the merged manifest.
 Declare: **Crash logs** and **Diagnostics** (app performance), and **App interactions** (analytics), collected,
 not shared, not required (users can turn it off in Settings), encrypted in transit. Location is used on the
 device only and is not collected.
+
+## Published treks (Firebase Hosting)
+
+Treks added after a release are served as static files from the project's default Hosting site,
+`https://<project-id>.web.app/catalog/v1/`. The app works out that address from the Firebase config it already
+has (`project_id` on Android, `PROJECT_ID` in `GoogleService-Info.plist` on iOS), so the project id stays out of
+this repository; builds without a config never fetch anything.
+
+The app checks for changes at most every six hours, when it starts. An unchanged catalogue costs one request
+(the site's ETag). New or changed treks are checked against the same rules as bundled ones before they are shown:
+terrain must come from the pinned Skadi source, each manifest must pass the pack format's checks, and every peak
+list and credit file must match the size and SHA-256 its manifest records. A bad publication changes nothing on
+the phone. The checked copy is kept on the phone, so published treks also work offline. Deleting
+`remote/public/catalog/v1/regions/catalog.json` and deploying withdraws them all.
+
+To publish:
+
+1. Add the trek to `PUBLISHED_TREKS` in `tools/catalog/build_catalog.py` and build it with `--published`
+   (see [region-catalog.md](region-catalog.md)). Run the tests; `RemoteCatalogTest` checks the published files.
+2. Deploy: `npx firebase-tools deploy --only hosting --project <project-id>` (sign in once with
+   `npx firebase-tools login`). Hosting works on the free Spark plan.
+
+Anyone with the address can read these files, as with any download the app makes. They contain only the trek
+routes, peak names from GeoNames and credits; the site has no index page.
+
+The catalogue is not signed. A rogue publication could only show wrong routes or names: terrain can only come from
+the pinned Skadi source, and every file passes the same checks as a bundled one.

@@ -36,6 +36,8 @@ import platform.Foundation.NSBundle
 import platform.Foundation.NSCachesDirectory
 import platform.Foundation.NSData
 import platform.Foundation.NSDate
+import platform.Foundation.NSDictionary
+import platform.Foundation.dictionaryWithContentsOfFile
 import platform.Foundation.NSDateFormatter
 import platform.Foundation.NSDateFormatterMediumStyle
 import platform.Foundation.NSDateFormatterNoStyle
@@ -94,6 +96,12 @@ class IosPlatformServices : PlatformServices {
     override fun magneticDeclination(latitude: Double, longitude: Double, altitudeM: Double, epochMs: Long): Double =
         MagneticModel.declination(latitude, longitude, altitudeM, epochMs)
 
+    // Firebase's own config file in the app bundle; absent in builds without Firebase.
+    override val catalogUrl: String? by lazy {
+        val file = NSBundle.mainBundle.pathForResource("GoogleService-Info", "plist")
+        val config = file?.let { NSDictionary.dictionaryWithContentsOfFile(it) }
+        com.harsh.peakbud.data.regions.RemoteCatalog.firebaseUrl(config?.get("PROJECT_ID") as? String)
+    }
     override val appVersion: String? = NSBundle.mainBundle.objectForInfoDictionaryKey("CFBundleShortVersionString") as? String
 
     private val timeFormatter = NSDateFormatter().apply { timeStyle = NSDateFormatterShortStyle; dateStyle = NSDateFormatterNoStyle }

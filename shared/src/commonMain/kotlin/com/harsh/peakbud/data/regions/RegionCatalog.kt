@@ -46,8 +46,20 @@ data class CatalogRegion(val id: String, val name: String, val country: String, 
 
 /** Small peak snapshots and trusted download recipes ship inside the app (APK assets, iOS app bundle). */
 object RegionCatalog {
-    fun load(openAsset: (String) -> BufferedSource): List<CatalogRegion> {
-        val obj = openAsset("regions/catalog.json").use { parseJsonObject(it.readUtf8()) }
+    fun load(openAsset: (String) -> BufferedSource): List<CatalogRegion> = parse(openAsset("regions/catalog.json").use { it.readUtf8() })
+
+    /**
+     * The bundled areas with [published] ones (see [RemoteCatalog]) added; a published area replaces the bundled one
+     * with its id, so a route can be corrected without an app update.
+     */
+    fun merge(bundled: List<CatalogRegion>, published: List<CatalogRegion>): List<CatalogRegion> {
+        val replaced = published.associateBy { it.id }
+        return bundled.map { replaced[it.id] ?: it } + published.filter { p -> bundled.none { it.id == p.id } }
+    }
+
+    /** A catalogue file's text: {"schemaVersion": 1, "regions": [...]}; throws when any row is invalid. */
+    fun parse(text: String): List<CatalogRegion> {
+        val obj = parseJsonObject(text)
         require(obj.getInt("schemaVersion") == 1)
         val rows = obj.getJsonArray("regions")
         return List(rows.size) { i ->
