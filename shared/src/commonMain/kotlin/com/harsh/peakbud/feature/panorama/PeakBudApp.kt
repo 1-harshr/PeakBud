@@ -327,12 +327,13 @@ private fun CameraTab(state: PanoramaState, model: PanoramaViewModel, cameraFov:
         if (!state.calculating && !demo) model.prefetchAlignment(cameraFov?.first)
     }
     val pose = if (demo) CameraPose(state.heading, 0.0, 0.0) else alignment.pose(state.cameraPose)
+    val photos = com.harsh.peakbud.feature.camera.rememberPhotoCapture()
     Box(Modifier.fillMaxSize()) {
         if (demo) com.harsh.peakbud.feature.tutorial.DemoCamera(state.scene, Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { onImmersive(!immersive) } },
             com.harsh.peakbud.feature.tutorial.CameraDemo.ALIGN, storyProgress = demoStory.value, showPill = false)
         else CameraPanel(state, Modifier.fillMaxSize(), onRegions, onGps, model::startCameraTracking, onFov, fullScreen = true,
             pose = pose, aligned = alignment.aligned, hiddenPeaks = alignment.hiddenByForeground,
-            alignment = model.alignment, rawPose = { model.state.value.cameraPose },
+            alignment = model.alignment, rawPose = { model.state.value.cameraPose }, capture = photos,
             safeTop = if (showControls) topBar else statusTop + TrailSize.touchTarget,
             safeBottom = (if (showControls) barSpace + (if (landscape) TrailSize.cameraBarClearance else TrailSize.chip) else WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()) + TrailSize.cameraBarClearance,
             onBackgroundTap = { onImmersive(!immersive) },
@@ -376,6 +377,7 @@ private fun CameraTab(state: PanoramaState, model: PanoramaViewModel, cameraFov:
                         Text(state.activePack?.name ?: if (state.isDemo) strings(Str.demo_landscape) else strings(Str.choose_a_hiking_area), style = MaterialTheme.typography.labelLarge, color = Color.White)
                         Icon(painterResource(Res.drawable.ic_expand_more), null, Modifier.size(TrailSize.iconSmall), tint = Color.White.copy(alpha = .8f))
                     }
+                    if (!demo) com.harsh.peakbud.feature.camera.CameraShutter(photos, state)
                 }
             }
         }

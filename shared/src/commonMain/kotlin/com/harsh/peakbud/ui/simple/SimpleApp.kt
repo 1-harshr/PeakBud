@@ -161,12 +161,13 @@ private fun MainScreen(state: PanoramaState, model: PanoramaViewModel, view: Sim
     // Landscape: a navigation rail on the start edge (height is the scarce axis, so nothing sits on top or bottom).
     // Portrait (only when the landscape lock is refused, e.g. iPad Split View): a bottom navigation bar.
     val railInset = if (landscape) safe.calculateLeftPadding(androidx.compose.ui.unit.LayoutDirection.Ltr) + RailWidth else 0.dp
+    val photos = com.harsh.peakbud.feature.camera.rememberPhotoCapture()
     Box(Modifier.fillMaxSize().background(if (camera) Color.Black else scheme.background)) {
         // The view is the screen: mountains edge to edge; the navigation floats over it, translucent.
         CompositionLocalProvider(com.harsh.peakbud.ui.simple.theme.LocalViewStartInset provides railInset) {
             if (camera) CameraPanel(state, Modifier.fillMaxSize(), onAreas, onGps, model::startCameraTracking, onFov, fullScreen = true,
                 safeTop = safe.calculateTopPadding() + if (landscape) SimpleSpace.sm else TopClearance,
-                safeBottom = safe.calculateBottomPadding() + if (landscape) SimpleSpace.sm else NavBarClearance, onPeak = onPeak)
+                safeBottom = safe.calculateBottomPadding() + if (landscape) SimpleSpace.sm else NavBarClearance, capture = photos, onPeak = onPeak)
             else PanoramaCanvas(state, Modifier.fillMaxSize(), model::pan, onPeak, onZoom = model::zoomBy)
         }
         // Over the camera the controls take the dark Slate scheme so they stay legible on any photo.
@@ -203,6 +204,9 @@ private fun MainScreen(state: PanoramaState, model: PanoramaViewModel, view: Sim
                 }
             }
 
+            // Landscape camera: the shutter on the end edge, like a camera app, clear of the peak names.
+            if (landscape && camera && !nothing && !state.isDemo) com.harsh.peakbud.feature.camera.CameraShutter(photos, state,
+                Modifier.align(Alignment.CenterEnd).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.End)).padding(end = SimpleSpace.md), vertical = true)
             if (landscape && !camera && !nothing && state.scene != null) Box(Modifier.align(Alignment.BottomEnd)
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.End)).padding(SimpleSpace.md)) { zoomChip() }
             if (!camera && state.calculating && state.scene == null) Surface(Modifier.align(Alignment.Center), shape = CircleShape, color = veil) {
@@ -217,6 +221,7 @@ private fun MainScreen(state: PanoramaState, model: PanoramaViewModel, view: Sim
             Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                 .padding(start = railInset, bottom = if (landscape) safe.calculateBottomPadding() else NavBarClearance + safe.calculateBottomPadding())
                 .padding(SimpleSpace.md), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(SimpleSpace.sm)) {
+                if (camera && !nothing && !state.isDemo && !landscape) com.harsh.peakbud.feature.camera.CameraShutter(photos, state)
                 if (!landscape && !nothing && (follow || !camera)) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     if (!camera) zoomChip()
                     Spacer(Modifier.weight(1f))

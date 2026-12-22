@@ -152,6 +152,20 @@ class IosPlatformServices : PlatformServices {
         }
         val data = png.usePinned { NSData.create(bytes = it.addressOf(0), length = png.size.toULong()) }
         val picture = UIImage.imageWithData(data) ?: return
+        presentShareSheet(picture, caption)
+    }
+
+    override suspend fun savePhoto(image: ImageBitmap): Boolean {
+        val picture = withContext(Dispatchers.IO) { photoUiImage(image) } ?: return false
+        return saveToPhotos(picture)
+    }
+
+    override suspend fun sharePhoto(image: ImageBitmap, caption: String) {
+        val picture = withContext(Dispatchers.IO) { photoUiImage(image) } ?: return
+        presentShareSheet(picture, caption)
+    }
+
+    private fun presentShareSheet(picture: UIImage, caption: String) {
         val sheet = UIActivityViewController(listOf(picture, caption), null)
         val presenter = topViewController() ?: return
         sheet.popoverPresentationController?.sourceView = presenter.view

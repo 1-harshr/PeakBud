@@ -9,6 +9,7 @@ import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -32,7 +33,8 @@ import kotlin.math.hypot
 @androidx.annotation.OptIn(ExperimentalCamera2Interop::class)
 @Composable
 internal actual fun CameraPreview(modifier: Modifier, onLens: (CameraLens?) -> Unit, onStatus: (String?) -> Unit,
-                          alignment: CameraAlignmentController?, rawPose: () -> CameraPose?, peaks: () -> List<PeakView>) {
+                          alignment: CameraAlignmentController?, rawPose: () -> CameraPose?, peaks: () -> List<PeakView>,
+                          capture: PhotoCapture?) {
     val strings = rememberTrailStrings()
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
@@ -50,6 +52,11 @@ internal actual fun CameraPreview(modifier: Modifier, onLens: (CameraLens?) -> U
     val currentAlignment by rememberUpdatedState(alignment)
     val currentPose by rememberUpdatedState(rawPose)
     val currentPeaks by rememberUpdatedState(peaks)
+    // The photo is what the preview shows: PreviewView's own bitmap, already cropped and turned like the screen.
+    DisposableEffect(capture, streaming) {
+        capture?.grabFrame = if (streaming) ({ view.bitmap?.asImageBitmap() }) else null
+        onDispose { capture?.grabFrame = null }
+    }
     AndroidView(factory = { view }, modifier = modifier.semantics { contentDescription = if (streaming) strings(Str.live_rear_camera_preview) else strings(Str.camera_preview_starting) })
     DisposableEffect(view, owner) {
         val disposed = java.util.concurrent.atomic.AtomicBoolean(false)

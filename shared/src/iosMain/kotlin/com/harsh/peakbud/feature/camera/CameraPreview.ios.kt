@@ -26,6 +26,15 @@ import kotlinx.cinterop.get
 import kotlinx.cinterop.reinterpret
 import kotlinx.cinterop.useContents
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.coroutines.resume
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asComposeImageBitmap
+import org.jetbrains.skia.Bitmap
+import org.jetbrains.skia.ColorAlphaType
+import org.jetbrains.skia.ColorType
+import org.jetbrains.skia.ImageInfo
 import platform.AVFoundation.*
 import platform.CoreGraphics.CGPointMake
 import platform.CoreGraphics.CGRectMake
@@ -56,6 +65,47 @@ private class FrameGeometry(val lens: CameraLens, val widthPx: Double, val heigh
     }
 }
 
+/**
+ * The frame as the preview shows it: [geometry]'s affine map inverted, so each view pixel samples the buffer
+ * (bilinear). Same size as the view, so the labels drawn over the view line up exactly.
+ */
+@OptIn(ExperimentalForeignApi::class)
+private fun viewFrame(base: CPointer<ByteVar>, stride: Int, geometry: FrameGeometry): ImageBitmap? {
+    val width = geometry.widthPx.toInt(); val height = geometry.heightPx.toInt()
+    val det = geometry.a * geometry.e - geometry.b * geometry.d
+    if (width <= 0 || height <= 0 || det == 0.0) return null
+    // Inverse of [a b; d e]: view offset to buffer pixel.
+    val ia = geometry.e / det; val ib = -geometry.b / det; val id = -geometry.d / det; val ie = geometry.a / det
+    val maxX = geometry.bufferWidth - 1; val maxY = geometry.bufferHeight - 1
+    val out = ByteArray(width * height * 4)
+    var o = 0
+    for (y in 0 until height) {
+        val vy = y + .5 - geometry.f
+        for (x in 0 until width) {
+            val vx = x + .5 - geometry.c
+            val bx = (ia * vx + ib * vy - .5).coerceIn(0.0, maxX.toDouble())
+            val by = (id * vx + ie * vy - .5).coerceIn(0.0, maxY.toDouble())
+            val x0 = bx.toInt(); val y0 = by.toInt()
+            val x1 = if (x0 < maxX) x0 + 1 else x0; val y1 = if (y0 < maxY) y0 + 1 else y0
+            val fx = bx - x0; val fy = by - y0
+            val p00 = y0 * stride + x0 * 4; val p10 = y0 * stride + x1 * 4
+            val p01 = y1 * stride + x0 * 4; val p11 = y1 * stride + x1 * 4
+            // BGRA in, RGBA out.
+            for (channel in 0..2) {
+                val top = (base[p00 + channel].toInt() and 255) * (1 - fx) + (base[p10 + channel].toInt() and 255) * fx
+                val bottom = (base[p01 + channel].toInt() and 255) * (1 - fx) + (base[p11 + channel].toInt() and 255) * fx
+                out[o + 2 - channel] = (top * (1 - fy) + bottom * fy + .5).toInt().toByte()
+            }
+            out[o + 3] = -1
+            o += 4
+        }
+    }
+    val bitmap = Bitmap()
+    if (!bitmap.allocPixels(ImageInfo(width, height, ColorType.RGBA_8888, ColorAlphaType.OPAQUE))) return null
+    bitmap.installPixels(out)
+    return bitmap.asComposeImageBitmap()
+}
+
 /** Hosts the preview layer and keeps it the size of the view. */
 @OptIn(ExperimentalForeignApi::class)
 private class PreviewHost(val layerView: AVCaptureVideoPreviewLayer) : UIView(frame = CGRectMake(0.0, 0.0, 0.0, 0.0)) {
@@ -71,10 +121,12 @@ private class PreviewHost(val layerView: AVCaptureVideoPreviewLayer) : UIView(fr
 /** Receives camera frames on the capture queue and hands upright copies to the alignment controller. */
 @OptIn(ExperimentalForeignApi::class)
 private class FrameTap(private val geometry: AtomicReference<FrameGeometry?>, private val ready: () -> Boolean,
+                       private val grab: AtomicReference<((ImageBitmap?) -> Unit)?>,
                        private val deliver: (UprightFrame, FrameGeometry) -> Unit) : NSObject(), AVCaptureVideoDataOutputSampleBufferDelegateProtocol {
     override fun captureOutput(output: AVCaptureOutput, didOutputSampleBuffer: CMSampleBufferRef?, fromConnection: AVCaptureConnection) {
         val known = geometry.value ?: return
-        if (!ready()) return
+        val photo = grab.value
+        if (photo == null && !ready()) return
         val pixels = CMSampleBufferGetImageBuffer(didOutputSampleBuffer) ?: return
         CVPixelBufferLockBaseAddress(pixels, kCVPixelBufferLock_ReadOnly)
         try {
@@ -82,6 +134,10 @@ private class FrameTap(private val geometry: AtomicReference<FrameGeometry?>, pr
             if (width != known.bufferWidth || height != known.bufferHeight) return
             val base: CPointer<ByteVar> = CVPixelBufferGetBaseAddress(pixels)?.reinterpret() ?: return
             val stride = CVPixelBufferGetBytesPerRow(pixels).toInt()
+            if (photo != null && grab.compareAndSet(photo, null)) {
+                photo(try { viewFrame(base, stride, known) } catch (error: Exception) { Telemetry.error("photo frame", error); null })
+                if (!ready()) return
+            }
             // The buffer is in the sensor's landscape orientation; turn it upright for the current screen orientation.
             val rotation = when (lastRotation.value) { 1 -> 0; 2 -> 270; 3 -> 180; else -> 90 }
             val frame = UprightFrame.sample(0, 0, width, height, rotation, 320) { x, y ->
@@ -106,7 +162,8 @@ private fun previewAngle(rotation: Int): Double = when (rotation) { 1 -> 0.0; 2 
 @OptIn(ExperimentalForeignApi::class, BetaInteropApi::class)
 @Composable
 internal actual fun CameraPreview(modifier: Modifier, onLens: (CameraLens?) -> Unit, onStatus: (String?) -> Unit,
-                                  alignment: CameraAlignmentController?, rawPose: () -> CameraPose?, peaks: () -> List<PeakView>) {
+                                  alignment: CameraAlignmentController?, rawPose: () -> CameraPose?, peaks: () -> List<PeakView>,
+                                  capture: PhotoCapture?) {
     val strings = rememberTrailStrings()
     val density = LocalDensity.current.density.toDouble()
     val lensCallback by rememberUpdatedState(onLens)
@@ -119,6 +176,20 @@ internal actual fun CameraPreview(modifier: Modifier, onLens: (CameraLens?) -> U
     val previewLayer = remember { AVCaptureVideoPreviewLayer(session = session).apply { videoGravity = AVLayerVideoGravityResizeAspectFill } }
     val host = remember { PreviewHost(previewLayer) }
     val geometry = remember { AtomicReference<FrameGeometry?>(null) }
+    val grab = remember { AtomicReference<((ImageBitmap?) -> Unit)?>(null) }
+    // A photo is the next camera frame, turned and cropped like the preview, handed back on the main thread.
+    DisposableEffect(capture, streaming) {
+        capture?.grabFrame = if (streaming) ({
+            withTimeoutOrNull(2_000) {
+                suspendCancellableCoroutine { continuation ->
+                    val handler: (ImageBitmap?) -> Unit = { image -> dispatch_async(dispatch_get_main_queue()) { if (continuation.isActive) continuation.resume(image) } }
+                    grab.value = handler
+                    continuation.invokeOnCancellation { grab.compareAndSet(handler, null) }
+                }
+            }
+        }) else null
+        onDispose { capture?.grabFrame = null }
+    }
     var device by remember { mutableStateOf<AVCaptureDevice?>(null) }
 
     UIKitView(factory = { host }, modifier = modifier.semantics {
@@ -127,7 +198,7 @@ internal actual fun CameraPreview(modifier: Modifier, onLens: (CameraLens?) -> U
 
     DisposableEffect(session) {
         val queue = dispatch_queue_create("peakbud.camera", null)
-        val tap = FrameTap(geometry, { currentAlignment?.wantsFrame() == true }) { frame, known ->
+        val tap = FrameTap(geometry, { currentAlignment?.wantsFrame() == true }, grab) { frame, known ->
             currentAlignment?.process(frame, { x, y -> known.toView(x, y) }, known.lens, currentPose(), currentPeaks())
         }
         val output = AVCaptureVideoDataOutput().apply {
@@ -141,7 +212,8 @@ internal actual fun CameraPreview(modifier: Modifier, onLens: (CameraLens?) -> U
         else {
             val input = AVCaptureDeviceInput.deviceInputWithDevice(camera, null)
             session.beginConfiguration()
-            session.sessionPreset = AVCaptureSessionPreset1280x720
+            // 1080p so photos stay sharp; alignment samples its frames down anyway.
+            session.sessionPreset = if (session.canSetSessionPreset(AVCaptureSessionPreset1920x1080)) AVCaptureSessionPreset1920x1080 else AVCaptureSessionPreset1280x720
             if (input != null && session.canAddInput(input)) session.addInput(input)
             if (session.canAddOutput(output)) session.addOutput(output)
             session.commitConfiguration()
