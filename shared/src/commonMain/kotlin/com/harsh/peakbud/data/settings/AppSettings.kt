@@ -22,7 +22,9 @@ data class Preferences(val useFeet: Boolean = false, val showUncertain: Boolean 
                         */
                        val simpleMode: Boolean = false,
                        /** Simple UI: which visible peaks to show by height (Nearby peaks sheet). */
-                       val heightFilter: HeightFilter = HeightFilter.HIGHER)
+                       val heightFilter: HeightFilter = HeightFilter.HIGHER,
+                       /** Home draws heights at their true angles (same scale as across), instead of stretching them to fit. */
+                       val trueScale: Boolean = false)
 
 /**
  * The mode when the user has never chosen one ([stored] is null): Simple for a new install, Full for someone who already
@@ -44,7 +46,8 @@ object Hint {
 class AppSettings(private val store: DataStore<StoredPreferences>) {
     val preferences = store.data.map { Preferences(it[FEET] ?: false, it[UNCERTAIN] ?: true, it[HEIGHT]?.takeIf { h -> h.isFinite() && h in .5..3.0 } ?: 1.6, it[DEMO] ?: false, it[DIAGNOSTICS] ?: true, runCatching { ThemeMode.valueOf(it[THEME] ?: "SYSTEM") }.getOrDefault(ThemeMode.SYSTEM), it[FOLLOW_TILT] ?: true,
         simpleModeFor(it[SIMPLE], it[TUTORIAL_SEEN] ?: false),
-        runCatching { HeightFilter.valueOf(it[HEIGHT_FILTER] ?: "HIGHER") }.getOrDefault(HeightFilter.HIGHER)) }
+        runCatching { HeightFilter.valueOf(it[HEIGHT_FILTER] ?: "HIGHER") }.getOrDefault(HeightFilter.HIGHER),
+        it[TRUE_SCALE] ?: false) }
     val selectedRegion = store.data.map { it[REGION] }
     /** Whether the first-run tutorial was finished or skipped. Its own key, so preference updates never reset it. */
     val tutorialSeen = store.data.map { it[TUTORIAL_SEEN] ?: false }
@@ -56,7 +59,7 @@ class AppSettings(private val store: DataStore<StoredPreferences>) {
     suspend fun selectRegion(key: String?) { store.edit { if (key == null) it.remove(REGION) else it[REGION] = key } }
     suspend fun update(value: Preferences) {
         store.edit {
-            it[FEET] = value.useFeet; it[UNCERTAIN] = value.showUncertain; it[HEIGHT] = value.phoneHeightM; it[DEMO] = value.demoMode; it[DIAGNOSTICS] = value.shareDiagnostics; it[THEME] = value.themeMode.name; it[FOLLOW_TILT] = value.followTilt; it[SIMPLE] = value.simpleMode; it[HEIGHT_FILTER] = value.heightFilter.name
+            it[FEET] = value.useFeet; it[UNCERTAIN] = value.showUncertain; it[HEIGHT] = value.phoneHeightM; it[DEMO] = value.demoMode; it[DIAGNOSTICS] = value.shareDiagnostics; it[THEME] = value.themeMode.name; it[FOLLOW_TILT] = value.followTilt; it[SIMPLE] = value.simpleMode; it[HEIGHT_FILTER] = value.heightFilter.name; it[TRUE_SCALE] = value.trueScale
         }
     }
     companion object {
@@ -72,6 +75,7 @@ class AppSettings(private val store: DataStore<StoredPreferences>) {
         private val FOLLOW_TILT = booleanPreferencesKey("follow-tilt")
         private val SIMPLE = booleanPreferencesKey("simple-mode")
         private val HEIGHT_FILTER = stringPreferencesKey("height-filter")
+        private val TRUE_SCALE = booleanPreferencesKey("true-scale")
         private val TUTORIAL_SEEN = booleanPreferencesKey("tutorial-seen")
         private val HINTS_SEEN = stringSetPreferencesKey("hints-seen")
     }

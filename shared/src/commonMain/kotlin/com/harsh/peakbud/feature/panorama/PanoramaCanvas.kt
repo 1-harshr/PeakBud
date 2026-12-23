@@ -164,8 +164,9 @@ fun PanoramaCanvas(state: PanoramaState, modifier: Modifier, onPan: (Double) -> 
         val topY = h * (reliefBand?.start ?: if (wideSimple) .36f else .45f); val bottomY = h * (reliefBand?.endInclusive ?: if (wideSimple) .76f else .75f)
         // Fit at the default field of view, then magnify both axes together. Refitting at
         // the current zoom would shrink the terrain and cancel vertical magnification.
-        val pxPerDeg = PanoramaProjector.fittedPxPerDeg(window, topY, bottomY, 100.0, w, fitEntireWindow = true) * (100.0 / state.fov)
-        val centreDeg = (window.lowDeg + window.highDeg) / 2
+        // "True heights" (Settings) draws angles at the same scale up as across: no stretch.
+        val pxPerDeg = PanoramaProjector.homePxPerDeg(window, topY, bottomY, w, state.fov, state.preferences.trueScale)
+        val centreDeg = PanoramaProjector.homeCentreDeg(window, topY, bottomY, pxPerDeg)
         // Looking up moves the drawing down at true angular scale (as panning sideways does), not the stretched height
         // scale: with heights ×8 a 12° tilt would otherwise push the whole skyline off screen. Everything drawn shifts
         // together, so the angle lines stay truthful.

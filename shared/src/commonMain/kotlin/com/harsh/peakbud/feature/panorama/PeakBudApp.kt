@@ -1387,6 +1387,8 @@ private fun SettingsDialog(state: PanoramaState, model: PanoramaViewModel, onTut
                     HorizontalDivider(Modifier.padding(horizontal = TrailSpace.lg), color = MaterialTheme.colorScheme.outlineVariant)
                     SettingSwitch(strings(Str.follow_phone_tilt), strings(Str.follow_phone_tilt_detail), prefs.followTilt) { model.updatePreferences(prefs.copy(followTilt = it)) }
                 }
+                HorizontalDivider(Modifier.padding(horizontal = TrailSpace.lg), color = MaterialTheme.colorScheme.outlineVariant)
+                SettingSwitch(strings(Str.true_heights), strings(Str.true_heights_detail), prefs.trueScale) { model.updatePreferences(prefs.copy(trueScale = it)) }
             }
             SectionLabel(strings(Str.help))
             SettingsGroup {

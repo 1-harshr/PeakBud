@@ -108,6 +108,7 @@ internal fun SimpleSettings(state: PanoramaState, model: PanoramaViewModel, onBa
                 }
                 Divider()
                 SwitchRow(strings(Str.feet_and_miles), null, prefs.useFeet) { model.updatePreferences(prefs.copy(useFeet = it)) }
+                SwitchRow(strings(Str.true_heights), strings(Str.true_heights_detail), prefs.trueScale) { model.updatePreferences(prefs.copy(trueScale = it)) }
             }
 
             Group {

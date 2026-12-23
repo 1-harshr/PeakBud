@@ -58,6 +58,24 @@ object PanoramaProjector {
      * and at most [maxStretch] times steeper. [fitEntireWindow] also allows compression so eye level
      * and a steep ridge can both remain visible in a short landscape viewport.
      */
+    /**
+     * Home's vertical scale in pixels per degree at field of view [fov]: with [trueScale] the same as across (true
+     * angles, so a mountain is as tall on screen as it is in your view), otherwise [window] fitted between [topY] and
+     * [bottomY] at the default 100° and magnified with the zoom (see [fittedPxPerDeg]).
+     */
+    fun homePxPerDeg(window: VerticalWindow, topY: Float, bottomY: Float, width: Float, fov: Double, trueScale: Boolean): Double =
+        if (trueScale) width / fov else fittedPxPerDeg(window, topY, bottomY, 100.0, width, fitEntireWindow = true) * (100.0 / fov)
+
+    /**
+     * The angle drawn halfway between [topY] and [bottomY]: the middle of [window], or, when the window at [pxPerDeg] is
+     * taller than that band (true heights on a short screen), the angle that puts its top at [topY], so the summits and
+     * their labels stay on screen and low ground runs off the bottom instead.
+     */
+    fun homeCentreDeg(window: VerticalWindow, topY: Float, bottomY: Float, pxPerDeg: Double): Double {
+        val half = (bottomY - topY) / 2 / pxPerDeg
+        return if ((window.highDeg - window.lowDeg) / 2 <= half) (window.lowDeg + window.highDeg) / 2 else window.highDeg - half
+    }
+
     fun fittedPxPerDeg(window: VerticalWindow, topY: Float, bottomY: Float, horizontalFov: Double, width: Float, maxStretch: Double = 8.0,
                        fitEntireWindow: Boolean = false): Double {
         val truePx = width / horizontalFov
