@@ -192,7 +192,7 @@
     <string name="couldn_t_start_the_compass_drag_the_view_on_home_to_look_around">Couldn\'t start the compass. Drag the view on Home to look around.</string>
     <string name="there_s_no_map_data_for_this_spot_choose_a_spot_inside_the_hiking_area">There\'s no map data for this spot. Choose a spot inside the hiking area.</string>
     <string name="couldn_t_work_out_the_view_from_here_please_try_again">Couldn\'t work out the view from here. Please try again.</string>
-    <string name="peakbud_needs_precise_location_to_line_up_peaks_turn_it_on_in_android_settin">PeakBud needs precise location to line up peaks. Turn it on in Android settings, or choose a spot on Home.</string>
+    <string name="peakbud_needs_precise_location_to_line_up_peaks_turn_it_on_in_android_settin">PeakBud needs precise location to line up peaks.</string>
     <string name="location_is_out_of_date_updating">Updating your location…</string>
     <string name="location_accurate_to_m">Location accurate to %1$s m</string>
     <string name="starting_download_of">Starting download of %1$s…</string>

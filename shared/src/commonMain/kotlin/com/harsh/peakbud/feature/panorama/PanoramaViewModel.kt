@@ -83,6 +83,8 @@ data class PanoramaState(
     val farOffer: FarViewPlan? = null,
     /** A download the system cut short (app closed, or background time ran out), offered again with Retry. */
     val interrupted: InterruptedDownload? = null,
+    /** Location access was refused: Home says so, with a way to the app's system settings, until it is granted or closed. */
+    val locationBlocked: Boolean = false,
 ) {
     val focusedPeak: PeakView? get() = focusedPeakId?.let { id -> scene?.peaks?.firstOrNull { it.peak.id == id } }
     /** Fictional terrain is shown only while demo mode is switched on in Settings. */
@@ -148,6 +150,11 @@ class PanoramaViewModel(
     private var namingJob: Job? = null
     /** Packs whose terrain or peaks the current view uses, so deleting any of them recalculates it. */
     @kotlin.concurrent.Volatile private var viewKeys = emptySet<String>()
+    /** Starting location following on its own: once at launch and on a later grant, never per screen rebuild. */
+    private val locationStart = LocationStart()
+    /** Keys of the areas opened this session, most recent last; deleting the open area falls back to these. */
+    private val recentAreas = mutableListOf<String>()
+    private fun rememberOpened(pack: RegionPack) { recentAreas.remove(pack.key); recentAreas.add(pack.key) }
 
     init {
         viewModelScope.launch {
@@ -319,10 +326,16 @@ class PanoramaViewModel(
 
     fun manualViewpoint(point: GeoPoint, groundHeight: Double?) {
         alignment.reset()
+        locationStart.spotChosen = true
         mutable.update { it.copy(point = point, groundOverrideM = groundHeight, followingGps = false, gpsStatus = null) }
         recalculate()
     }
-    fun selectRegion(pack: RegionPack?) {
+    fun selectRegion(pack: RegionPack?) = openArea(pack, follow = false)
+    /**
+     * Opens [pack]. With [follow], the view follows the current fix when [pack] covers it, and with no pack location
+     * following is kept on (an area that covers a later fix is then switched to, see [AutoSwitch]).
+     */
+    private fun openArea(pack: RegionPack?, follow: Boolean) {
         // Choosing a real area is choosing to leave the made-up one.
         if (pack != null && mutable.value.preferences.demoMode) {
             areaBeforeDemo = null
@@ -332,13 +345,15 @@ class PanoramaViewModel(
         alignment.reset()
         yawTrim = 0.0
         lastSmoothedHeading = null
-        val here = standingPoint(pack, mutable.value)
+        val here = standingPoint(pack, mutable.value.let { if (follow) it.copy(followingGps = true) else it })
+        val following = here != null || follow && pack == null && mutable.value.followingGps
         lastGpsPoint = here
+        pack?.let(::rememberOpened)
         Telemetry.event("region_open", "region" to (pack?.id ?: "demo"))
         Telemetry.key("region", pack?.id ?: "none")
         mutable.update { it.copy(activePack = pack, point = here ?: pack?.viewpoint ?: DemoTerrain.VIEWPOINT,
-            heading = pack?.headingDeg ?: 350.0, groundOverrideM = null, followingGps = here != null, followingCompass = false,
-            gpsStatus = if (here != null) it.gpsStatus else null, gpsFresh = here != null && it.gpsFresh,
+            heading = pack?.headingDeg ?: 350.0, groundOverrideM = null, followingGps = following, followingCompass = false,
+            gpsStatus = if (following) it.gpsStatus else null, gpsFresh = following && it.gpsFresh,
             cameraPose = null, compassStatus = null, message = null, labelTrim = 0.0, focusedPeakId = null, switchedFrom = null,
             farOffer = it.farOffer?.takeIf { offer -> offer.area.key == pack?.key }) }
         recalculate()
@@ -351,6 +366,7 @@ class PanoramaViewModel(
         alignment.reset()
         yawTrim = 0.0
         lastGpsPoint = point
+        rememberOpened(pack)
         Telemetry.event("region_auto_switch", "region" to pack.id)
         Telemetry.key("region", pack.id)
         mutable.update { it.copy(activePack = pack, point = point, groundOverrideM = null, cameraPose = null, labelTrim = 0.0,
@@ -412,14 +428,40 @@ class PanoramaViewModel(
         lastSmoothedHeading = null
         mutable.update { it.copy(followingCompass = true, cameraPose = null) }
     }
+    /** Follow location from the next fix ("Use my location", or access just granted). */
     fun startGps() {
         if (mutable.value.isDemo) return  // demo mode never uses the real location
         alignment.reset()
+        locationStart.spotChosen = false
         lastGpsPoint = null
         lastFixElapsedMs = null
-        mutable.update { it.copy(followingGps = true, gpsFresh = false, gpsStatus = strings(Str.finding_your_location)) }
+        mutable.update { it.copy(followingGps = true, gpsFresh = false, gpsStatus = strings(Str.finding_your_location), locationBlocked = false) }
     }
-    fun locationDenied() { alignment.reset(); mutable.update { it.copy(followingGps = false, message = strings(Str.peakbud_needs_precise_location_to_line_up_peaks_turn_it_on_in_android_settin)) } }
+    fun locationDenied() { alignment.reset(); mutable.update { it.copy(followingGps = false, locationBlocked = true) } }
+    fun dismissLocationNotice() { mutable.update { it.copy(locationBlocked = false) } }
+    /**
+     * The app has loaded: follow location if access is granted. Only the first call per ViewModel acts, so a rebuilt
+     * screen keeps the person's choice (a chosen spot, location off). True when access should be asked for.
+     */
+    fun startLocationAtLaunch(granted: Boolean): Boolean {
+        val action = locationStart.launch(granted)
+        act(action)
+        return action == LocationStart.Action.ASK
+    }
+    /** Location access checked again on returning to the app, so a grant in system Settings is picked up. */
+    fun locationChecked(granted: Boolean) {
+        if (granted) dismissLocationNotice()
+        act(locationStart.checked(granted, mutable.value.followingGps))
+    }
+    /** The answer to asking for location access. */
+    fun locationAnswered(granted: Boolean) = act(locationStart.answered(granted, mutable.value.followingGps))
+    private fun act(action: LocationStart.Action) {
+        when (action) {
+            LocationStart.Action.START -> startGps()
+            LocationStart.Action.DENIED -> locationDenied()
+            else -> Unit
+        }
+    }
     fun refreshFixAge() {
         val elapsed = lastFixElapsedMs ?: return
         val age = (monotonicMillis() - elapsed) / 1000
@@ -431,7 +473,9 @@ class PanoramaViewModel(
     fun gps(status: LocationStatus) {
         if (!mutable.value.followingGps) return
         when (status) {
-            is LocationStatus.Message -> { alignment.reset(); Telemetry.log("location: ${status.text}"); mutable.update { it.copy(gpsFresh = false, gpsStatus = status.text) } }
+            is LocationStatus.Message -> {
+                if (status.searching && keepsFix(mutable.value.gpsFresh, lastFixElapsedMs, monotonicMillis())) return
+                alignment.reset(); Telemetry.log("location: ${status.text}"); mutable.update { it.copy(gpsFresh = false, gpsStatus = status.text) } }
             is LocationStatus.Fix -> {
                 val fix = status.value
                 if (fix.ageSeconds > 30) { alignment.reset(); mutable.update { it.copy(gpsFresh = false, gpsStatus = strings(Str.location_is_out_of_date_updating)) }; return }
@@ -861,7 +905,12 @@ class PanoramaViewModel(
             .filter { it.kind == PackKind.FAR && it.extends == pack.id }
             .forEach { deleteRegion(it) }
         Telemetry.event("region_delete", "region" to pack.id)
-        if (mutable.value.activePack?.key == pack.key) selectRegion(null)
+        // Deleting the open area: the area the phone stands in if there is one, so location keeps working.
+        if (mutable.value.activePack?.key == pack.key) mutable.value.let { input ->
+            val next = areaAfterDelete(pack, input.packs, input.gpsFix, input.followingGps, recentAreas)
+            openArea(next.pack, next.follow)
+        }
+        recentAreas.remove(pack.key)
         if (areaBeforeDemo?.key == pack.key) areaBeforeDemo = null
         // Deleting a far view is a clear "not now": don't offer it straight back on Home.
         if (pack.kind == PackKind.FAR) mutable.value.packs.filter { it.kind == PackKind.AREA && it.id == pack.extends }
