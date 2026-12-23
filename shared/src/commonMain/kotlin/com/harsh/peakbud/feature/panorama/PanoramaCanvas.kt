@@ -18,6 +18,9 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import com.harsh.peakbud.core.geo.Geography
@@ -52,10 +55,15 @@ fun PanoramaCanvas(state: PanoramaState, modifier: Modifier, onPan: (Double) -> 
     val dragged by rememberUpdatedState(onDragged)
     // Tap on the landscape (not a pin): the ridge under the finger and how far away it is, for a few seconds.
     var ridge by remember(state.scene) { mutableStateOf<com.harsh.peakbud.core.projection.RidgePick.Ridge?>(null) }
-    LaunchedEffect(ridge) { if (ridge != null) { kotlinx.coroutines.delay(RIDGE_LABEL_MS); ridge = null } }
+    // Held while its marker is slid along the skyline; the few seconds start again when it is let go.
+    var sliding by remember { mutableStateOf(false) }
+    LaunchedEffect(ridge, sliding) { if (ridge != null && !sliding) { kotlinx.coroutines.delay(RIDGE_LABEL_MS); ridge = null } }
+    val ridgeAt = remember { arrayOfNulls<Offset>(1) }  // the marker's dot on screen, written while drawing
     // Screen position to (bearing, angle up), written while drawing so a tap reads the frame that is on screen.
     val unproject = remember { arrayOfNulls<(Offset) -> Pair<Double, Double>>(1) }
     val tapSlopDeg = remember { doubleArrayOf(0.0) }
+    val crestsDrawn = remember { booleanArrayOf(false) }
+    crestsDrawn[0] = chrome.depth != null
     // A viewport fraction preserves the framing across layout and orientation changes.
     // Re-centred when the area changes and when the view starts following the phone again ("Use my location").
     var verticalOffset by rememberSaveable(state.activePack?.key, state.isDemo, state.followingGps) { mutableFloatStateOf(0f) }
@@ -101,6 +109,27 @@ fun PanoramaCanvas(state: PanoramaState, modifier: Modifier, onPan: (Double) -> 
     val windowHigh by androidx.compose.animation.core.animateFloatAsState((target?.highDeg ?: 10.0).toFloat(), androidx.compose.animation.core.tween(450), label = "high")
     Canvas(modifier.clipToBounds()
         .semantics { contentDescription = strings(Str.mountain_panorama_drag_horizontally_to_look_around_peak_details_are_also_ava) }
+        // A drag that starts on the ridge marker slides it along the line drawn there, its distance updating, instead
+        // of looking around (RidgePick.along).
+        .pointerInput(Unit) { awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            val dot = ridgeAt[0] ?: return@awaitEachGesture
+            if ((down.position - dot).getDistance() > RIDGE_GRAB.toPx()) return@awaitEachGesture
+            down.consume()
+            sliding = true
+            try {
+                while (true) {
+                    val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id } ?: break
+                    change.consume()
+                    if (!change.pressed) break
+                    val from = ridge ?: break
+                    val scene = currentState.scene ?: break
+                    val (bearing, _) = unproject[0]?.invoke(change.position) ?: continue
+                    com.harsh.peakbud.core.projection.RidgePick.along(scene.horizon, scene.depth, from, bearing, followCrest = crestsDrawn[0])
+                        ?.let { ridge = it }
+                }
+            } finally { sliding = false }
+        } }
         // Drag in either direction; two fingers can pan and pinch together.
         .pointerInput(Unit) { detectTransformGestures { _, panBy, zoomBy, _ ->
             if (panBy != Offset.Zero) dragged()
@@ -271,6 +300,7 @@ fun PanoramaCanvas(state: PanoramaState, modifier: Modifier, onPan: (Double) -> 
             occupied += hit
             hits += hit to pin.item
         }
+        ridgeAt[0] = ridge?.let { r -> project(r.bearingDeg, r.elevationDeg).let { p -> Offset(p.x, p.y) } }
         ridge?.let { r -> drawRidgeDistance(project(r.bearingDeg, r.elevationDeg), strings(Str.ridge_distance, distance(r.distanceM, state, strings)),
             text, type.axisPx, palette.labelSurface, palette.labelText, palette.leader, w, occupied) }
         // Simple UI: faint compass letters along the top at their true bearings, skipped where a label or the rail is.
@@ -348,6 +378,9 @@ internal fun rememberMinuteClock(): Long {
     LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(60_000 - currentTimeMillis() % 60_000); now = currentTimeMillis() } }
     return now
 }
+
+/** How far from the ridge marker's dot a drag still picks it up to slide it. */
+private val RIDGE_GRAB = 32.dp
 
 /** How long a tapped ridge's distance stays on screen. */
 private const val RIDGE_LABEL_MS = 4_000L

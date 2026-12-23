@@ -63,4 +63,39 @@ class RidgePickTest {
         assertEquals(s.distanceM!!, RidgePick.at(scene.horizon, null, s.bearingDeg, s.elevationDeg!! - 1)!!.distanceM, 0.0)
         assertNull(RidgePick.at(scene.horizon, null, s.bearingDeg, s.elevationDeg!! + 1))
     }
+
+    @Test fun slidingFollowsTheSkylineFromLayerToLayer() {
+        val depth = scene.depth!!
+        fun at(lo: Double, hi: Double) = scene.horizon.indexOfFirst { it.bearingDeg in lo..hi }
+        val i = at(40.0, 50.0)
+        val hill = RidgePick.at(scene.horizon, depth, scene.horizon[i].bearingDeg, depth.angleDeg(depth.bandOf(3_500.0), i)!! - .2)!!
+        assertEquals(3_500.0, RidgePick.along(scene.horizon, depth, hill, scene.horizon[at(20.0, 30.0)].bearingDeg)!!.distanceM, 60.0)
+        // Past the hill's end the skyline is the range behind it.
+        val past = RidgePick.along(scene.horizon, depth, hill, scene.horizon[at(180.0, 190.0)].bearingDeg)!!
+        assertEquals(50_000.0, past.distanceM, 250.0)
+        // And back onto the hill where it stands above the range.
+        assertEquals(3_500.0, RidgePick.along(scene.horizon, depth, past, scene.horizon[i].bearingDeg)!!.distanceM, 60.0)
+    }
+
+    @Test fun followingACrestStaysOnItsBand() {
+        val depth = scene.depth!!
+        fun at(lo: Double, hi: Double) = scene.horizon.indexOfFirst { it.bearingDeg in lo..hi }
+        // The range, picked where it is the skyline, slid along its own crest behind where the hill stands: the hill
+        // is drawn over it there, so the hill answers.
+        val j = at(180.0, 190.0)
+        val range = RidgePick.at(scene.horizon, depth, scene.horizon[j].bearingDeg, depth.angleDeg(depth.bandOf(50_000.0), j)!! - .05)!!
+        val k = at(200.0, 210.0)
+        val along = RidgePick.along(scene.horizon, depth, range, scene.horizon[k].bearingDeg, followCrest = true)!!
+        assertEquals(range.band, along.band)
+        assertEquals(50_000.0, along.distanceM, 250.0)
+        assertEquals(3_500.0, RidgePick.along(scene.horizon, depth, range, scene.horizon[at(40.0, 50.0)].bearingDeg, followCrest = true)!!.distanceM, 60.0)
+    }
+
+    @Test fun withoutBandsSlidingFollowsTheSkyline() {
+        val i = scene.horizon.indexOfFirst { it.bearingDeg in 180.0..190.0 }
+        val j = scene.horizon.indexOfFirst { it.bearingDeg in 40.0..50.0 }
+        val s = scene.horizon[i]
+        val from = RidgePick.at(scene.horizon, null, s.bearingDeg, s.elevationDeg!!)!!
+        assertEquals(scene.horizon[j].distanceM!!, RidgePick.along(scene.horizon, null, from, scene.horizon[j].bearingDeg)!!.distanceM, 0.0)
+    }
 }

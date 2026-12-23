@@ -30,4 +30,18 @@ object RidgePick {
         val distance = sky.distanceM ?: return null
         return if (depth == null && skyline >= reach) Ridge(sample, null, sky.bearingDeg, skyline, distance) else null
     }
+
+    /**
+     * Where [from] goes when its marker is slid sideways to [bearingDeg], along the line the user sees: the skyline when
+     * only the silhouette is drawn, or with [followCrest] (each band's crest drawn) the same band's crest while it is a real
+     * ridge, unless a nearer layer is drawn over it there; elsewhere the skyline. Null where nothing is drawn (the marker then stays where it was).
+     */
+    fun along(horizon: List<HorizonSample>, depth: DepthBands?, from: Ridge, bearingDeg: Double, followCrest: Boolean = false): Ridge? {
+        if (horizon.isEmpty()) return null
+        val sample = (Geography.wrap360(bearingDeg) / 360 * horizon.size).roundToInt() % horizon.size
+        // Off the grabbed crest (where its band's top is only a slope running on, see DepthBands.isRidge), the skyline.
+        val crest = if (followCrest && depth != null && from.band != null && depth.isRidge(from.band, sample)) depth.angleDeg(from.band, sample) else null
+        val line = crest ?: horizon[sample].elevationDeg
+        return at(horizon, depth, bearingDeg, line ?: return null, slopDeg = 1e-6)
+    }
 }
