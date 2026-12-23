@@ -322,6 +322,11 @@
     <string name="area_sources_notice">Requires internet for setup. Terrain comes from Mapzen/Tilezen and names from OpenStreetMap; coverage varies. Your chosen area is sent to the search and data services. Missing tiles or service limits may prevent a download.</string>
     <string name="area_download_use">Download and use</string>
     <string name="area_download_failed">Couldn\'t download this area. Check your connection and free space, then try again. What already downloaded is kept.</string>
+    <string name="download_interrupted_closed">Downloading %1$s stopped when PeakBud closed. Retry to carry on; what already downloaded is kept.</string>
+    <string name="download_interrupted_background">Downloading %1$s stopped while PeakBud was in the background. Retry to carry on; what already downloaded is kept.</string>
+    <string name="download_retry_unavailable">Couldn\'t start %1$s again from here. Find it in Regions to download it.</string>
+    <string name="download_notification_title">Downloading %1$s</string>
+    <string name="download_notification_channel">Downloads</string>
     <string name="area_no_named_peaks">Your terrain is ready, but OpenStreetMap has no named peaks for this area. You can still explore its skyline.</string>
     <string name="progress_download_unknown">Downloading %1$s · %2$d MB received · tile %3$d of %4$d</string>
     <string name="area_names_unavailable">Your terrain is saved, but the peak-name service was unavailable. You can explore the skyline now; download this area again later to retry the names.</string>

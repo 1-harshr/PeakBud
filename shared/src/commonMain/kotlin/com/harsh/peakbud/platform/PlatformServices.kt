@@ -42,6 +42,9 @@ interface PlatformServices {
      */
     val catalogUrl: String? get() = null
 
+    /** Keeps a download running while the app is in the background (see [BackgroundWork]). */
+    fun beginBackgroundWork(text: BackgroundWorkText): BackgroundWork = NoBackgroundWork
+
     /** User-visible version, like "1.1". */
     val appVersion: String?
     /** A time of day in the phone's 12/24-hour style. */

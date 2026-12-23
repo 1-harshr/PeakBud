@@ -109,6 +109,8 @@ class IosPlatformServices : PlatformServices {
     override fun formatTime(epochMs: Long): String = timeFormatter.stringFromDate(NSDate.dateWithTimeIntervalSince1970(epochMs / 1000.0))
     override fun formatDate(epochMs: Long): String = dateFormatter.stringFromDate(NSDate.dateWithTimeIntervalSince1970(epochMs / 1000.0))
 
+    override fun beginBackgroundWork(text: BackgroundWorkText): BackgroundWork = IosBackgroundWork(text.title)
+
     override fun hasPermission(permission: AppPermission): Boolean = when (permission) {
         AppPermission.LOCATION -> IosDeviceReadings.hasLocation()
         AppPermission.CAMERA -> cameraAuthorized()

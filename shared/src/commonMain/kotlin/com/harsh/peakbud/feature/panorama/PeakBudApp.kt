@@ -884,6 +884,10 @@ private data class AppNotice(val key: String, val title: String, val detail: Str
  */
 private fun appNotice(state: PanoramaState, model: PanoramaViewModel, home: Boolean, strings: TrailStrings): AppNotice? {
     state.message?.let { return AppNotice("message:$it", it, error = true, icon = Res.drawable.ic_info, onClose = model::clearMessage) }
+    state.interrupted?.let { return AppNotice("interrupted:${it.download.name}",
+        strings(if (it.closed) Str.download_interrupted_closed else Str.download_interrupted_background, it.download.name), error = true,
+        icon = Res.drawable.ic_info, action = strings(Str.retry), actionEnabled = state.importing == null, onAction = model::retryInterrupted,
+        onClose = model::dismissInterrupted) }
     if (state.switchedFrom != null) return AppNotice("switched", strings(Str.switched_area, state.activePack?.name.orEmpty()), icon = Res.drawable.ic_landscape,
         action = strings(Str.undo), onAction = model::undoAutoSwitch, onClose = model::dismissAutoSwitch)
     if (home) state.farOffer?.let { offer -> return AppNotice("far", strings(Str.far_offer_title, wholeDistance(offer.reachM, state, strings)),

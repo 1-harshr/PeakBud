@@ -73,6 +73,13 @@ class DownloadAreaTest {
         assertTrue(root.resolve("work").listFiles().orEmpty().isEmpty())
         assertTrue(root.resolve("downloads").listFiles().orEmpty().isEmpty())
     }
+    @Test fun transfersAnotherPausedDownloadSharesAreLeftInPlace() = withRoot { root, store ->
+        // Areas share 1° tiles: finishing this one must not drop another area's paused download of the same tile.
+        val shared = DownloadArea.tileUrl(area.tiles.first())
+        installer(root, store).install(area, keep = { it == shared })
+        val pending = RegionDownloader(root.resolve("downloads")).pending().map { it.address }
+        assertEquals(listOf(shared), pending)
+    }
     @Test fun unavailablePeakServiceStillAllowsAnExplicitTerrainOnlyResult() = withRoot { root, store ->
         val result = installer(root, store, text = "not JSON").install(area)
         assertFalse(result.peakNamesAvailable)
