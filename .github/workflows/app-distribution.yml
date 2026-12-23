@@ -1,5 +1,7 @@
-# Manual pipeline: builds a release APK and sends it to testers through Firebase App Distribution.
-# Android only: iOS tester builds need the paid Apple Developer Program, which PeakBud doesn't use.
+# Manual pipeline for test builds:
+#   Android: a release APK, sent to testers through Firebase App Distribution.
+#   iOS: an unsigned IPA kept as a run artifact, which testers sideload with their own free Apple ID
+#        (AltStore or Sideloadly). Firebase can't deliver iOS builds without the paid Apple Developer Program.
 # Start it from GitHub: Actions → "App Distribution" → Run workflow. Setup: docs/app-distribution.md.
 #
 # Repository secrets (Settings → Secrets and variables → Actions):
@@ -7,17 +9,25 @@
 #   GOOGLE_SERVICES_JSON_BASE64        base64 of app/google-services.json
 #   RELEASE_KEYSTORE_BASE64, RELEASE_KEYSTORE_PASSWORD, RELEASE_KEY_ALIAS, RELEASE_KEY_PASSWORD
 #                                      upload key; without it the APK is signed with a throwaway debug key
+#   GOOGLE_SERVICE_INFO_PLIST_BASE64   base64 of iosApp/iosApp/GoogleService-Info.plist (optional: crash reports
+#                                      and published treks on iOS)
 #
 # The repository is public, so run logs are too: the Firebase app ID and project ID are masked, and testers
 # are chosen by group alias only (never type tester emails into the run form), and the APK is not kept as a
-# run artifact (anyone could download it). Crashlytics gets the R8 mapping during the build.
+# run artifact (anyone could download it). Crashlytics gets the R8 mapping during the build. The iOS IPA *is* a
+# run artifact, deleted after IPA_RETENTION_DAYS: anyone signed in to GitHub who opens the run can download it.
 name: App Distribution
 
 on:
   workflow_dispatch:
     inputs:
+      platform:
+        description: Which app to build
+        type: choice
+        options: [both, android, ios]
+        default: both
       groups:
-        description: Tester group aliases, comma-separated (from Firebase console → App Distribution → Testers & Groups)
+        description: Android tester group aliases, comma-separated (Firebase console → App Distribution → Testers & Groups)
         type: string
         default: testers
       release_notes:
@@ -33,10 +43,12 @@ env:
   JAVA_VERSION: "21"
   COMPILE_SDK_PACKAGE: "platforms;android-37.1"
   FIREBASE_TOOLS_VERSION: "16.0.1"
+  IPA_RETENTION_DAYS: "7"
 
 jobs:
   android:
     name: Android → App Distribution
+    if: ${{ inputs.platform != 'ios' }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
     env:
@@ -107,3 +119,69 @@ jobs:
       - name: Remove credentials
         if: always()
         run: rm -f "$RUNNER_TEMP/sa.json" "$RUNNER_TEMP/upload.jks" keystore.properties
+
+  ios:
+    name: iOS → unsigned IPA for sideloading
+    if: ${{ inputs.platform != 'android' }}
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Add Firebase config
+        env:
+          GOOGLE_SERVICE_INFO_PLIST_BASE64: ${{ secrets.GOOGLE_SERVICE_INFO_PLIST_BASE64 }}
+        run: |
+          if [ -z "$GOOGLE_SERVICE_INFO_PLIST_BASE64" ]; then
+            echo "::warning::No GOOGLE_SERVICE_INFO_PLIST_BASE64: the iOS build has no crash reports or published treks"
+            exit 0
+          fi
+          PLIST=iosApp/iosApp/GoogleService-Info.plist
+          echo "$GOOGLE_SERVICE_INFO_PLIST_BASE64" | base64 --decode > "$PLIST"
+          echo "::add-mask::$(/usr/libexec/PlistBuddy -c 'Print :GOOGLE_APP_ID' "$PLIST")"
+          echo "::add-mask::$(/usr/libexec/PlistBuddy -c 'Print :PROJECT_ID' "$PLIST")"
+      - name: Archive without signing
+        run: |
+          xcodebuild archive \
+            -project iosApp/iosApp.xcodeproj \
+            -scheme iosApp \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/PeakBud.xcarchive" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
+      - name: Package the IPA
+        env:
+          NOTES: ${{ inputs.release_notes }}
+        run: |
+          OUT="$RUNNER_TEMP/out"
+          mkdir -p "$OUT/Payload"
+          cp -R "$RUNNER_TEMP/PeakBud.xcarchive/Products/Applications/PeakBud.app" "$OUT/Payload/"
+          APP="$OUT/Payload/PeakBud.app"
+          VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP/Info.plist")
+          BUILD=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$APP/Info.plist")
+          NAME="PeakBud-$VERSION-$BUILD-${GITHUB_SHA::7}-unsigned"
+          (cd "$OUT" && zip -qry "$NAME.ipa" Payload)
+          { [ -n "$NOTES" ] && printf '%s\n\n' "$NOTES"; echo "${GITHUB_REF_NAME} @ ${GITHUB_SHA::7} (run ${GITHUB_RUN_NUMBER})"; } > "$OUT/release-notes.txt"
+          echo "IPA_NAME=$NAME" >> "$GITHUB_ENV"
+          {
+            echo "### iOS build: $VERSION ($BUILD)"
+            echo
+            echo "Download **$NAME** from the Artifacts section below (kept for $IPA_RETENTION_DAYS days), unzip it, and"
+            echo "sideload the .ipa with AltStore or Sideloadly. Setup for testers: docs/app-distribution.md."
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Keep the IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.IPA_NAME }}
+          path: |
+            ${{ runner.temp }}/out/*.ipa
+            ${{ runner.temp }}/out/release-notes.txt
+          retention-days: ${{ env.IPA_RETENTION_DAYS }}
+          if-no-files-found: error
