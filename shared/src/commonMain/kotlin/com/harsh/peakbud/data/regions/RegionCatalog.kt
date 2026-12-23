@@ -110,6 +110,7 @@ class CatalogInstaller(private val workRoot: Path, private val store: RegionStor
         require(usableSpace(workRoot) > region.installedBytes + region.downloadBytes + 32_000_000) { "Not enough space on your phone. Free up some storage and try again." }
         val pack = store.installPrepared(region.manifest, checkpoint, progress) { staging, parsed ->
             val expected = parsed.files.associateBy { it.path }
+            downloader.prefetch(region.tiles.filterNot { store.holds(expected.getValue(it.path)) }.map { it.url }, CatalogRegion.HGT_BYTES)
             region.tiles.forEachIndexed { index, tile ->
                 checkpoint()
                 val output = staging.resolve(tile.path)
