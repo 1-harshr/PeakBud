@@ -63,14 +63,14 @@ fun SimpleApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, read
     var cameraFov by remember { mutableStateOf<Pair<Double, Double>?>(null) }
     // The camera's on-screen horizontal field of view, kept for the session: the Skyline's 1× (see SimpleZoom).
     var cameraHfov by rememberSaveable { mutableStateOf<Double?>(null) }
-    var askedLocation by rememberSaveable { mutableStateOf(false) }
     val platform = LocalPlatformServices.current
     val device = remember(platform, readings) { readings ?: platform.deviceReadings }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val rotation = rememberDisplayRotation()
-    val requestLocation = rememberPermissionRequest(AppPermission.LOCATION) { granted -> if (granted) model.startGps() else model.locationDenied() }
+    // Starts following once at launch (per ViewModel, not per composition) and picks up access granted in Settings.
+    val useMyLocation = rememberUseMyLocation(model, state.initialized)
     fun hasLocation() = platform.hasPermission(AppPermission.LOCATION)
-    fun gps() { if (!state.isDemo) { if (!hasLocation()) requestLocation() else model.startGps() } }
+    fun gps() = useMyLocation()
     val onMain = page == SimplePage.MAIN
     // Landscape-first: the whole Simple UI holds landscape, so it never flips between the view and its pages.
     LandscapeLock(enabled = true)
@@ -80,12 +80,7 @@ fun SimpleApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, read
     PlatformBackHandler(enabled = onMain && view == SimpleView.CAMERA) { view = SimpleView.SKYLINE }
     LaunchedEffect(view, page) { Telemetry.screen(if (!onMain) "simple_${page.name.lowercase()}" else "simple_${view.name.lowercase()}") }
 
-    // Same device wiring as Classic: ask for location once, follow GPS and the compass only while the view is shown.
-    LaunchedEffect(state.initialized) {
-        if (!state.initialized) return@LaunchedEffect
-        if (hasLocation()) model.startGps()
-        else if (!askedLocation) { askedLocation = true; requestLocation() }
-    }
+    // Same device wiring as Classic: follow GPS and the compass only while the view is shown.
     LaunchedEffect(state.followingGps, lifecycle, onMain, device) {
         if (state.followingGps && onMain) lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             model.refreshFixAge()
@@ -160,14 +155,21 @@ private fun MainScreen(state: PanoramaState, model: PanoramaViewModel, view: Sim
     val follow = !camera && !state.isDemo && !nothing
     // Landscape: a navigation rail on the start edge (height is the scarce axis, so nothing sits on top or bottom).
     // Portrait (only when the landscape lock is refused, e.g. iPad Split View): a bottom navigation bar.
-    val railInset = if (landscape) safe.calculateLeftPadding(androidx.compose.ui.unit.LayoutDirection.Ltr) + RailWidth else 0.dp
+    // iOS: the system tab bar (Liquid Glass) at the bottom in both orientations instead of either.
+    val nativeBar = nativeTabBar(listOf(NativeTab(strings(Str.simple_skyline), "mountain.2", enabled = !nothing), NativeTab(strings(Str.simple_camera), "camera", enabled = !nothing)),
+        if (camera) 1 else 0, visible = true, onSelect = { onView(if (it == 1) SimpleView.CAMERA else SimpleView.SKYLINE) },
+        dark = camera || scheme.background.luminance() < .5f)
+    val rail = landscape && nativeBar == null
+    // Space the bottom bar covers above the safe area (the Material bar, or the system tab bar on iOS).
+    val barClearance = nativeBar?.let { (it - safe.calculateBottomPadding()).coerceAtLeast(0.dp) } ?: NavBarClearance
+    val railInset = if (rail) safe.calculateLeftPadding(androidx.compose.ui.unit.LayoutDirection.Ltr) + RailWidth else 0.dp
     val photos = com.harsh.peakbud.feature.camera.rememberPhotoCapture()
     Box(Modifier.fillMaxSize().background(if (camera) Color.Black else scheme.background)) {
         // The view is the screen: mountains edge to edge; the navigation floats over it, translucent.
         CompositionLocalProvider(com.harsh.peakbud.ui.simple.theme.LocalViewStartInset provides railInset) {
             if (camera) CameraPanel(state, Modifier.fillMaxSize(), onAreas, onGps, model::startCameraTracking, onFov, fullScreen = true,
-                safeTop = safe.calculateTopPadding() + if (landscape) SimpleSpace.sm else TopClearance,
-                safeBottom = safe.calculateBottomPadding() + if (landscape) SimpleSpace.sm else NavBarClearance, capture = photos, onPeak = onPeak)
+                safeTop = safe.calculateTopPadding() + if (rail) SimpleSpace.sm else TopClearance,
+                safeBottom = safe.calculateBottomPadding() + if (rail) SimpleSpace.sm else barClearance, capture = photos, onPeak = onPeak)
             else PanoramaCanvas(state, Modifier.fillMaxSize(), model::pan, onPeak, onZoom = model::zoomBy)
         }
         // Over the camera the controls take the dark Slate scheme so they stay legible on any photo.
@@ -183,7 +185,7 @@ private fun MainScreen(state: PanoramaState, model: PanoramaViewModel, view: Sim
             val settingsButton = @Composable {
                 IconButton(onClick = onSettings) { Icon(painterResource(Res.drawable.ic_settings), contentDescription = strings(Str.settings)) }
             }
-            if (landscape) NavigationRail(Modifier.fillMaxHeight(), containerColor = veil,
+            if (rail) NavigationRail(Modifier.fillMaxHeight(), containerColor = veil,
                 windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Start + WindowInsetsSides.Vertical)) {
                 Spacer(Modifier.weight(1f))
                 destinations.forEach { (value, label, icon) ->
@@ -195,8 +197,9 @@ private fun MainScreen(state: PanoramaState, model: PanoramaViewModel, view: Sim
                 settingsButton()
                 Spacer(Modifier.height(SimpleSpace.sm))
             } else {
-                Box(Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(SimpleSpace.xs)) { settingsButton() }
-                NavigationBar(Modifier.align(Alignment.BottomCenter), containerColor = veil) {
+                Box(Modifier.align(Alignment.TopEnd).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.End))
+                    .padding(SimpleSpace.xs)) { settingsButton() }
+                if (nativeBar == null) NavigationBar(Modifier.align(Alignment.BottomCenter), containerColor = veil) {
                     destinations.forEach { (value, label, icon) ->
                         NavigationBarItem(selected = view == value, onClick = { onView(value) }, enabled = !nothing,
                             icon = { Icon(painterResource(icon), contentDescription = null) }, label = { Text(strings(label)) })
@@ -207,7 +210,7 @@ private fun MainScreen(state: PanoramaState, model: PanoramaViewModel, view: Sim
             // Landscape camera: the shutter on the end edge, like a camera app, clear of the peak names.
             if (landscape && camera && !nothing && !state.isDemo) com.harsh.peakbud.feature.camera.CameraShutter(photos, state,
                 Modifier.align(Alignment.CenterEnd).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.End)).padding(end = SimpleSpace.md), vertical = true)
-            if (landscape && !camera && !nothing && state.scene != null) Box(Modifier.align(Alignment.BottomEnd)
+            if (rail && !camera && !nothing && state.scene != null) Box(Modifier.align(Alignment.BottomEnd)
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.End)).padding(SimpleSpace.md)) { zoomChip() }
             if (!camera && state.calculating && state.scene == null) Surface(Modifier.align(Alignment.Center), shape = CircleShape, color = veil) {
                 Row(Modifier.padding(horizontal = SimpleSpace.lg, vertical = SimpleSpace.sm), verticalAlignment = Alignment.CenterVertically,
@@ -219,9 +222,11 @@ private fun MainScreen(state: PanoramaState, model: PanoramaViewModel, view: Sim
 
             // Notices: stock snackbars, bottom-centre of the view (beside the rail in landscape, above the bar in portrait).
             Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-                .padding(start = railInset, bottom = if (landscape) safe.calculateBottomPadding() else NavBarClearance + safe.calculateBottomPadding())
+                .padding(start = railInset, bottom = if (rail) safe.calculateBottomPadding() else barClearance + safe.calculateBottomPadding())
+                // Landscape without the rail (iOS): keep the row clear of the Dynamic Island and the rounded corners.
+                .then(if (landscape && !rail) Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)) else Modifier)
                 .padding(SimpleSpace.md), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(SimpleSpace.sm)) {
-                if (!landscape && !nothing && (follow || !camera)) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                if (!rail && !nothing && (follow || !camera)) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     if (!camera) zoomChip()
                     Spacer(Modifier.weight(1f))
                     if (follow) followButton()
@@ -238,8 +243,14 @@ private fun MainScreen(state: PanoramaState, model: PanoramaViewModel, view: Sim
                     nothing -> Notice(strings(if (state.noRegion) Str.simple_no_area_title else Str.simple_outside_area), strings(Str.simple_choose_area), onAreas, notice)
                 }
                 state.message?.let { Notice(it, strings(Str.dismiss), model::clearMessage, notice) }
+                state.interrupted?.let {
+                    Notice(strings(if (it.closed) Str.download_interrupted_closed else Str.download_interrupted_background, it.download.name),
+                        strings(Str.retry), model::retryInterrupted, notice, onClose = model::dismissInterrupted)
+                }
+                if (state.locationBlocked) Notice(strings(Str.peakbud_needs_precise_location_to_line_up_peaks_turn_it_on_in_android_settin), strings(Str.open_settings),
+                    LocalPlatformServices.current::openAppSettings, notice, onClose = model::dismissLocationNotice)
                 state.switchedFrom?.let { Notice(strings(Str.switched_area, state.activePack?.name.orEmpty()), strings(Str.undo), model::undoAutoSwitch, notice, onClose = model::dismissAutoSwitch) }
-                if (!state.isDemo && !nothing && !state.followingGps && !camera) Notice(strings(Str.simple_location_off), strings(Str.use_my_location), onGps, notice)
+                if (!state.isDemo && !nothing && !state.followingGps && !state.locationBlocked && !camera) Notice(strings(Str.simple_location_off), strings(Str.use_my_location), onGps, notice)
                 // The height filter hid every peak: say so in one line, with a way out.
                 if (state.scene != null && !state.calculating && shown.isEmpty()) emptyFilterHint(filter, state.preferences.useFeet, strings)?.let { hint ->
                     Notice(hint, strings(Str.simple_show_all), { model.updatePreferences(state.preferences.copy(heightFilter = HeightFilter.ALL_VISIBLE)) }, notice)

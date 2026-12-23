@@ -56,6 +56,16 @@ object PeakPins {
         return Shape(stickTop, nameWidth, length)
     }
 
+    /**
+     * Height a pin needs above its summit for its whole pill to stay inside the view, with [stick] of stick (at least
+     * the shortest stick [draw] uses). Lets a view place summits low enough for their names to fit.
+     */
+    fun headroom(scope: DrawScope, text: CanvasText, textSizePx: Float, name: String, height: String?, stick: Float = 0f): Float = with(scope) {
+        val pad = padding.toPx()
+        val length = text.width(name, textSizePx) + pad * 2 + (height?.let { text.width(it, textSizePx) + pad * 2 } ?: 0f)
+        length * sinT + pillHeight.toPx() * cosT / 2 + max(8.dp.toPx(), min(stick, stickLength.toPx()))
+    }
+
     /** Corners of the tilted pill starting at the stick top, grown by [grow] on every side. */
     private fun pill(x: Float, s: Shape, r: Float, grow: Float): FloatArray {
         // Along the pill (dx, dy) = (cos, -sin); across it (nx, ny) = (sin, cos).

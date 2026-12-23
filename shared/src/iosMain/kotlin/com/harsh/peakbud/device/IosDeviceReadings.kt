@@ -110,7 +110,7 @@ class IosDeviceReadings : DeviceReadings {
                 }
             }
             override fun locationManager(manager: CLLocationManager, didFailWithError: NSError) {
-                trySend(LocationStatus.Message(strings(Str.finding_your_location_open_sky_helps)))
+                trySend(LocationStatus.Message(strings(Str.finding_your_location_open_sky_helps), searching = true))
             }
             override fun locationManagerDidChangeAuthorization(manager: CLLocationManager) {
                 val status = manager.authorizationStatus
@@ -121,9 +121,12 @@ class IosDeviceReadings : DeviceReadings {
         manager.delegate = delegate
         manager.desiredAccuracy = kCLLocationAccuracyBest
         if (!CLLocationManager.locationServicesEnabled()) trySend(LocationStatus.Message(strings(Str.location_is_off_turn_it_on_in_android_settings)))
-        else trySend(LocationStatus.Message(strings(Str.finding_your_location_open_sky_helps)))
+        else trySend(LocationStatus.Message(strings(Str.finding_your_location_open_sky_helps), searching = true))
         manager.startUpdatingLocation()
-        awaitClose { manager.stopUpdatingLocation(); manager.delegate = null }
+        // CLLocationManager holds its delegate weakly: without a strong reference here, Kotlin/Native's garbage
+        // collector frees it after the first fix and the position silently stops updating. Using it in the close
+        // block keeps it alive exactly as long as the flow is collected.
+        awaitClose { manager.stopUpdatingLocation(); if (manager.delegate === delegate) manager.delegate = null }
     }
 
     companion object {
