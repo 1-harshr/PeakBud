@@ -74,5 +74,5 @@ the pinned Skadi source, and every file passes the same checks as a bundled one.
 
 ## Test builds
 
-Release builds for testers go out through Firebase App Distribution from a manual GitHub Actions workflow.
+Android release builds for testers go out through Firebase App Distribution from a manual GitHub Actions workflow.
 See [app-distribution.md](app-distribution.md).
