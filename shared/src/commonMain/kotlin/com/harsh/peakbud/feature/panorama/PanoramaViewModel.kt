@@ -86,6 +86,8 @@ data class PanoramaState(
     val interrupted: InterruptedDownload? = null,
     /** Location access was refused: Home says so, with a way to the app's system settings, until it is granted or closed. */
     val locationBlocked: Boolean = false,
+    /** A short confirmation (a download started or finished) that the screen shows briefly and then clears ([Toast.SHOWN_MS]). */
+    val toast: Toast? = null,
 ) {
     val focusedPeak: PeakView? get() = focusedPeakId?.let { id -> scene?.peaks?.firstOrNull { it.peak.id == id } }
     /** Fictional terrain is shown only while demo mode is switched on in Settings. */
@@ -99,6 +101,17 @@ enum class SpotProblem {
     OUTSIDE_AREA,
     /** The area has no terrain sample at the viewpoint. */
     NO_DATA,
+}
+
+/** A passing message: shown for [SHOWN_MS], then cleared with [PanoramaViewModel.clearToast]. [id] tells repeats of the same text apart. */
+data class Toast(val text: String, val id: Long, /** Something finished (a check), rather than started. */ val done: Boolean = false) {
+    companion object {
+        const val SHOWN_MS = 3_500L
+        /** Messages ([PanoramaState.message]) stay a little longer: they explain something that went wrong. */
+        const val MESSAGE_SHOWN_MS = 6_000L
+        /** "Switched to …" keeps its Undo up long enough to reach for it. */
+        const val UNDO_SHOWN_MS = 8_000L
+    }
 }
 
 /** [download] stopped before it finished: in an earlier run of the app ([closed]), or while the app was in the background. */
@@ -604,10 +617,14 @@ class PanoramaViewModel(
         viewModelScope.launch { runCatching { settings.update(value) }.onFailure { e -> Telemetry.error("settings write", e); mutable.update { s -> s.copy(message = strings(Str.settings_write_failed)) } } }
     }
     fun clearMessage() { mutable.update { it.copy(message = null) } }
+    private var toastCount = 0L
+    private fun toast(text: String, done: Boolean = false) { mutable.update { it.copy(toast = Toast(text, ++toastCount, done)) } }
+    /** Clears the toast [id] once it has been shown; a newer one stays. */
+    fun clearToast(id: Long) { mutable.update { if (it.toast?.id == id) it.copy(toast = null) else it } }
 
     private fun progressText(value: InstallProgress): String = when (value.stage) {
-        InstallStage.DOWNLOAD -> if (value.downloadBytes > 0) strings(Str.progress_download, value.name, value.receivedBytes / 1_048_576, value.downloadBytes / 1_048_576, value.current, value.total)
-            else strings(Str.progress_download_unknown, value.name, value.receivedBytes / 1_048_576, value.current, value.total)
+        InstallStage.DOWNLOAD -> if (value.downloadBytes > 0) strings(Str.progress_download, value.name, value.receivedBytes / 1_048_576, value.downloadBytes / 1_048_576)
+            else strings(Str.progress_download_unknown, value.name, value.receivedBytes / 1_048_576)
         InstallStage.REUSE_TERRAIN -> strings(Str.progress_reuse_terrain, value.current, value.total)
         InstallStage.CHECK_TERRAIN -> strings(Str.progress_check_terrain, value.current, value.total)
         InstallStage.PREPARE -> strings(Str.progress_prepare, value.name)
@@ -643,9 +660,13 @@ class PanoramaViewModel(
             try {
                 showProgress(strings(Str.starting_download_of, record.name))
                 mutable.update { it.copy(message = null, interrupted = null) }
+                toast(strings(Str.download_started_toast, record.name))
+                val startedToast = toastCount
                 withContext(Dispatchers.IO) { runCatching { activeRecord.write(record) }.onFailure { Telemetry.error("record download", it) } }
                 block()
                 withContext(Dispatchers.IO) { activeRecord.clear() }
+                // A note from the download itself (no peak names, or how far the view now reaches) says more than "ready".
+                if (mutable.value.message == null && toastCount == startedToast) toast(strings(Str.download_ready_toast, record.name), done = true)
             } catch (cancelled: CancellationException) {
                 // Cancelled by the person: forget it. Cancelled because the screen closed for good: keep it for the next launch.
                 if (userCancelled) withContext(NonCancellable + Dispatchers.IO) { activeRecord.clear() }
@@ -858,7 +879,8 @@ class PanoramaViewModel(
             }
             Telemetry.event("far_view_complete", "tiles" to plan.tiles.size)
             mutable.update { it.copy(packs = (it.packs + result.pack).sortedBy { p -> p.name }, importing = null, farOffer = null,
-                message = if (result.peakNamesAvailable) strings(Str.far_view_ready, wholeDistance(plan.reachM, mutable.value, strings)) else strings(Str.far_view_names_unavailable)) }
+                message = if (result.peakNamesAvailable) null else strings(Str.far_view_names_unavailable)) }
+            if (result.peakNamesAvailable) toast(strings(Str.far_view_ready, wholeDistance(plan.reachM, mutable.value, strings)), done = true)
             refreshDownloads()
             if (mutable.value.activePack != null) recalculate()
         }

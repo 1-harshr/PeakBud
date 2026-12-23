@@ -6,7 +6,8 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import com.harsh.peakbud.core.model.GeoPoint
 import com.harsh.peakbud.data.regions.DownloadArea
 import com.harsh.peakbud.device.AreaPlace
-import com.harsh.peakbud.feature.panorama.DownloadAreaDialog
+import com.harsh.peakbud.feature.panorama.AreaPicker
+import com.harsh.peakbud.ui.text.Str
 import com.harsh.peakbud.ui.theme.PeakBudTheme
 import org.junit.Assert.*
 import org.junit.Rule
@@ -14,34 +15,49 @@ import org.junit.Test
 
 class DownloadAreaTest {
     @get:Rule val compose = createComposeRule()
-    @Test fun searchSelectPreviewAndDownloadDoesNotNeedABundledArea() {
+
+    private fun downloadButton() = compose.onNode(hasClickAction() and hasText(Str.picker_download_size.value.substringBefore(" ·"), substring = true))
+
+    @Test fun searchSelectAndDownloadDoesNotNeedABundledArea() {
         var requested: DownloadArea? = null
         compose.setContent {
             PeakBudTheme {
-                DownloadAreaDialog({}, { requested = it }, null) { query ->
+                AreaPicker(null, onDismiss = {}, onDownload = { requested = it }) { query ->
                     assertEquals("Outback", query)
                     listOf(AreaPlace("Outback camp", "Australia", GeoPoint(-20.5, 140.5)))
                 }
             }
         }
-        compose.onNodeWithText("Download and use").assertIsNotEnabled()
+        compose.onNodeWithText(Str.picker_pick_prompt.value).assertIsNotEnabled()
         compose.onNode(hasSetTextAction()).performTextInput("Outback")
-        compose.onNodeWithText("Search places").performClick()
-        compose.onNodeWithText("Outback camp").performScrollTo().performClick()
-        compose.onNodeWithText("Download and use").assertIsEnabled().performClick()
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("Outback camp").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Outback camp").performClick()
+        downloadButton().assertIsEnabled().performClick()
         compose.runOnIdle { assertEquals(GeoPoint(-20.5, 140.5), requested!!.point) }
     }
+
     @Test fun unsupportedSearchResultCannotStartADownload() {
         compose.setContent {
             PeakBudTheme {
-                DownloadAreaDialog({}, { fail("Unsupported area must not download") }, null) {
+                AreaPicker(null, onDismiss = {}, onDownload = { fail("Unsupported area must not download") }) {
                     listOf(AreaPlace("Polar camp", "", GeoPoint(75.0, 10.0)))
                 }
             }
         }
         compose.onNode(hasSetTextAction()).performTextInput("Polar camp")
-        compose.onNodeWithText("Search places").performClick()
-        compose.onNode(hasText("Polar camp") and !hasSetTextAction()).performScrollTo().performClick()
-        compose.onNodeWithText("Download and use").assertIsNotEnabled()
+        compose.waitUntil(5_000) { compose.onAllNodes(hasText("Polar camp") and !hasSetTextAction()).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNode(hasText("Polar camp") and !hasSetTextAction()).performClick()
+        compose.onNodeWithText(Str.picker_not_covered.value).assertIsNotEnabled()
+    }
+
+    @Test fun typedCoordinatesWithHemispheresDownloadThere() {
+        var requested: DownloadArea? = null
+        compose.setContent { PeakBudTheme { AreaPicker(null, onDismiss = {}, onDownload = { requested = it }) { emptyList() } } }
+        compose.onNodeWithText(Str.picker_mode_coordinates.value).performClick()
+        // Pasting both numbers into one box fills both; a minus sign becomes South / West.
+        compose.onNodeWithText(Str.picker_latitude.value).performTextInput("-20.5, 140.5")
+        compose.onNodeWithText(Str.picker_south.value).assertIsDisplayed()
+        downloadButton().assertIsEnabled().performClick()
+        compose.runOnIdle { assertEquals(GeoPoint(-20.5, 140.5), requested!!.point) }
     }
 }

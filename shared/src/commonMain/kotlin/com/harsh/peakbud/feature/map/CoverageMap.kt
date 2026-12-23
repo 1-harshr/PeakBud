@@ -482,7 +482,6 @@ private fun CoverageDownloadDialog(selection: Set<TileCell>, state: PanoramaStat
                 }
             }
             if (option is CoverageInstall.Area) OutlinedTextField(name, { name = it.take(100) }, Modifier.fillMaxWidth(), singleLine = true, label = { Text(strings(Str.coverage_area_name)) })
-            Text(strings(Str.area_sources_notice), style = MaterialTheme.typography.bodySmall)
         }
     }, confirmButton = {
         TextButton(enabled = option != null && state.importing == null && name.isNotBlank(), onClick = { option?.let(onInstall) }) { Text(strings(Str.map_download_selection)) }
