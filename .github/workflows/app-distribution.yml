@@ -1,32 +1,33 @@
-# Manual pipeline: builds release builds and sends them to testers through Firebase App Distribution.
+# Manual pipeline for test builds:
+#   Android: a release APK, sent to testers through Firebase App Distribution.
+#   iOS: an unsigned IPA kept as a run artifact, which testers sideload with their own free Apple ID
+#        (AltStore or Sideloadly). Firebase can't deliver iOS builds without the paid Apple Developer Program.
 # Start it from GitHub: Actions → "App Distribution" → Run workflow. Setup: docs/app-distribution.md.
 #
 # Repository secrets (Settings → Secrets and variables → Actions):
 #   FIREBASE_APP_DISTRIBUTION_SA_JSON  service account key (JSON) with the Firebase App Distribution Admin role
-#   Android:
-#     GOOGLE_SERVICES_JSON_BASE64      base64 of app/google-services.json
-#     RELEASE_KEYSTORE_BASE64, RELEASE_KEYSTORE_PASSWORD, RELEASE_KEY_ALIAS, RELEASE_KEY_PASSWORD
+#   GOOGLE_SERVICES_JSON_BASE64        base64 of app/google-services.json
+#   RELEASE_KEYSTORE_BASE64, RELEASE_KEYSTORE_PASSWORD, RELEASE_KEY_ALIAS, RELEASE_KEY_PASSWORD
 #                                      upload key; without it the APK is signed with a throwaway debug key
-#   iOS:
-#     GOOGLE_SERVICE_INFO_PLIST_BASE64 base64 of iosApp/iosApp/GoogleService-Info.plist
-#     ASC_KEY_ID, ASC_ISSUER_ID        App Store Connect API key (Admin role, for cloud-managed signing)
-#     ASC_KEY_P8_BASE64                base64 of that key's .p8 file
+#   GOOGLE_SERVICE_INFO_PLIST_BASE64   base64 of iosApp/iosApp/GoogleService-Info.plist (optional: crash reports
+#                                      and published treks on iOS)
 #
-# The repository is public, so run logs are too: the Firebase app IDs and project ID are masked, and testers
-# are chosen by group alias only (never type tester emails into the run form), and the APK/IPA are not kept as
-# run artifacts (anyone could download them). Crashlytics gets the R8 mapping and dSYMs during the build.
+# The repository is public, so run logs are too: the Firebase app ID and project ID are masked, and testers
+# are chosen by group alias only (never type tester emails into the run form), and the APK is not kept as a
+# run artifact (anyone could download it). Crashlytics gets the R8 mapping during the build. The iOS IPA *is* a
+# run artifact, deleted after IPA_RETENTION_DAYS: anyone signed in to GitHub who opens the run can download it.
 name: App Distribution
 
 on:
   workflow_dispatch:
     inputs:
       platform:
-        description: Which app to send
+        description: Which app to build
         type: choice
         options: [both, android, ios]
         default: both
       groups:
-        description: Tester group aliases, comma-separated (from Firebase console → App Distribution → Testers & Groups)
+        description: Android tester group aliases, comma-separated (Firebase console → App Distribution → Testers & Groups)
         type: string
         default: testers
       release_notes:
@@ -42,6 +43,7 @@ env:
   JAVA_VERSION: "21"
   COMPILE_SDK_PACKAGE: "platforms;android-37.1"
   FIREBASE_TOOLS_VERSION: "16.0.1"
+  IPA_RETENTION_DAYS: "7"
 
 jobs:
   android:
@@ -114,52 +116,38 @@ jobs:
             --app "$FIREBASE_APP_ID" \
             --release-notes-file "$RUNNER_TEMP/release-notes.txt" \
             ${TESTER_GROUPS:+--groups "$TESTER_GROUPS"}
+      - name: Remove credentials
+        if: always()
+        run: rm -f "$RUNNER_TEMP/sa.json" "$RUNNER_TEMP/upload.jks" keystore.properties
+
   ios:
-    name: iOS → App Distribution
+    name: iOS → unsigned IPA for sideloading
     if: ${{ inputs.platform != 'android' }}
     runs-on: macos-15
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: ${{ env.JAVA_VERSION }}
       - uses: gradle/actions/setup-gradle@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
       - name: Add Firebase config
         env:
           GOOGLE_SERVICE_INFO_PLIST_BASE64: ${{ secrets.GOOGLE_SERVICE_INFO_PLIST_BASE64 }}
         run: |
           if [ -z "$GOOGLE_SERVICE_INFO_PLIST_BASE64" ]; then
-            echo "::error::Secret GOOGLE_SERVICE_INFO_PLIST_BASE64 is missing"; exit 1
+            echo "::warning::No GOOGLE_SERVICE_INFO_PLIST_BASE64: the iOS build has no crash reports or published treks"
+            exit 0
           fi
           PLIST=iosApp/iosApp/GoogleService-Info.plist
           echo "$GOOGLE_SERVICE_INFO_PLIST_BASE64" | base64 --decode > "$PLIST"
-          APP_ID=$(/usr/libexec/PlistBuddy -c "Print :GOOGLE_APP_ID" "$PLIST")
-          PROJECT_ID=$(/usr/libexec/PlistBuddy -c "Print :PROJECT_ID" "$PLIST")
-          echo "::add-mask::$APP_ID"
-          echo "::add-mask::$PROJECT_ID"
-          echo "FIREBASE_APP_ID=$APP_ID" >> "$GITHUB_ENV"
-      - name: Add App Store Connect API key
-        env:
-          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
-          ASC_KEY_P8_BASE64: ${{ secrets.ASC_KEY_P8_BASE64 }}
-          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
-        run: |
-          if [ -z "$ASC_KEY_ID" ] || [ -z "$ASC_ISSUER_ID" ] || [ -z "$ASC_KEY_P8_BASE64" ]; then
-            echo "::error::Secrets ASC_KEY_ID, ASC_ISSUER_ID and ASC_KEY_P8_BASE64 are all needed to sign the iOS build"; exit 1
-          fi
-          KEY_PATH="$RUNNER_TEMP/AuthKey_$ASC_KEY_ID.p8"
-          echo "$ASC_KEY_P8_BASE64" | base64 --decode > "$KEY_PATH"
-          {
-            echo "ASC_KEY_PATH=$KEY_PATH"
-            echo "ASC_KEY_ID=$ASC_KEY_ID"
-            echo "ASC_ISSUER_ID=$ASC_ISSUER_ID"
-          } >> "$GITHUB_ENV"
-      - name: Archive
+          echo "::add-mask::$(/usr/libexec/PlistBuddy -c 'Print :GOOGLE_APP_ID' "$PLIST")"
+          echo "::add-mask::$(/usr/libexec/PlistBuddy -c 'Print :PROJECT_ID' "$PLIST")"
+      - name: Archive without signing
         run: |
           xcodebuild archive \
             -project iosApp/iosApp.xcodeproj \
@@ -167,38 +155,33 @@ jobs:
             -configuration Release \
             -destination 'generic/platform=iOS' \
             -archivePath "$RUNNER_TEMP/PeakBud.xcarchive" \
-            -allowProvisioningUpdates \
-            -authenticationKeyPath "$ASC_KEY_PATH" \
-            -authenticationKeyID "$ASC_KEY_ID" \
-            -authenticationKeyIssuerID "$ASC_ISSUER_ID"
-      - name: Export ad hoc IPA
-        run: |
-          xcodebuild -exportArchive \
-            -archivePath "$RUNNER_TEMP/PeakBud.xcarchive" \
-            -exportOptionsPlist iosApp/ci/ExportOptions-AdHoc.plist \
-            -exportPath "$RUNNER_TEMP/export" \
-            -allowProvisioningUpdates \
-            -authenticationKeyPath "$ASC_KEY_PATH" \
-            -authenticationKeyID "$ASC_KEY_ID" \
-            -authenticationKeyIssuerID "$ASC_ISSUER_ID"
-      - name: Write release notes
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
+      - name: Package the IPA
         env:
           NOTES: ${{ inputs.release_notes }}
         run: |
-          { [ -n "$NOTES" ] && printf '%s\n\n' "$NOTES"; echo "${GITHUB_REF_NAME} @ ${GITHUB_SHA::7} (run ${GITHUB_RUN_NUMBER})"; } > "$RUNNER_TEMP/release-notes.txt"
-      - name: Upload to Firebase App Distribution
-        env:
-          SA_JSON: ${{ secrets.FIREBASE_APP_DISTRIBUTION_SA_JSON }}
-          TESTER_GROUPS: ${{ inputs.groups }}
-        run: |
-          if [ -z "$SA_JSON" ]; then echo "::error::Secret FIREBASE_APP_DISTRIBUTION_SA_JSON is missing"; exit 1; fi
-          printf '%s' "$SA_JSON" > "$RUNNER_TEMP/sa.json"
-          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
-          IPA=$(ls "$RUNNER_TEMP"/export/*.ipa | head -n1)
-          npx --yes "firebase-tools@$FIREBASE_TOOLS_VERSION" appdistribution:distribute "$IPA" \
-            --app "$FIREBASE_APP_ID" \
-            --release-notes-file "$RUNNER_TEMP/release-notes.txt" \
-            ${TESTER_GROUPS:+--groups "$TESTER_GROUPS"}
-      - name: Remove credentials
-        if: always()
-        run: rm -f "$ASC_KEY_PATH" "$RUNNER_TEMP/sa.json"
+          OUT="$RUNNER_TEMP/out"
+          mkdir -p "$OUT/Payload"
+          cp -R "$RUNNER_TEMP/PeakBud.xcarchive/Products/Applications/PeakBud.app" "$OUT/Payload/"
+          APP="$OUT/Payload/PeakBud.app"
+          VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP/Info.plist")
+          BUILD=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$APP/Info.plist")
+          NAME="PeakBud-$VERSION-$BUILD-${GITHUB_SHA::7}-unsigned"
+          (cd "$OUT" && zip -qry "$NAME.ipa" Payload)
+          { [ -n "$NOTES" ] && printf '%s\n\n' "$NOTES"; echo "${GITHUB_REF_NAME} @ ${GITHUB_SHA::7} (run ${GITHUB_RUN_NUMBER})"; } > "$OUT/release-notes.txt"
+          echo "IPA_NAME=$NAME" >> "$GITHUB_ENV"
+          {
+            echo "### iOS build: $VERSION ($BUILD)"
+            echo
+            echo "Download **$NAME** from the Artifacts section below (kept for $IPA_RETENTION_DAYS days), unzip it, and"
+            echo "sideload the .ipa with AltStore or Sideloadly. Setup for testers: docs/app-distribution.md."
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Keep the IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.IPA_NAME }}
+          path: |
+            ${{ runner.temp }}/out/*.ipa
+            ${{ runner.temp }}/out/release-notes.txt
+          retention-days: ${{ env.IPA_RETENTION_DAYS }}
+          if-no-files-found: error
