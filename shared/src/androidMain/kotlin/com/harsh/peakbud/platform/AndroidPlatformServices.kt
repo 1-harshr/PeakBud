@@ -36,6 +36,9 @@ import okio.source
 /** Android's services for the shared app. [context] should be the Application. */
 class AndroidPlatformServices(context: Context) : PlatformServices {
     private val context = context.applicationContext
+    init { (this.context as? android.app.Application)?.let(DownloadKeeper::install) }
+
+    override fun beginBackgroundWork(text: BackgroundWorkText): BackgroundWork = androidBackgroundWork(text)
 
     override val storageDir: Path = this.context.noBackupFilesDir.toOkioPath()
     override val cacheDir: Path = this.context.cacheDir.toOkioPath()

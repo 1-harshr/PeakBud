@@ -233,6 +233,10 @@ private fun MainScreen(state: PanoramaState, model: PanoramaViewModel, view: Sim
                     nothing -> Notice(strings(if (state.noRegion) Str.simple_no_area_title else Str.simple_outside_area), strings(Str.simple_choose_area), onAreas, notice)
                 }
                 state.message?.let { Notice(it, strings(Str.dismiss), model::clearMessage, notice) }
+                state.interrupted?.let {
+                    Notice(strings(if (it.closed) Str.download_interrupted_closed else Str.download_interrupted_background, it.download.name),
+                        strings(Str.retry), model::retryInterrupted, notice, onClose = model::dismissInterrupted)
+                }
                 if (state.locationBlocked) Notice(strings(Str.peakbud_needs_precise_location_to_line_up_peaks_turn_it_on_in_android_settin), strings(Str.open_settings),
                     LocalPlatformServices.current::openAppSettings, notice, onClose = model::dismissLocationNotice)
                 state.switchedFrom?.let { Notice(strings(Str.switched_area, state.activePack?.name.orEmpty()), strings(Str.undo), model::undoAutoSwitch, notice, onClose = model::dismissAutoSwitch) }
