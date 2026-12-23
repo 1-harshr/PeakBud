@@ -285,7 +285,7 @@
     <string name="tutorial_regions_body">Regions suggests a small download around where you are and lists hiking areas closest first. Once downloaded, everything works offline on the trail.</string>
     <string name="tutorial_ready_title">You\'re ready</string>
     <string name="tutorial_ready_body">You can open this tutorial again any time from Settings.</string>
-    <string name="tutorial_tip_nudge">Labels a little off? Drag the camera view sideways or use Nudge labels.</string>
+    <string name="tutorial_tip_nudge">Labels a little off? Drag the camera view sideways, or shift them under Line up labels.</string>
     <string name="tutorial_tip_tap">Tap any label for the peak\'s height, distance and why it is visible.</string>
     <string name="tutorial_tip_demo">Turn on Demo mode in Settings to try PeakBud without a download.</string>
     <string name="tutorial_example_nearby">Around Demo Valley</string>
@@ -399,8 +399,13 @@
     <string name="no_peaks_in_view_from_this_spot">No peaks in view from this spot.</string>
     <string name="home_info_labels_simple">Name and height of the main peaks you can see: those that rise above eye level. An outlined height is estimated from the map because no published height is known. Tap a label for details.</string>
     <string name="home_info_controls_simple">Drag sideways to look around, drag up or down to move the view, and pinch to zoom in or out. The round buttons: locate puts you at your GPS position, and the compass turns the view as you turn your phone. A filled button is on. The ⋮ button holds Share and this guide. Tap your place at the top for location details.</string>
-    <string name="tutorial_peaks_body_simple">Peaks lists the main summits you can see from where you stand, the ones that rise above you, nearest first, with their height and distance.</string>
-    <string name="tutorial_tip_full_mode">Want every peak, including ones hidden behind ridges? Switch to Full in Settings.</string>
+    <!-- The Simple tutorial: only what Simple has (Skyline, Camera, Settings › Hiking areas), and "Classic" for the other mode. -->
+    <string name="tutorial_skyline_title_simple">See the skyline</string>
+    <string name="tutorial_skyline_body_simple">Skyline draws the mountains around you from the map and names the main peaks you can see. Drag to look around and pinch to zoom, even indoors or without the camera.</string>
+    <string name="tutorial_areas_body_simple">In Settings, Hiking areas offers a download of the area around you and lets you browse more. Once downloaded, everything works offline on the trail.</string>
+    <string name="tutorial_tip_tap_simple">Tap any name for the peak\'s height, distance and how far above you it is.</string>
+    <string name="tutorial_tip_peaks_to_show_simple">Too many names? Choose Peaks to show in Settings.</string>
+    <string name="tutorial_tip_classic_simple">Want every peak, including ones hidden behind ridges? Switch to Classic in Settings.</string>
     <!-- Simple UI (ui/simple). See docs/redesign.md. -->
     <string name="simple_skyline">Skyline</string>
     <string name="simple_camera">Camera</string>
