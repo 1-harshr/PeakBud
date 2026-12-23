@@ -20,6 +20,8 @@ import kotlin.math.abs
  */
 class WorldPeaks private constructor(private val peaks: List<Peak>) {
     val size: Int get() = peaks.size
+    /** Every summit, sorted by latitude; for name search. */
+    val all: List<Peak> get() = peaks
 
     /** Summits inside [bounds]. */
     fun within(bounds: GeoBounds): List<Peak> {

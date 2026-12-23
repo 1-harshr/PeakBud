@@ -29,6 +29,7 @@ import okio.IOException
 import okio.use
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.sync.withLock
 
 data class PanoramaState(
     val scene: MountainScene? = null,
@@ -330,6 +331,74 @@ class PanoramaViewModel(
         mutable.update { it.copy(point = point, groundOverrideM = groundHeight, followingGps = false, gpsStatus = null) }
         recalculate()
     }
+    /** What "Choose spot" found on the phone for a query: typed coordinates, or peaks and areas by name. */
+    data class SpotMatches(val coordinates: SpotSearch.Coordinates? = null, val peaks: List<SpotSearch.PeakHit> = emptyList(),
+                           val areas: List<SpotSearch.AreaHit> = emptyList()) {
+        val isEmpty: Boolean get() = coordinates == null && peaks.isEmpty() && areas.isEmpty()
+    }
+
+    /** Folded peak names of the installed packs (by pack key set) and of the world list, built on the first search. */
+    private var spotIndex: Pair<Set<String>, List<SpotSearch.Entry>>? = null
+    private val spotIndexLock = kotlinx.coroutines.sync.Mutex()
+    private val worldEntries: List<SpotSearch.Entry> by lazy { worldPeaks?.all?.map { SpotSearch.Entry(it, null) }.orEmpty() }
+
+    private suspend fun spotEntries(packs: List<RegionPack>): List<SpotSearch.Entry> = spotIndexLock.withLock {
+        val keys = packs.map { it.key }.toSet()
+        spotIndex?.takeIf { it.first == keys }?.let { return@withLock it.second }
+        // A pack's peaks reach the database the first time a view uses it; search needs those not opened yet too.
+        packs.forEach { pack ->
+            try { cachePeaks(pack) } catch (cancelled: CancellationException) { throw cancelled }
+            catch (error: Exception) { Telemetry.error("search peak cache", error) }
+        }
+        val local = database.peaks().allIn(keys.toList()).map { SpotSearch.Entry(it.toPeak(), it.packKey) }
+        (local + worldEntries).also { spotIndex = keys to it }
+    }
+
+    /**
+     * Peaks and areas on the phone matching [query], or the coordinates it spells. Never leaves the phone and is never
+     * logged: what people search for says where they are or plan to go.
+     */
+    suspend fun searchSpots(query: String): SpotMatches {
+        val input = mutable.value
+        SpotSearch.parseCoordinates(query)?.let { return SpotMatches(coordinates = it) }
+        return withContext(Dispatchers.IO) {
+            // Coordinates are handled above; one letter finds no peaks, so the index needn't be built for it.
+            val entries = try { spotEntries(input.packs) } catch (cancelled: CancellationException) { throw cancelled }
+                catch (error: Exception) { Telemetry.error("search peaks", error); worldEntries }
+            val peaks = if (SpotSearch.fold(query).length < SpotSearch.PEAK_MIN_LENGTH) emptyList() else SpotSearch.peaks(query, entries, input.packs, input.point)
+            SpotMatches(peaks = peaks,
+                areas = SpotSearch.areas(query, input.packs, input.catalog))
+        }
+    }
+
+    /** Towns, villages and trailheads from the platform geocoder (Google on Android, Apple on iOS); empty offline or on any failure. */
+    suspend fun searchPlaces(query: String): List<AreaPlace> = try { platform.searchPlaces(query) }
+        catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { emptyList() }
+
+    /**
+     * Stand at [point] from "Choose spot": in the active area when it covers the spot, otherwise in a downloaded area that
+     * does (opening it). False when no downloaded area does, and nothing changes.
+     */
+    fun standAt(point: GeoPoint, groundHeight: Double?): Boolean {
+        val input = mutable.value
+        val pack = SpotSearch.standingArea(point, input.packs, input.activePack) ?: return false
+        if (pack.key != input.activePack?.key || input.isDemo) selectRegion(pack)
+        manualViewpoint(point, groundHeight)
+        return true
+    }
+
+    /** Download a catalogue area found by "Choose spot", then stand at [point] in it when it covers it. */
+    fun downloadAndStand(region: CatalogRegion, point: GeoPoint) {
+        if (importJob?.isCompleted == false) return
+        downloadRegion(region)
+        val job = importJob ?: return
+        viewModelScope.launch {
+            job.join()
+            val pack = mutable.value.activePack ?: return@launch
+            if (pack.id == region.id && pack.canStand(point)) manualViewpoint(point, null)
+        }
+    }
+
     fun selectRegion(pack: RegionPack?) = openArea(pack, follow = false)
     /**
      * Opens [pack]. With [follow], the view follows the current fix when [pack] covers it, and with no pack location
