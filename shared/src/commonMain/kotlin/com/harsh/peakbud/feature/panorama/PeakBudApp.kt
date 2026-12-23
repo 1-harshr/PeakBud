@@ -219,7 +219,7 @@ fun PeakBudApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, rea
                             contentDescription = strings(if (circle) Str.show_skyline_view else Str.show_circle_view), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     if (home && (state.scene != null || !state.isDemo && !state.noRegion)) HomeMenu(state, onShare = ::shareView, onViewpoint = { manual = true },
-                        onInfo = { homeInfo = true }, onFullScreen = { immersive = true })
+                        onInfo = { homeInfo = true }, onFullScreen = { immersive = true }, onFarther = model::seeFarther)
                 }) { settings = true }
             when (tab) {
                 // The bearing is on the skyline's compass ruler and location detail sits behind the header, so the skyline
@@ -594,18 +594,19 @@ private fun AppHeader(compact: Boolean, title: String, context: String?, onConte
 
 /** Home's occasional actions (full screen, share, choose a spot, what the view shows), kept out of the view itself. */
 @Composable
-private fun HomeMenu(state: PanoramaState, onShare: () -> Unit, onViewpoint: () -> Unit, onInfo: () -> Unit, onFullScreen: () -> Unit) {
+private fun HomeMenu(state: PanoramaState, onShare: () -> Unit, onViewpoint: () -> Unit, onInfo: () -> Unit, onFullScreen: () -> Unit,
+                     onFarther: () -> Unit) {
     val strings = rememberTrailStrings()
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { open = true }) { Icon(painterResource(Res.drawable.ic_more_vert), contentDescription = strings(Str.more_view_options), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
-        ViewMenu(open, { open = false }, state, onShare, onViewpoint, onInfo, onFullScreen)
+        ViewMenu(open, { open = false }, state, onShare, onViewpoint, onInfo, onFullScreen, onFarther)
     }
 }
 
 @Composable
 private fun ViewMenu(open: Boolean, onClose: () -> Unit, state: PanoramaState, onShare: () -> Unit, onViewpoint: () -> Unit, onInfo: () -> Unit,
-                     onFullScreen: (() -> Unit)? = null) {
+                     onFullScreen: (() -> Unit)? = null, onFarther: (() -> Unit)? = null) {
     val strings = rememberTrailStrings()
     DropdownMenu(open, onClose, shape = MaterialTheme.shapes.medium, containerColor = MaterialTheme.colorScheme.surface) {
         if (onFullScreen != null && state.scene != null) DropdownMenuItem(text = { Text(strings(Str.enter_full_screen)) },
@@ -615,6 +616,10 @@ private fun ViewMenu(open: Boolean, onClose: () -> Unit, state: PanoramaState, o
         if (!state.isDemo && !state.preferences.simpleMode) DropdownMenuItem(text = { Text(strings(Str.choose_spot)) }, leadingIcon = { Icon(painterResource(Res.drawable.ic_pin_drop), null) },
             trailingIcon = if (!state.followingGps) ({ Icon(painterResource(Res.drawable.ic_check_circle), null, tint = MaterialTheme.colorScheme.primary) }) else null,
             onClick = { onClose(); onViewpoint() })
+        // Mountains beyond the area that may be in view from here (the Home offer, asked for again).
+        if (onFarther != null && state.scene != null && !state.isDemo && state.activePack?.kind == com.harsh.peakbud.data.regions.PackKind.AREA)
+            DropdownMenuItem(text = { Text(strings(Str.see_farther)) }, leadingIcon = { Icon(painterResource(Res.drawable.ic_landscape), null) },
+                enabled = state.importing == null, onClick = { onClose(); onFarther() })
         DropdownMenuItem(text = { Text(strings(Str.home_info_title)) }, leadingIcon = { Icon(painterResource(Res.drawable.ic_info), null) },
             onClick = { onClose(); onInfo() })
     }
@@ -852,7 +857,7 @@ private fun PanoramaPanel(state: PanoramaState, model: PanoramaViewModel, layer:
             var more by remember { mutableStateOf(false) }
             Box {
                 MapButton(Res.drawable.ic_more_vert, strings(Str.more_view_options), active = false, small = true) { more = true }
-                ViewMenu(more, { more = false }, state, onShare, onViewpoint, onInfo)
+                ViewMenu(more, { more = false }, state, onShare, onViewpoint, onInfo, onFarther = model::seeFarther)
             }
             if (state.scene != null) MapButton(Res.drawable.ic_share, strings(Str.share_view), active = false, small = true, onClick = onShare)
             if (!state.isDemo) MapButton(Res.drawable.ic_explore, strings(Str.follow_phone), active = state.followingCompass, onClick = model::toggleCompass)

@@ -279,7 +279,7 @@ class PanoramaViewModel(
                 ensureActive()
                 Telemetry.log("terrain calculated ${scene.peaks.size} candidates in ${monotonicMillis() - calculationStarted} ms")
                 mutable.update { it.copy(scene = scene, calculating = false) }
-                input.activePack?.let { pack -> offerFarView(pack, input.point) }
+                input.activePack?.let { pack -> offerFarView(pack, input.point); addPeakNames(pack, mutable.value.packs.filter { it.key in viewKeys }) }
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (error: Exception) {
                 ensureActive() // A cancelled observer/region must not publish a stale failure.
@@ -295,8 +295,8 @@ class PanoramaViewModel(
     }
 
     /** Loads a pack's peak catalogue into the database once; later views read it from there. */
-    private suspend fun cachePeaks(pack: RegionPack) {
-        if (database.peaks().region(pack.key) != null) return
+    private suspend fun cachePeaks(pack: RegionPack, again: Boolean = false) {
+        if (!again && database.peaks().region(pack.key) != null) return
         val records = store.peaks(pack)
         database.peaks().replace(pack.key,
             records.map { p -> PeakRecord(pack.key, p.id, p.name, p.point.latitude, p.point.longitude, p.publishedHeightM, p.source) },
@@ -833,6 +833,47 @@ class PanoramaViewModel(
         }
     }
 
+    /** Curated areas tried this session for OpenStreetMap names ([addPeakNames]). */
+    private val namesTried = mutableSetOf<String>()
+    /**
+     * Curated areas list peaks from GeoNames, which knows few summits in ranges like the Himalaya (around Kedarnath it
+     * names Kedarnath alone; OpenStreetMap names Kedarnath Dome, Kharchakund, Bhartekunta and dozens more). Once per
+     * area, fetch OpenStreetMap's named peaks for it and save them beside it (RegionStore.saveExtraPeaks), retrying a
+     * busy public service a couple of times; then the view is worked out again with the new names. Offline, or when the
+     * service never answers, it is tried again the next time the app starts. Far views and the user's own areas fetch
+     * their names while downloading; they are tried here too, for every far view the view uses, only when that found
+     * none (the service was busy then).
+     */
+    private fun addPeakNames(pack: RegionPack, borrowed: List<RegionPack> = emptyList()) {
+        if (mutable.value.isDemo) return
+        borrowed.filter { it.kind == PackKind.FAR }.forEach { addPeakNames(it) }
+        val curated = pack.kind == PackKind.AREA && !pack.id.startsWith("custom-")
+        if (!namesTried.add(pack.key)) return
+        viewModelScope.launch {
+            val added = withContext(Dispatchers.IO) {
+                if (store.hasExtraPeaks(pack) || !curated && runCatching { store.peaks(pack).isNotEmpty() }.getOrDefault(true)) return@withContext false
+                val context = currentCoroutineContext()
+                // A far view spans hundreds of kilometres: the whole of its terrain, with more time for the service.
+                val box = if (pack.kind == PackKind.FAR) pack.bounds else DownloadArea.searchAround(pack.observerBounds, pack.radiusM)
+                val timeoutS = if (pack.kind == PackKind.FAR) 90 else 25
+                val installer = AreaInstaller(platform.storageDir.resolve("preparing"), store, downloader)
+                for (wait in listOf(0L, 30_000L, 120_000L)) {
+                    delay(wait)
+                    val (peaks, answered) = try { installer.namedPeaks(box, timeoutS) { context.ensureActive() } }
+                        catch (cancelled: CancellationException) { throw cancelled }
+                        catch (error: Exception) { Telemetry.error("peak names ${pack.id}", error); continue }
+                    if (!answered) continue
+                    store.saveExtraPeaks(pack, peaks.toString())
+                    cachePeaks(pack, again = true)
+                    Telemetry.log("added ${peaks.size} OpenStreetMap peak names to ${pack.id}")
+                    return@withContext true
+                }
+                false
+            }
+            if (added && mutable.value.activePack != null) recalculate()
+        }
+    }
+
     private var farOfferJob: Job? = null
     /** Where the last offer was worked out: the area, the installed packs then, and the spot. */
     private var farOfferFrom: Triple<String, Set<String>, GeoPoint>? = null
@@ -842,10 +883,13 @@ class PanoramaViewModel(
      */
     private fun offerFarView(pack: RegionPack, point: GeoPoint) {
         val input = mutable.value
-        // Simple mode has no far views to manage in Regions, so it isn't offered there.
-        if (pack.kind != PackKind.AREA || input.isDemo || input.preferences.simpleMode) { mutable.update { it.copy(farOffer = null) }; return }
+        // Offered in both modes: wherever mountains beyond the area may be in view, Home says so.
+        if (pack.kind != PackKind.AREA || input.isDemo) { mutable.update { it.copy(farOffer = null) }; return }
         val seen = input.hintsSeen ?: return
-        if (Hint.farView(pack.key) in seen) { mutable.update { it.copy(farOffer = null) }; return }
+        val snoozed = farSnoozed[pack.key]
+        if (Hint.farView(pack.key) in seen || snoozed != null && Geography.distance(snoozed, point) < FAR_SNOOZE_M) {
+            mutable.update { it.copy(farOffer = null) }; return
+        }
         val packs = input.packs.map { it.key }.toSet()
         val last = farOfferFrom
         if (last != null && last.first == pack.key && last.second == packs && Geography.distance(last.third, point) < 1_000.0) return
@@ -856,11 +900,36 @@ class PanoramaViewModel(
             if (mutable.value.activePack?.key == pack.key) mutable.update { it.copy(farOffer = plan) }
         }
     }
-    /** "Not now" on the Home offer: it stays away for this area; Extend view distance in Regions still works. */
+    /** Where the Home offer was last closed this session, per area: it stays away until you are [FAR_SNOOZE_M] from there. */
+    private val farSnoozed = mutableMapOf<String, GeoPoint>()
+    /**
+     * Closing the Home offer: not for this spot (it comes back [FAR_SNOOZE_M] away, or next time the app starts), and
+     * after the third time not again for this area. "See farther" in Home's menu and Extend view distance still work.
+     */
     fun dismissFarOffer() {
         val offer = mutable.value.farOffer ?: return
         mutable.update { it.copy(farOffer = null) }
-        markHintSeen(Hint.farView(offer.area.key))
+        val key = offer.area.key
+        farSnoozed[key] = mutable.value.point
+        val seen = mutable.value.hintsSeen.orEmpty()
+        val times = (1 until FAR_DISMISSALS).count { Hint.farViewClosed(key, it) in seen }
+        markHintSeen(if (times + 1 >= FAR_DISMISSALS) Hint.farView(key) else Hint.farViewClosed(key, times + 1))
+    }
+    /**
+     * "See farther" in Home's menu: works out the distant terrain that may be in view from here now, whatever was closed
+     * before, and shows the offer, or says there is nothing more to add.
+     */
+    fun seeFarther() {
+        val input = mutable.value
+        val pack = input.activePack?.takeIf { it.kind == PackKind.AREA } ?: return
+        if (input.isDemo || downloadBusy) return
+        farOfferJob?.cancel()
+        farOfferJob = viewModelScope.launch {
+            val plan = runCatching { planFarView(pack, input.point) }.getOrElse { if (it is CancellationException) throw it; null }
+            if (mutable.value.activePack?.key != pack.key) return@launch
+            farSnoozed.remove(pack.key)
+            mutable.update { if (plan != null) it.copy(farOffer = plan) else it.copy(message = strings(Str.far_view_nothing_more)) }
+        }
     }
     /** "Extend view distance": a separate far-view pack that the active area's view borrows terrain and peaks from. */
     fun extendView(plan: FarViewPlan) {
@@ -936,7 +1005,10 @@ class PanoramaViewModel(
             try {
                 job.join()
                 val pack = mutable.value.packs.lastOrNull { it.id == id && it.kind == PackKind.AREA } ?: return@launch
-                val far = runCatching { plan(pack) }.getOrElse { if (it is CancellationException) throw it; null } ?: return@launch
+                val far = runCatching { plan(pack) }.getOrElse { if (it is CancellationException) throw it; null }
+                // The estimate shown before the download uses the coarse world relief table only; traced over the
+                // downloaded ground, nearer ridges often hide everything farther. Say so instead of skipping in silence.
+                if (far == null) { mutable.update { it.copy(message = strings(Str.far_view_not_needed, pack.name)) }; return@launch }
                 extendView(far)
                 importJob?.join()
             } finally { hold.finish() }
@@ -1070,3 +1142,8 @@ internal fun PanoramaState.alignmentBlocker(hfovDeg: Double?): AlignmentProblem?
     !activePack.canStand(point) -> AlignmentProblem.NO_TERRAIN
     else -> null
 }
+
+/** How far from where Home's offer of distant terrain was closed it stays away (PanoramaViewModel.dismissFarOffer). */
+private const val FAR_SNOOZE_M = 5_000.0
+/** After this many closes Home no longer offers distant terrain for that area on its own. */
+private const val FAR_DISMISSALS = 3

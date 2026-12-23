@@ -40,6 +40,8 @@ object Hint {
     const val MAP_SELECT = "map-select"
     /** Home's offer of distant terrain for one area, dismissed with "not now". */
     fun farView(areaKey: String) = "far-offer:$areaKey"
+    /** The [n]th time Home's offer of distant terrain was closed for one area (see PanoramaViewModel.dismissFarOffer). */
+    fun farViewClosed(areaKey: String, n: Int) = "far-offer-closed-$n:$areaKey"
 }
 
 /** [store] must be the process-wide instance for its file (DataStore forbids two). See AppGraph. */

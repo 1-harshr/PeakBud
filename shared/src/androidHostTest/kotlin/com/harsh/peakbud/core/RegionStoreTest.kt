@@ -48,6 +48,20 @@ class RegionStoreTest {
         val root = Files.createTempDirectory("peakbud-region-test").toFile()
         try { block(root, RegionStore(root.resolve("installed"))) } finally { root.deleteRecursively() }
     }
+    @Test fun openStreetMapNamesSavedBesideAPackJoinItsOwnPeaks() = withRoot { root, store ->
+        val pack = fixture(root).inputStream().use { store.install(it) }
+        assertFalse(store.hasExtraPeaks(pack))
+        // One new summit, and the pack's own one again (within 250 m) with a height: the saved record wins.
+        store.saveExtraPeaks(pack, """[{"id":"osm-node-1","name":"Second summit","latitude":28.6,"longitude":83.6,"elevationM":5200,"source":"https://www.openstreetmap.org/node/1"},
+            {"id":"osm-node-2","name":"Test summit","latitude":28.5105,"longitude":83.5,"elevationM":4100,"source":"https://www.openstreetmap.org/node/2"}]""")
+        assertTrue(store.hasExtraPeaks(pack))
+        val peaks = store.peaks(pack)
+        assertEquals(listOf("Second summit", "Test summit"), peaks.map { it.name }.sorted())
+        assertEquals(4100.0, peaks.single { it.name == "Test summit" }.publishedHeightM!!, 0.0)
+        // The pack still verifies: the saved names are not one of its checked files.
+        store.verify(pack)
+        assertEquals(1, RegionStore(root.resolve("installed")).installed().size)
+    }
     @Test fun installsAndReopensAnOfflinePack() = withRoot { root, store ->
         val pack = fixture(root).inputStream().use { store.install(it) }
         assertEquals(1, store.installed().size)
