@@ -7,10 +7,12 @@ import com.harsh.peakbud.ui.text.Str
 import com.harsh.peakbud.ui.text.TrailStrings
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.useContents
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import platform.CoreLocation.CLGeocoder
 import platform.CoreLocation.CLLocation
@@ -35,6 +37,7 @@ import platform.Foundation.timeIntervalSinceDate
 import platform.Foundation.currentLocale
 import platform.darwin.NSObject
 import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 import kotlin.math.asin
 import kotlin.math.atan2
 import kotlin.math.hypot
@@ -93,7 +96,10 @@ class IosDeviceReadings : DeviceReadings {
     override fun fixes(): Flow<LocationStatus> = callbackFlow {
         val manager = CLLocationManager()
         if (!hasLocation() || manager.accuracyAuthorization != CLAccuracyAuthorization.CLAccuracyAuthorizationFullAccuracy) {
-            trySend(LocationStatus.Message(strings(Str.turn_on_precise_location_so_peak_labels_line_up_you_can_also_choose_a_spot_o)))
+            // Access refused altogether is a different fix from "approximate only", so say which.
+            val status = manager.authorizationStatus
+            val refused = status == kCLAuthorizationStatusDenied || status == kCLAuthorizationStatusRestricted
+            trySend(LocationStatus.Message(strings(if (refused) Str.location_access_is_off else Str.turn_on_precise_location_so_peak_labels_line_up_you_can_also_choose_a_spot_o)))
             close(); awaitClose {}; return@callbackFlow
         }
         val delegate = object : NSObject(), CLLocationManagerDelegateProtocol {
@@ -120,7 +126,9 @@ class IosDeviceReadings : DeviceReadings {
         }
         manager.delegate = delegate
         manager.desiredAccuracy = kCLLocationAccuracyBest
-        if (!CLLocationManager.locationServicesEnabled()) trySend(LocationStatus.Message(strings(Str.location_is_off_turn_it_on_in_android_settings)))
+        // Apple: locationServicesEnabled() can block, so it isn't asked on the main thread.
+        val servicesOn = withContext(Dispatchers.Default) { CLLocationManager.locationServicesEnabled() }
+        if (!servicesOn) trySend(LocationStatus.Message(strings(Str.location_is_off_turn_it_on_in_android_settings)))
         else trySend(LocationStatus.Message(strings(Str.finding_your_location_open_sky_helps), searching = true))
         manager.startUpdatingLocation()
         // CLLocationManager holds its delegate weakly: without a strong reference here, Kotlin/Native's garbage
@@ -167,7 +175,7 @@ object IosPlaces {
         return withTimeoutOrNull(12_000) {
             suspendCancellableCoroutine<List<AreaPlace>> { done ->
                 val geocoder = CLGeocoder()
-                geocoder.geocodeAddressString(query) { places, _ ->
+                geocoder.geocodeAddressString(query) { places, error ->
                     val results = places.orEmpty().mapNotNull { it as? CLPlacemark }.mapNotNull { place ->
                         val location = place.location ?: return@mapNotNull null
                         val name = place.name ?: place.locality ?: query
@@ -176,10 +184,13 @@ object IosPlaces {
                                 GeoPoint(latitude, longitude))
                         }
                     }.distinctBy { it.point }
-                    if (done.isActive) done.resume(results)
+                    // kCLErrorGeocodeFoundNoResult (8) is "nothing found"; any other error (offline, …) is a failure.
+                    if (!done.isActive) return@geocodeAddressString
+                    if (results.isEmpty() && error != null && error.code != 8L) done.resumeWithException(IllegalStateException("geocoder error ${error.code}"))
+                    else done.resume(results)
                 }
                 done.invokeOnCancellation { geocoder.cancelGeocode() }
             }
-        } ?: emptyList()
+        } ?: throw IllegalStateException("geocoder timed out")
     }
 }

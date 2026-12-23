@@ -106,6 +106,12 @@ class LocationFollowTest {
         assertEquals(AfterDelete(null, true), areaAfterDelete(east, packs, fix(GeoPoint(46.25, 7.25), 300f), following = true, recent = emptyList()))
     }
 
+    @Test fun followingWithNoFixYetOpensTheMostRecentAreaAndKeepsFollowing() {
+        // Location off, or no fix yet: Home was left empty although other areas were downloaded.
+        assertEquals(AfterDelete(west, true), areaAfterDelete(east, packs, null, following = true, recent = listOf("west", "east")))
+        assertEquals(AfterDelete(null, true), areaAfterDelete(east, packs, null, following = true, recent = emptyList()))
+    }
+
     @Test fun withoutLocationTheMostRecentAreaOpens() {
         assertEquals(AfterDelete(west, false), areaAfterDelete(east, packs, null, following = false, recent = listOf("west", "east")))
         assertEquals(AfterDelete(null, false), areaAfterDelete(east, packs, null, following = false, recent = listOf("east")))

@@ -49,14 +49,44 @@ class SpotSearchTest {
         assertEquals(GeoPoint(-33.5, -70.25), at("33.5 S, 70.25 W")?.point)
         assertEquals(GeoPoint(-33.5, -70.25), at("-33.5, −70.25")?.point)
         assertEquals(GeoPoint(31.02, 78.17), at("31,02; 78,17")?.point)
+        assertEquals(GeoPoint(31.02, 78.17), at("31,02 78,17")?.point)
+        assertEquals(GeoPoint(-31.5, 78.25), at("31,5 S 78,25 E")?.point)
         val withHeight = at("31.02, 78.17, 3800 m")
         assertEquals(GeoPoint(31.02, 78.17), withHeight?.point)
         assertEquals(3800.0, withHeight?.groundM!!, 0.0)
         assertNull(at("31.02, 78.17")?.groundM)
     }
 
+    @Test fun aPeakPickStandsOnTheHighPointNearItsListedPoint() {
+        // A cone whose top is 300 m north-east of the listed point; outside 2 km there is no data.
+        val top = GeoPoint(31.0 + 200 / 111_320.0, 78.0 + 200 / (111_320.0 * kotlin.math.cos(31.0 * kotlin.math.PI / 180)))
+        val terrain = object : com.harsh.peakbud.core.model.Terrain {
+            override val datum = com.harsh.peakbud.core.model.VerticalDatum.EGM96
+            override val resolutionM = 30.0
+            override val heightErrorM = 10.0
+            override fun sample(point: GeoPoint): com.harsh.peakbud.core.model.TerrainSample {
+                val d = com.harsh.peakbud.core.geo.Geography.distance(point, top)
+                return if (d > 2_000) com.harsh.peakbud.core.model.TerrainSample.NoData else com.harsh.peakbud.core.model.TerrainSample.Valid(4000 - d)
+            }
+        }
+        val listed = GeoPoint(31.0, 78.0)
+        val found = SpotSearch.summitNear(terrain, listed)
+        assertTrue("within one step of the top", com.harsh.peakbud.core.geo.Geography.distance(found, top) < 45)
+        // Nothing higher nearby (the listed point is the top): it stays.
+        assertEquals(top, SpotSearch.summitNear(terrain, top))
+        // A top farther than the search radius is not taken: only the nearby ground counts.
+        val far = SpotSearch.summitNear(terrain, listed, radiusM = 100.0)
+        assertTrue(com.harsh.peakbud.core.geo.Geography.distance(far, listed) <= 101)
+    }
+
+    @Test fun lettersThatLookLikeUnitsOrHemispheresAreNotCoordinates() {
+        // "M" was read as "metres" and left nothing to parse: typing "Mont Blanc" froze the app.
+        for (text in listOf("M", "m", "Ma", "Mo", "MM", " m ", "N", "S", "E", "W", "NE", "N M", "°", "-", ",", ";", "."))
+            assertNull(text, SpotSearch.parseCoordinates(text))
+    }
+
     @Test fun rejectsThingsThatAreNotCoordinates() {
-        for (text in listOf("", "kedar", "K2", "31.02", "91, 78", "31, 181", "31.02N 78.17N", "1 2 3 4", "31.02, 78.17, 20000", "31.02, 78.17 m", "31,02 78,17"))
+        for (text in listOf("", "kedar", "K2", "31.02", "91, 78", "31, 181", "31.02N 78.17N", "1 2 3 4", "31.02, 78.17, 20000", "31.02, 78.17 m", "31,02,78,17"))
             assertNull(text, SpotSearch.parseCoordinates(text))
     }
 

@@ -16,6 +16,32 @@ import com.harsh.peakbud.device.AreaPlace
  * except the place query sent to the platform geocoder.
  */
 object SpotSearch {
+    /** How far a listed summit may be from the real high point: names often carry coordinates rounded to the minute. */
+    const val SUMMIT_SEARCH_M = 500.0
+
+    /**
+     * The highest ground within [radiusM] of [listed], sampled every [stepM]; [listed] itself when nothing is higher
+     * (or there is no terrain). Standing on "a peak" then means its top, not a slope below a slightly misplaced point.
+     */
+    fun summitNear(terrain: com.harsh.peakbud.core.model.Terrain, listed: GeoPoint, radiusM: Double = SUMMIT_SEARCH_M, stepM: Double = 30.0): GeoPoint {
+        fun height(point: GeoPoint) = (terrain.sample(point) as? com.harsh.peakbud.core.model.TerrainSample.Valid)?.heightM
+        var best = listed
+        var bestHeight = height(listed) ?: Double.NEGATIVE_INFINITY
+        val steps = (radiusM / stepM).toInt()
+        val metresPerDegree = 111_320.0
+        val lonScale = kotlin.math.cos(listed.latitude * kotlin.math.PI / 180).coerceAtLeast(0.01)
+        for (i in -steps..steps) for (j in -steps..steps) {
+            if (i * i + j * j > steps * steps) continue
+            val lat = listed.latitude + i * stepM / metresPerDegree
+            val lon = listed.longitude + j * stepM / (metresPerDegree * lonScale)
+            if (lat !in -90.0..90.0 || lon !in -180.0..180.0) continue
+            val point = GeoPoint(lat, lon)
+            val h = height(point) ?: continue
+            if (h > bestHeight) { bestHeight = h; best = point }
+        }
+        return best
+    }
+
     /** Places are looked up online only for queries at least this long, after the user pauses typing. */
     const val PLACE_MIN_LENGTH = 3
     const val PLACE_DEBOUNCE_MS = 400L
@@ -71,7 +97,7 @@ object SpotSearch {
     /**
      * "31.02, 78.17", "31.02 78.17", "31.02N 78.17E", "N31.02 E78.17", "31.02° S, 70.5° W", optionally followed by a ground
      * height ("…, 3800" or "3800 m"); null for anything else. With semicolons between the numbers, commas are decimal
-     * commas ("31,02; 78,17").
+     * commas ("31,02; 78,17"), as they are in "31,02 78,17".
      */
     fun parseCoordinates(text: String): Coordinates? {
         var input = text.trim().uppercase().replace('−', '-')
@@ -79,8 +105,11 @@ object SpotSearch {
         if (input.any { !(it.isDigit() || it in ".,;+-° \tNSEWM") }) return null
         val metres = Regex("""\s*M$""").find(input)
         if (metres != null) input = input.substring(0, metres.range.first)
-        if ('M' in input) return null
-        val decimalComma = ';' in input
+        // "M" alone (the start of "Mont Blanc") leaves nothing: not coordinates.
+        if (input.isBlank() || 'M' in input) return null
+        // Decimal commas: with semicolons between the numbers, or in "31,02 78,17" (space-separated, no dots, no ", ").
+        val decimalComma = ';' in input || ('.' !in input && !Regex(""",\s""").containsMatchIn(input) &&
+            Regex("""\d,\d""").findAll(input).count() >= 2 && Regex("""\d,\d+\s+\S""").containsMatchIn(input))
         val number = if (decimalComma) """[-+]?\d+(?:[.,]\d+)?""" else """[-+]?\d+(?:\.\d+)?"""
         // Hemisphere letters go either all before the numbers ("N31 E78") or all after them ("31N 78E").
         val prefix = input.first().isLetter()

@@ -93,7 +93,9 @@ fun TutorialScreen(preferences: Preferences, onClose: () -> Unit) {
                 Column(Modifier.fillMaxSize()) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = TrailSpace.lg, vertical = barPadding), verticalAlignment = Alignment.CenterVertically) {
                         Text(strings(Str.tutorial), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                        TextButton(onClick = onClose) { Text(strings(Str.tutorial_skip)) }
+                        // The last page has Done; Skip there would be a second way to say the same. Its room stays so the bar doesn't jump.
+                        if (pager.currentPage < pages.lastIndex) TextButton(onClick = onClose) { Text(strings(Str.tutorial_skip)) }
+                        else Box(Modifier.minimumInteractiveComponentSize())
                     }
                     HorizontalPager(pager, Modifier.weight(1f)) { index ->
                         val page = pages[index]

@@ -360,7 +360,9 @@ class PanoramaViewModel(
      */
     suspend fun searchSpots(query: String): SpotMatches {
         val input = mutable.value
-        SpotSearch.parseCoordinates(query)?.let { return SpotMatches(coordinates = it) }
+        // A failure here must never escape: it runs in the dialog's effect, where it would stop the whole UI.
+        val coordinates = try { SpotSearch.parseCoordinates(query) } catch (error: Exception) { Telemetry.error("search coordinates", error); null }
+        coordinates?.let { return SpotMatches(coordinates = it) }
         return withContext(Dispatchers.IO) {
             // Coordinates are handled above; one letter finds no peaks, so the index needn't be built for it.
             val entries = try { spotEntries(input.packs) } catch (cancelled: CancellationException) { throw cancelled }
@@ -379,11 +381,21 @@ class PanoramaViewModel(
      * Stand at [point] from "Choose spot": in the active area when it covers the spot, otherwise in a downloaded area that
      * does (opening it). False when no downloaded area does, and nothing changes.
      */
-    fun standAt(point: GeoPoint, groundHeight: Double?): Boolean {
+    fun standAt(point: GeoPoint, groundHeight: Double?, summit: Boolean = false): Boolean {
         val input = mutable.value
         val pack = SpotSearch.standingArea(point, input.packs, input.activePack) ?: return false
         if (pack.key != input.activePack?.key || input.isDemo) selectRegion(pack)
         manualViewpoint(point, groundHeight)
+        // A peak's listed point can sit on a slope below its top: move up to the high point nearby, unless the
+        // spot changed meanwhile.
+        if (summit) viewModelScope.launch {
+            val top = try {
+                withContext(Dispatchers.IO) {
+                    store.viewTerrain(pack, point, mutable.value.packs, maxRadiusM = SpotSearch.SUMMIT_SEARCH_M * 2).terrain.use { SpotSearch.summitNear(it, point) }
+                }
+            } catch (cancelled: CancellationException) { throw cancelled } catch (error: Exception) { Telemetry.error("summit search", error); return@launch }
+            if (top != point && mutable.value.point == point && !mutable.value.followingGps && pack.canStand(top)) manualViewpoint(top, null)
+        }
         return true
     }
 
@@ -392,10 +404,13 @@ class PanoramaViewModel(
         if (importJob?.isCompleted == false) return
         downloadRegion(region)
         val job = importJob ?: return
+        // Stand there only if nothing else was chosen while it downloaded (another spot, area or "Use my location").
+        val chosenAt = mutable.value.let { it.point to it.followingGps }
         viewModelScope.launch {
             job.join()
             val pack = mutable.value.activePack ?: return@launch
-            if (pack.id == region.id && pack.canStand(point)) manualViewpoint(point, null)
+            val unchanged = mutable.value.let { it.followingGps == chosenAt.second && (it.followingGps || it.point == chosenAt.first || it.activePack?.id == region.id) }
+            if (pack.id == region.id && pack.canStand(point) && unchanged) manualViewpoint(point, null)
         }
     }
 
@@ -415,7 +430,8 @@ class PanoramaViewModel(
         yawTrim = 0.0
         lastSmoothedHeading = null
         val here = standingPoint(pack, mutable.value.let { if (follow) it.copy(followingGps = true) else it })
-        val following = here != null || follow && pack == null && mutable.value.followingGps
+        // Asked to follow but nowhere to stand yet (no area, or no fix yet): following stays on for the next fix.
+        val following = here != null || follow && mutable.value.followingGps && (pack == null || mutable.value.gpsFix == null)
         lastGpsPoint = here
         pack?.let(::rememberOpened)
         Telemetry.event("region_open", "region" to (pack?.id ?: "demo"))
@@ -551,7 +567,7 @@ class PanoramaViewModel(
                 if (fix.accuracyM > 50) alignment.reset()
                 gpsAccuracyM = fix.accuracyM.toDouble()
                 lastFixElapsedMs = monotonicMillis() - fix.ageSeconds * 1000
-                mutable.update { it.copy(gpsFix = fix, gpsFresh = true, gpsStatus = strings(Str.location_accurate_to_m , fix.accuracyM.toInt())) }
+                mutable.update { it.copy(gpsFix = fix, gpsFresh = true, gpsStatus = if (it.preferences.useFeet) strings(Str.location_accurate_to_ft, (fix.accuracyM * 3.28084).toInt()) else strings(Str.location_accurate_to_m , fix.accuracyM.toInt())) }
                 // Look the place name up again only after moving about half a kilometre.
                 val named = namedPoint
                 if (named == null || Geography.distance(named, fix.point) >= 500.0) {
@@ -721,18 +737,19 @@ class PanoramaViewModel(
         if (downloadBusy) return
         val trusted = mutable.value.catalog.firstOrNull { it.id == region.id } ?: mutable.value.nearby?.takeIf { it.id == region.id } ?: return
         val record = ActiveDownload.Region(trusted.id, trusted.name)
-        val again = retrying == record
         startDownload(record, failed = { error ->
             Telemetry.event("region_download_failed", "region" to trusted.id, "reason" to error::class.simpleName)
             // Network drops and full storage are normal on the trail; only unexpected failures become non-fatal reports.
             if (error !is IOException) Telemetry.error("download ${trusted.id}", error)
-            strings(Str.region_download_failed)
+            strings(Str.region_download_failed, trusted.name)
         }) {
             mutable.update { it.copy(downloadingRegionId = trusted.id) }
             Telemetry.event("region_download_start", "region" to trusted.id, "size_mb" to trusted.downloadBytes / 1_048_576)
             val pack = withContext(Dispatchers.IO) {
                 val context = currentCoroutineContext()
-                val keep = sharedTransfers(trusted.id, if (again) trusted.tiles.map { it.url } else emptyList())
+                // This area's own tiles are installed with it (another area that shares one reuses the installed copy), so its
+                // leftovers are always cleared; only other areas' paused transfers are kept.
+                val keep = sharedTransfers(trusted.id, trusted.tiles.map { it.url })
                 CatalogInstaller(platform.storageDir.resolve("preparing"), store, downloader, ::catalogAsset).install(trusted, { context.ensureActive() }, keep) { progress -> showProgress(progressText(progress)) }
             }
             Telemetry.event("region_download_complete", "region" to trusted.id)
@@ -745,11 +762,10 @@ class PanoramaViewModel(
     fun downloadArea(area: DownloadArea) {
         if (downloadBusy) return
         val record = ActiveDownload.Area(area)
-        val again = retrying == record
         startDownload(record, failed = { strings(Str.area_download_failed) }) {
             val result = withContext(Dispatchers.IO) {
                 val context = currentCoroutineContext()
-                val keep = sharedTransfers(null, if (again) area.tiles.map(DownloadArea::tileUrl) else emptyList())
+                val keep = sharedTransfers(null, area.tiles.map(DownloadArea::tileUrl))
                 AreaInstaller(platform.storageDir.resolve("preparing"), store, downloader)
                     .install(area, { context.ensureActive() }, keep) { progress -> showProgress(progressText(progress)) }
             }

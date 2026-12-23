@@ -73,7 +73,8 @@ final class TabBarHostController: UIViewController, UITabBarDelegate, NativeTabB
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         // Measured whether or not the bar shows, so content keeps the same insets when it hides (no jump).
-        bridge.heightChanged(points: Double(view.bounds.maxY - tabBar.frame.minY))
+        // From center and bounds, not frame: while hidden the bar is moved down by a transform, which frame includes.
+        bridge.heightChanged(points: Double(view.bounds.maxY - (tabBar.center.y - tabBar.bounds.height / 2)))
     }
 
     // MARK: NativeTabBarHost

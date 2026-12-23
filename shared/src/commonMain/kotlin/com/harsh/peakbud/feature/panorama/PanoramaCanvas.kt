@@ -57,7 +57,8 @@ fun PanoramaCanvas(state: PanoramaState, modifier: Modifier, onPan: (Double) -> 
     val unproject = remember { arrayOfNulls<(Offset) -> Pair<Double, Double>>(1) }
     val tapSlopDeg = remember { doubleArrayOf(0.0) }
     // A viewport fraction preserves the framing across layout and orientation changes.
-    var verticalOffset by rememberSaveable(state.activePack?.key, state.isDemo) { mutableFloatStateOf(0f) }
+    // Re-centred when the area changes and when the view starts following the phone again ("Use my location").
+    var verticalOffset by rememberSaveable(state.activePack?.key, state.isDemo, state.followingGps) { mutableFloatStateOf(0f) }
     // Following the phone's direction also follows its tilt while it is held up (TiltFollow), if the setting is on.
     // Turning that off folds the tilt shift into the drag offset, so the view stays where it was instead of jumping.
     val followTilt = state.preferences.followTilt && state.followingCompass
@@ -66,7 +67,7 @@ fun PanoramaCanvas(state: PanoramaState, modifier: Modifier, onPan: (Double) -> 
     LaunchedEffect(followTilt) {
         if (followTilt) tiltGate.animateTo(1f, androidx.compose.animation.core.tween(400))
         else {
-            verticalOffset = (verticalOffset + lastTiltShift[0]).coerceIn(-.75f, .75f)
+            verticalOffset = (verticalOffset + lastTiltShift[0]).coerceIn(-MAX_LOOK, MAX_LOOK)
             lastTiltShift[0] = 0f
             tiltGate.snapTo(0f)
         }
@@ -105,7 +106,7 @@ fun PanoramaCanvas(state: PanoramaState, modifier: Modifier, onPan: (Double) -> 
             if (panBy != Offset.Zero) dragged()
             if (panBy.x != 0f && size.width > 0) pan(-panBy.x / size.width * currentState.fov)
             if (panBy.y != 0f && size.height > 0) {
-                verticalOffset = (verticalOffset + panBy.y / size.height).coerceIn(-.75f, .75f)
+                verticalOffset = (verticalOffset + panBy.y / size.height).coerceIn(-MAX_LOOK, MAX_LOOK)
             }
             if (zoomBy != 1f) zoom(zoomBy)
         } }
@@ -142,7 +143,7 @@ fun PanoramaCanvas(state: PanoramaState, modifier: Modifier, onPan: (Double) -> 
         val tiltShift = if (tiltGate.value == 0f) 0f
             else (TiltFollow.lookDeg(state.pitch) * (w / state.fov) / h * tiltGate.value).toFloat().coerceIn(-.3f, .3f)
         lastTiltShift[0] = tiltShift
-        val offsetPx = (verticalOffset + tiltShift).coerceIn(-.75f, .75f) * h
+        val offsetPx = (verticalOffset + tiltShift).coerceIn(-MAX_LOOK, MAX_LOOK) * h
         fun project(b: Double, e: Double) = PanoramaProjector.project(b, 0.0, heading, 0.0, w, h, state.fov).let {
             com.harsh.peakbud.core.projection.ScreenPoint(it.x, ((topY + bottomY) / 2 + offsetPx - (e - centreDeg) * pxPerDeg).toFloat())
         }
@@ -371,3 +372,6 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawRidgeDistance(p
     drawRoundRect(surface, Offset(left, top), androidx.compose.ui.geometry.Size(boxW, boxH), androidx.compose.ui.geometry.CornerRadius(boxH / 2))
     text.draw(this, label, left + padX, top + padY - m.ascent, px, onSurface)
 }
+
+/** How far the view can be dragged up or down, as a fraction of its height: far enough to look, never so far that the skyline leaves the screen. */
+private const val MAX_LOOK = .3f
