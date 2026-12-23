@@ -249,7 +249,8 @@ fun PeakBudApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, rea
     }
     if (homeInfo) HomeInfoDialog(state.preferences.simpleMode) { homeInfo = false }
     if (locationDetails) LocationDetailsDialog(state, onLocate = { locationDetails = false; gps() }) { locationDetails = false }
-    if (manual) ViewpointDialog(state, { manual = false }) { point, ground -> model.manualViewpoint(point, ground); manual = false }
+    if (manual) SpotSearchDialog(state, model, onDismiss = { manual = false }, onShowPeak = { peak ->
+        model.focus(peak.peak.id); model.pan(Geography.wrap180(peak.bearingDeg - state.heading)); manual = false })
     if (coverageMap) CoverageMapScreen(state, model, onDelete = { deletePack = it }) { coverageMap = false }
     if (settings) SettingsDialog(state, model, onTutorial = { settings = false; tutorial = true }) { settings = false }
     // First launch: show the walkthrough once; finishing or skipping it is saved in DataStore.
@@ -1275,29 +1276,6 @@ private fun RegionCard(name: String, subtitle: String?, status: String?, statusT
             }
         }
     }
-}
-
-@Composable
-private fun ViewpointDialog(state: PanoramaState, onDismiss: () -> Unit, onApply: (GeoPoint, Double?) -> Unit) {
-    val strings = rememberTrailStrings()
-    var latitude by remember { mutableStateOf(coordinate(state.point.latitude)) }
-    var longitude by remember { mutableStateOf(coordinate(state.point.longitude)) }
-    var altitude by remember { mutableStateOf(state.groundOverrideM?.toString() ?: "") }
-    var error by remember { mutableStateOf<String?>(null) }
-    AlertDialog(onDismissRequest = onDismiss, title = { Text(strings(Str.choose_a_spot)) }, text = {
-        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(TrailSpace.md)) {
-            Text(strings(Str.enter_coordinates_as_decimals_like_37_7281_leave_height_empty_and_peakbud_wi), style = MaterialTheme.typography.bodySmall)
-            OutlinedTextField(latitude, { latitude = it }, label = { Text(strings(Str.latitude)) }, singleLine = true)
-            OutlinedTextField(longitude, { longitude = it }, label = { Text(strings(Str.longitude)) }, singleLine = true)
-            OutlinedTextField(altitude, { altitude = it }, label = { Text(strings(Str.ground_height_in_metres_optional)) }, singleLine = true)
-            error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        }
-    }, confirmButton = { TextButton(onClick = {
-        val point = runCatching { GeoPoint(latitude.trim().toDouble(), longitude.trim().toDouble()) }.getOrNull()
-        val ground = altitude.trim().takeIf { it.isNotEmpty() }?.toDoubleOrNull()
-        if (point == null || altitude.isNotBlank() && (ground == null || !ground.isFinite() || ground !in -500.0..10_000.0)) error = strings(Str.check_the_numbers_latitude_90_to_90_longitude_180_to_180_height_500_to_10_00)
-        else onApply(point, ground)
-    }) { Text(strings(Str.show_view)) } }, dismissButton = { TextButton(onClick = onDismiss) { Text(strings(Str.cancel)) } })
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

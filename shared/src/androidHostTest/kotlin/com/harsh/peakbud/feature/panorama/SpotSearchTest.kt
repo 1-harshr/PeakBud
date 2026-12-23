@@ -1,0 +1,127 @@
+package com.harsh.peakbud.feature.panorama
+
+import com.harsh.peakbud.core.model.GeoBounds
+import com.harsh.peakbud.core.model.GeoPoint
+import com.harsh.peakbud.core.model.Peak
+import com.harsh.peakbud.data.regions.RegionPack
+import com.harsh.peakbud.device.AreaPlace
+import okio.Path.Companion.toPath
+import org.junit.Assert.*
+import org.junit.Test
+
+class SpotSearchTest {
+    private fun peak(id: String, name: String, lat: Double, lon: Double, height: Double? = null) =
+        Peak(id, name, GeoPoint(lat, lon), height, "test")
+    private fun pack(name: String, observer: GeoBounds) = RegionPack("/tmp/$name".toPath(), name.lowercase(), name, "1",
+        observer, observer, 30_000.0, GeoPoint((observer.south + observer.north) / 2, (observer.west + observer.east) / 2), 0.0, "test", emptyList())
+
+    @Test fun foldsCaseAccentsAndPunctuation() {
+        assertEquals("bandarpunch", SpotSearch.fold("Bandarpūnch"))
+        assertEquals("bandarpunch", SpotSearch.fold("Bandarpūnch"))  // ū as u plus a combining macron
+        assertEquals("grossglockner", SpotSearch.fold("Großglockner"))
+        assertEquals("cerro aconcagua", SpotSearch.fold("  Cerro   Aconcágua! "))
+        assertEquals("nanga parbat", SpotSearch.fold("Nanga-Parbat"))
+        assertEquals("hawaii", SpotSearch.fold("Hawaiʻi"))
+        assertEquals("oresund", SpotSearch.fold("Øresund"))
+        assertEquals("", SpotSearch.fold(" ,.- "))
+    }
+
+    @Test fun ranksExactThenPrefixThenWordThenAnywhere() {
+        assertEquals(0, SpotSearch.rank("kedarkantha", "kedarkantha"))
+        assertEquals(1, SpotSearch.rank("kedarkantha", "kedar"))
+        assertEquals(2, SpotSearch.rank("mount everest", "ever"))
+        assertEquals(3, SpotSearch.rank("bandarpunch", "punch"))
+        assertEquals(0, SpotSearch.rank("kedar kanta", "kedarkanta"))  // spaces don't matter
+        assertEquals(1, SpotSearch.rank("kedarkanta", "kedar ka"))
+        assertNull(SpotSearch.rank("kedarkantha", "everest"))
+        assertNull(SpotSearch.rank("kedarkantha", ""))
+    }
+
+    @Test fun parsesCoordinatesInCommonForms() {
+        fun at(text: String) = SpotSearch.parseCoordinates(text)
+        assertEquals(GeoPoint(31.02, 78.17), at("31.02, 78.17")?.point)
+        assertEquals(GeoPoint(31.02, 78.17), at("31.02 78.17")?.point)
+        assertEquals(GeoPoint(31.02, 78.17), at("31.02,78.17")?.point)
+        assertEquals(GeoPoint(31.02, 78.17), at("31.02N 78.17E")?.point)
+        assertEquals(GeoPoint(31.02, 78.17), at("31.02° N, 78.17° E")?.point)
+        assertEquals(GeoPoint(31.02, 78.17), at("N31.02 E78.17")?.point)
+        assertEquals(GeoPoint(31.02, 78.17), at("78.17E 31.02N")?.point)
+        assertEquals(GeoPoint(-33.5, -70.25), at("33.5 S, 70.25 W")?.point)
+        assertEquals(GeoPoint(-33.5, -70.25), at("-33.5, −70.25")?.point)
+        assertEquals(GeoPoint(31.02, 78.17), at("31,02; 78,17")?.point)
+        val withHeight = at("31.02, 78.17, 3800 m")
+        assertEquals(GeoPoint(31.02, 78.17), withHeight?.point)
+        assertEquals(3800.0, withHeight?.groundM!!, 0.0)
+        assertNull(at("31.02, 78.17")?.groundM)
+    }
+
+    @Test fun rejectsThingsThatAreNotCoordinates() {
+        for (text in listOf("", "kedar", "K2", "31.02", "91, 78", "31, 181", "31.02N 78.17N", "1 2 3 4", "31.02, 78.17, 20000", "31.02, 78.17 m", "31,02 78,17"))
+            assertNull(text, SpotSearch.parseCoordinates(text))
+    }
+
+    @Test fun peaksMatchAccentFreeAndPreferDownloadedThenHigher() {
+        val gangotri = pack("Gangotri", GeoBounds(30.8, 78.4, 31.1, 78.7))
+        val entries = listOf(
+            SpotSearch.Entry(peak("osm-1", "Bandarpūnch", 30.999, 78.541, 6316.0), "gangotri"),
+            // The world list's record of the same summit, a little off and spelt without the macron.
+            SpotSearch.Entry(peak("wikidata-Q1", "Bandarpunch", 30.9992, 78.5417, 6316.0), null),
+            SpotSearch.Entry(peak("wikidata-Q2", "Kedarnath", 30.795, 79.0694, 6940.0), null),
+            SpotSearch.Entry(peak("wikidata-Q3", "Kedar Kanta", 31.0167, 78.2333, 3888.0), null),
+            SpotSearch.Entry(peak("osm-2", "Kedar Dome", 30.85, 78.55, 6831.0), "gangotri"),
+        )
+        val from = GeoPoint(30.95, 78.5)
+        val bandar = SpotSearch.peaks("bandar", entries, listOf(gangotri), from)
+        assertEquals(listOf("osm-1"), bandar.map { it.peak.id })  // one row for the summit, the area's own record
+        assertEquals("Gangotri", bandar.single().area?.name)
+        assertEquals(listOf("osm-1"), SpotSearch.peaks("punch", entries, listOf(gangotri), from).map { it.peak.id })
+        // All three start with "kedar": the one in a downloaded area first, then the higher of the others.
+        assertEquals(listOf("osm-2", "wikidata-Q2", "wikidata-Q3"), SpotSearch.peaks("KEDAR", entries, listOf(gangotri), from).map { it.peak.id })
+        // An exact name beats a prefix.
+        assertEquals("wikidata-Q3", SpotSearch.peaks("kedarkanta", entries, listOf(gangotri), from).first().peak.id)
+        assertTrue(SpotSearch.peaks("   ", entries, listOf(gangotri), from).isEmpty())
+    }
+
+    @Test fun standingAreaPrefersTheOpenArea() {
+        val a = pack("A", GeoBounds(30.0, 78.0, 31.0, 79.0))
+        val b = pack("B", GeoBounds(30.5, 78.5, 31.5, 79.5))
+        val inside = GeoPoint(30.7, 78.7)
+        assertEquals("A", SpotSearch.standingArea(inside, listOf(a, b), null)?.name)
+        assertEquals("B", SpotSearch.standingArea(inside, listOf(a, b), b)?.name)
+        assertEquals("A", SpotSearch.standingArea(GeoPoint(30.2, 78.2), listOf(a, b), b)?.name)
+        assertNull(SpotSearch.standingArea(GeoPoint(10.0, 10.0), listOf(a, b), a))
+    }
+
+    @Test fun areasListDownloadedFirst() {
+        val packs = listOf(pack("Mussoorie", GeoBounds(30.4, 78.0, 30.5, 78.1)), pack("Kedarkantha trek", GeoBounds(31.0, 78.1, 31.1, 78.3)))
+        val hits = SpotSearch.areas("kedar", packs, emptyList())
+        assertEquals(listOf("Kedarkantha trek"), hits.map { it.name })
+        assertNotNull(hits.single().pack)
+        assertTrue(SpotSearch.areas("zermatt", packs, emptyList()).isEmpty())
+    }
+
+    @Test fun placesSkipSummitsAlreadyListed() {
+        val hit = SpotSearch.PeakHit(peak("osm-1", "Kedarkantha", 31.0228, 78.1714, 3810.0), 0, null, 1_000.0)
+        val places = listOf(AreaPlace("Kedarkantha", "Uttarakhand", GeoPoint(31.0229, 78.1715)), AreaPlace("Sankri", "Uttarakhand", GeoPoint(31.077, 78.183)),
+            AreaPlace("Sankri", "Uttarakhand", GeoPoint(31.077, 78.183)))
+        assertEquals(listOf("Sankri"), SpotSearch.places(places, listOf(hit)).map { it.name })
+    }
+
+    @Test fun suggestionsPutCoordinatesFirstMixByRankAndKeepRoomForPlaces() {
+        val area = SpotSearch.AreaHit("Kedarkantha trek", 1)
+        val peaks = (0 until 8).map { SpotSearch.PeakHit(peak("p$it", "Kedar $it", 31.0 + it / 100.0, 78.0, null), if (it == 0) 0 else 1, null, 0.0) }
+        val places = listOf(AreaPlace("Kedar Tal", "", GeoPoint(30.9, 78.9)), AreaPlace("Kedarnath town", "", GeoPoint(30.73, 79.06)), AreaPlace("Third", "", GeoPoint(30.0, 79.0)))
+        val rows = SpotSearch.suggestions(null, peaks, listOf(area), places)
+        assertEquals(SpotSearch.MAX_SUGGESTIONS, rows.size)
+        assertEquals("p0", (rows[0] as SpotSearch.Suggestion.Summit).hit.peak.id)  // exact match first
+        assertTrue(rows[1] is SpotSearch.Suggestion.Area)  // an area wins a tie with peaks
+        assertEquals(2, rows.count { it is SpotSearch.Suggestion.Place })
+        assertTrue(rows.takeLast(2).all { it is SpotSearch.Suggestion.Place })
+        // Without local matches, places fill the list; typed coordinates always come first.
+        val c = SpotSearch.Coordinates(GeoPoint(31.0, 78.0))
+        val onlyPlaces = SpotSearch.suggestions(c, emptyList(), emptyList(), places)
+        assertTrue(onlyPlaces.first() is SpotSearch.Suggestion.Spot)
+        assertEquals(4, onlyPlaces.size)
+        assertTrue(SpotSearch.suggestions(null, emptyList(), emptyList(), emptyList()).isEmpty())
+    }
+}

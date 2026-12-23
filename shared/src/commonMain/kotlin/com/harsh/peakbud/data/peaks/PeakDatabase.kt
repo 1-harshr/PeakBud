@@ -34,6 +34,12 @@ interface PeakDao {
     /** Peaks of several packs in one rectangle; the same summit may come back once per pack, see [distinctPeaks]. */
     @Query("SELECT * FROM peaks WHERE packKey IN (:keys) AND latitude BETWEEN :south AND :north AND longitude BETWEEN :west AND :east")
     suspend fun candidatesIn(keys: List<String>, south: Double, west: Double, north: Double, east: Double): List<PeakRecord>
+    /**
+     * Every peak of these packs, for "Choose spot" name search. Names are matched in Kotlin ([com.harsh.peakbud.feature.panorama.SpotSearch.fold]):
+     * SQLite's LIKE ignores case for ASCII letters only, so "punch" would never find "Bandarpūnch" here.
+     */
+    @Query("SELECT * FROM peaks WHERE packKey IN (:keys)")
+    suspend fun allIn(keys: List<String>): List<PeakRecord>
     @Query("SELECT * FROM regions WHERE packKey = :key") suspend fun region(key: String): RegionRecord?
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insert(peaks: List<PeakRecord>)
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insertRegion(region: RegionRecord)
