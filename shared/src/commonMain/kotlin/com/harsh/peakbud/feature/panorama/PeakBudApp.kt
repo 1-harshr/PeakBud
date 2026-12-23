@@ -185,22 +185,30 @@ fun PeakBudApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, rea
     SystemBarsEffect(lightChrome, immersive = fullScreen)
     // Home's header sits on the top of the sky, so the view seems to fill the screen with no seam under the header.
     val homeSky = LocalTrailSceneColors.current.skyTop
+    // iOS: the system tab bar (Liquid Glass) replaces the floating bar and the rail, at the bottom in both orientations.
+    val nativeBar = nativeTabBar(listOf(NativeTab(strings(Str.camera), "camera"), NativeTab(strings(Str.home), "house"),
+        NativeTab(strings(Str.peaks), "mountain.2"), NativeTab(strings(Str.regions), "map")), tab, visible = !fullScreen, onSelect = { tab = it },
+        dark = cameraTab || MaterialTheme.colorScheme.background.luminance() < .5f)
+    val rail = compact && nativeBar == null
     Box(Modifier.fillMaxSize().background(if (cameraTab) Color.Black else if (tab == 1 && !state.noRegion) homeSky else MaterialTheme.colorScheme.background)) {
         // Space the floating tab bar occupies above the system navigation bar.
         // Portrait: floating bar at the bottom. Landscape: a vertical rail on the left so the scene keeps its height.
-        val railSpace = if (compact) TrailSize.tabWidth + TrailSpace.lg + WindowInsets.displayCutout.asPaddingValues().calculateLeftPadding(androidx.compose.ui.unit.LayoutDirection.Ltr) else TrailSpace.none
-        val barSpace = if (compact) WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + TrailSpace.sm
+        val railSpace = if (rail) TrailSize.tabWidth + TrailSpace.lg + WindowInsets.displayCutout.asPaddingValues().calculateLeftPadding(androidx.compose.ui.unit.LayoutDirection.Ltr) else TrailSpace.none
+        val barSpace = nativeBar ?: if (compact) WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + TrailSpace.sm
             else TrailSize.bottomBarClearance + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-        if (cameraTab) CameraTab(state, model, cameraFov, barSpace, railSpace, compact, immersive, onImmersive = { immersive = it }, onFov = { cameraFov = it },
+        if (cameraTab) CameraTab(state, model, cameraFov, barSpace, railSpace, compact, immersive, bottomBar = nativeBar != null, onImmersive = { immersive = it }, onFov = { cameraFov = it },
             onRegions = { tab = 3 }, onGps = ::gps, onSettings = { settings = true }, onPeak = { selectedPeak = it })
         else if (tab == 1 && fullScreen) PanoramaPanel(state, model, viewLayer, Modifier.fillMaxSize(), { tab = 3 }, ::gps, { manual = true },
             onShare = ::shareView, onInfo = { homeInfo = true }, fullScreen = true, onFullScreen = { immersive = it }, circle = circle, onCircle = ::showCircle) { selectedPeak = it }
         else {
         // Home: the skyline runs edge to edge and under the tab bar; only the header keeps the side margins.
         val home = tab == 1
-        val margins = Modifier.padding(horizontal = if (home) TrailSpace.lg else TrailSpace.none)
-        Column(Modifier.fillMaxSize().statusBarsPadding().padding(start = railSpace).padding(horizontal = if (home) TrailSpace.none else TrailSpace.lg)
-            .padding(bottom = if (!home && compact) barSpace else TrailSpace.none),
+        // Landscape with the bottom tab bar (iOS): no rail, so keep lists and the header clear of the Dynamic Island.
+        val sideInsets = if (compact && nativeBar != null) WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal) else WindowInsets(0)
+        val margins = Modifier.windowInsetsPadding(if (home) sideInsets else WindowInsets(0)).padding(horizontal = if (home) TrailSpace.lg else TrailSpace.none)
+        Column(Modifier.fillMaxSize().statusBarsPadding().padding(start = railSpace).windowInsetsPadding(if (home) WindowInsets(0) else sideInsets)
+            .padding(horizontal = if (home) TrailSpace.none else TrailSpace.lg)
+            .padding(bottom = if (!home && rail) barSpace else TrailSpace.none),
             verticalArrangement = Arrangement.spacedBy(if (compact) TrailSpace.sm else TrailSpace.md)) {
             AppHeader(compact, when (tab) { 1 -> headerStatus(state, strings); 2 -> strings(Str.peaks); else -> strings(Str.regions) }, when (tab) {
                 2 -> if (state.noRegion) strings(Str.peaks_pick_a_hiking_area_to_start) else if (state.isDemo) strings(Str.peaks_demo_landscape)
@@ -237,11 +245,11 @@ fun PeakBudApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, rea
         // Peaks and Regions: the same single notice, floating just above the tab bar.
         if (!cameraTab && tab != 1) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = railSpace).padding(horizontal = TrailSpace.lg)
             .padding(bottom = barSpace + TrailSpace.sm), contentAlignment = Alignment.BottomCenter) { NoticeSlot(appNotice(state, model, home = false, strings)) }
-        if (compact) AnimatedVisibility(!fullScreen, Modifier.align(Alignment.CenterStart),
+        if (rail) AnimatedVisibility(!fullScreen, Modifier.align(Alignment.CenterStart),
             enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.slideInHorizontally { -it / 2 },
             exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.slideOutHorizontally { -it / 2 }) {
             TabRail(tab, cameraTab, { tab = it }, Modifier.displayCutoutPadding().padding(start = TrailSpace.sm))
-        } else AnimatedVisibility(!fullScreen, Modifier.align(Alignment.BottomCenter),
+        } else if (nativeBar == null) AnimatedVisibility(!fullScreen, Modifier.align(Alignment.BottomCenter),
             enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.slideInVertically { it / 2 },
             exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.slideOutVertically { it / 2 }) {
             FloatingTabBar(tab, cameraTab, { tab = it }, Modifier.navigationBarsPadding().padding(bottom = TrailSpace.md))
@@ -306,6 +314,7 @@ fun PeakBudApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, rea
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun CameraTab(state: PanoramaState, model: PanoramaViewModel, cameraFov: Pair<Double, Double>?, barSpace: Dp, railSpace: Dp, landscape: Boolean, immersive: Boolean,
+                      bottomBar: Boolean,
                       onImmersive: (Boolean) -> Unit, onFov: (Pair<Double, Double>?) -> Unit, onRegions: () -> Unit, onGps: () -> Unit,
                       onSettings: () -> Unit, onPeak: (PeakView) -> Unit) {
     val strings = rememberTrailStrings()
@@ -352,7 +361,9 @@ private fun CameraTab(state: PanoramaState, model: PanoramaViewModel, cameraFov:
             pose = pose, aligned = alignment.aligned, hiddenPeaks = alignment.hiddenByForeground,
             alignment = model.alignment, rawPose = { model.state.value.cameraPose }, capture = photos,
             safeTop = if (showControls) topBar else statusTop + TrailSize.touchTarget,
-            safeBottom = (if (showControls) barSpace + (if (landscape) TrailSize.cameraBarClearance else TrailSize.chip)
+            // Landscape with the tab bar at the bottom (iOS): the bar alone, the actions sit at the end edge above it.
+            safeBottom = if (showControls && landscape && bottomBar) barSpace + TrailSize.cameraBarClearance
+                else (if (showControls) barSpace + (if (landscape) TrailSize.cameraBarClearance else TrailSize.chip)
                 else WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + (if (landscape || demo) TrailSpace.none else TrailSize.chip)) + TrailSize.cameraBarClearance,
             onBackgroundTap = { onImmersive(!immersive) },
             onDragNudge = { degrees ->
@@ -380,7 +391,9 @@ private fun CameraTab(state: PanoramaState, model: PanoramaViewModel, cameraFov:
                         GlassPill(color = TrailCameraColors.warningSurface) { Text(strings(Str.compass_unsteady_wave_your_phone_in_a_figure_eight), style = MaterialTheme.typography.labelMedium) }
                 }
                 // Landscape: actions sit in the bottom-right corner, clear of the scene's centre and the left rail.
-                Column(if (landscape) Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = TrailSpace.lg, bottom = TrailSize.cameraBarClearance + TrailSpace.lg)
+                Column(if (landscape && bottomBar) Modifier.align(Alignment.BottomEnd).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.End))
+                        .padding(end = TrailSpace.lg, bottom = barSpace + TrailSize.touchTarget + TrailSpace.md)
+                    else if (landscape) Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = TrailSpace.lg, bottom = TrailSize.cameraBarClearance + TrailSpace.lg)
                     else Modifier.align(Alignment.BottomCenter).padding(bottom = barSpace + TrailSize.cameraBarClearance + TrailSpace.xs),
                     horizontalAlignment = if (landscape) Alignment.End else Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(TrailSpace.sm)) {
@@ -613,12 +626,15 @@ private fun TabRail(selected: Int, overCamera: Boolean, onSelect: (Int) -> Unit,
     val tabs = listOf(strings(Str.camera) to Res.drawable.ic_photo_camera, strings(Str.home) to Res.drawable.ic_home, strings(Str.peaks) to Res.drawable.ic_landscape, strings(Str.regions) to Res.drawable.ic_map)
     val pill = if (overCamera) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer
     val onPill = if (overCamera) Color.White else MaterialTheme.colorScheme.onPrimaryContainer
+    // The rail is the theme's inverse surface (dark in light theme, light in dark theme), so its labels take the
+    // matching inverse colour; over the camera it is a dark veil with white labels.
+    val onRail = if (overCamera) Color.White else MaterialTheme.colorScheme.inverseOnSurface
     Surface(modifier, shape = MaterialTheme.shapes.extraLarge, color = if (overCamera) Color.Black.copy(alpha = .55f) else MaterialTheme.colorScheme.inverseSurface,
-        contentColor = Color.White, shadowElevation = if (overCamera) TrailSpace.none else TrailSpace.md) {
+        contentColor = onRail, shadowElevation = if (overCamera) TrailSpace.none else TrailSpace.md) {
         Column(Modifier.padding(TrailSpace.xs), verticalArrangement = Arrangement.spacedBy(TrailSpace.xxs)) {
             tabs.forEachIndexed { index, (label, icon) -> key(label) {
                 val active = index == selected
-                val tint by androidx.compose.animation.animateColorAsState(if (active) onPill else Color.White.copy(alpha = .72f), label = "rail")
+                val tint by androidx.compose.animation.animateColorAsState(if (active) onPill else onRail.copy(alpha = .72f), label = "rail")
                 Column(Modifier.size(TrailSize.tabWidth, TrailSize.tabHeight).clip(MaterialTheme.shapes.large)
                     .background(if (active) pill else Color.Transparent).clickable { onSelect(index) }
                     .semantics(mergeDescendants = true) { role = Role.Tab; this.selected = active; contentDescription = label },

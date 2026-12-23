@@ -1,0 +1,45 @@
+package com.harsh.peakbud.platform
+
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.*
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.unit.Dp
+
+/** One item of the platform's tab bar: its label, an SF Symbol name (iOS), and whether it can be chosen now. */
+data class NativeTab(val title: String, val symbol: String, val enabled: Boolean = true)
+
+/**
+ * A tab bar drawn by the platform over the Compose UI instead of a Compose one: on iOS the system `UITabBar` (Liquid
+ * Glass on iOS 26), hosted by iosApp/iosApp/iOSApp.swift. Provided through [LocalNativeTabBar]; Android has none
+ * and keeps its Material bars.
+ */
+@Stable
+interface NativeTabBar {
+    /** The space the bar covers at the bottom of the screen, home-indicator area included (whether or not it is shown). */
+    val height: Dp
+
+    /** Shows [tabs] with [selected] chosen; taps on an enabled tab call [onSelect]. `visible = false` hides the bar. */
+    fun publish(tabs: List<NativeTab>, selected: Int, visible: Boolean, accent: Int, dark: Boolean, onSelect: (Int) -> Unit)
+
+    /** No screen shows tabs any more (for example the interface was swapped for the other mode). */
+    fun clear()
+}
+
+val LocalNativeTabBar = staticCompositionLocalOf<NativeTabBar?> { null }
+
+/**
+ * Hands this screen's tabs to the platform tab bar, if there is one. Returns the bottom space it covers (lay content
+ * out to scroll under it), or null when there is no platform bar and the screen draws its own.
+ * [dark] says whether what sits under the bar is dark (the camera, or a dark theme), so the bar's glass matches it.
+ */
+@Composable
+fun nativeTabBar(tabs: List<NativeTab>, selected: Int, visible: Boolean, onSelect: (Int) -> Unit,
+                 dark: Boolean = MaterialTheme.colorScheme.background.luminance() < .5f): Dp? {
+    val bar = LocalNativeTabBar.current ?: return null
+    val select by rememberUpdatedState(onSelect)
+    val accent = MaterialTheme.colorScheme.primary.toArgb()
+    SideEffect { bar.publish(tabs, selected, visible, accent, dark) { select(it) } }
+    DisposableEffect(bar) { onDispose { bar.clear() } }
+    return bar.height
+}
