@@ -322,7 +322,7 @@
     <string name="download_notification_channel">Downloads</string>
     <string name="area_no_named_peaks">Your terrain is ready, but this area has no named peaks yet. You can still explore its skyline.</string>
     <string name="progress_download_unknown">Downloading %1$s · %2$d MB</string>
-    <string name="area_names_unavailable">Your terrain is saved, but the peak-name service was unavailable. You can explore the skyline now; download this area again later to retry the names.</string>
+    <string name="area_names_unavailable">Your terrain is saved, but the peak-name service was busy. You can explore the skyline now; PeakBud will add the peak names by itself once it answers.</string>
     <string name="extend_view">Extend view distance</string>
     <string name="extend_view_intro">From %1$s you may see mountains up to %2$s away. Download them to add them to your view. You can delete them on their own later.</string>
     <string name="extend_view_clear_days">Mountains this far away show only on clear days: haze hides them most of the time. Labels of peaks that need clear air are drawn fainter.</string>
@@ -333,13 +333,16 @@
     <string name="extend_view_working">Working out how far you can see from %1$s…</string>
     <string name="extend_view_action">Download</string>
     <!-- Home notice offering distant terrain: title, then the download size on its own line. -->
-    <string name="far_offer_title">See up to %1$s away</string>
+    <string name="far_offer_title">See mountains up to %1$s away</string>
+    <string name="see_farther">See farther</string>
+    <string name="far_view_nothing_more">Everything that may be in view from here is already on this phone.</string>
+    <string name="far_view_not_needed">From %1$s, nearer ridges hide everything beyond the area, so no distant terrain was needed.</string>
     <string name="far_offer_detail">%1$s of distant terrain</string>
     <string name="far_view_name">Far view · %1$s</string>
     <string name="far_view_subtitle">Distant terrain and peaks for the view from %1$s</string>
     <string name="far_view_ready">Distant terrain is ready. Home now shows mountains up to %1$s away where it reaches.</string>
     <string name="far_view_failed">Couldn\'t download the distant terrain. Check your connection and free space, then try again.</string>
-    <string name="far_view_names_unavailable">Distant terrain is saved, but the peak-name service was unavailable. Delete the far view and download it again later to add far peak names.</string>
+    <string name="far_view_names_unavailable">Distant terrain is saved, but the peak-name service was busy. PeakBud will add the far peak names by itself once it answers.</string>
     <string name="switched_area">You\'re in %1$s now, so Home switched to it</string>
     <string name="coverage_map">Coverage map</string>
     <string name="back">Back</string>

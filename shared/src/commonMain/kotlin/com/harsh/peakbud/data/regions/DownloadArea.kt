@@ -32,13 +32,19 @@ data class DownloadArea(val point: GeoPoint, val name: String, val observer: Geo
     val packId: String get() = "custom-" + AreaInstaller.nameUuid("${point.latitude},${point.longitude}".encodeToByteArray())
     companion object {
         const val RADIUS_M = 30_000.0
+        /** [observer] widened by [radiusM] on every side: where an area's named peaks are looked for. */
+        fun searchAround(observer: GeoBounds, radiusM: Double): GeoBounds {
+            val angular = toDegrees(radiusM / 6371008.8) + 1.0 / 3600
+            val longitude = angular / cos(toRadians(max(abs(observer.south), abs(observer.north)) + angular))
+            return GeoBounds(observer.south - angular, observer.west - longitude, observer.north + angular, observer.east + longitude)
+        }
         fun plan(point: GeoPoint, name: String): DownloadArea {
             require(name.isNotBlank() && name.length <= 100)
             val observer = GeoBounds(point.latitude - .03, point.longitude - .03, point.latitude + .03, point.longitude + .03)
             require(observer.south > -55 && observer.north < 59 && observer.west > -180 && observer.east < 180)
             val angular = toDegrees(RADIUS_M / 6371008.8) + 1.0 / 3600
             val longitude = angular / cos(toRadians(max(abs(observer.south), abs(observer.north)) + angular))
-            val search = GeoBounds(observer.south - angular, observer.west - longitude, observer.north + angular, observer.east + longitude)
+            val search = searchAround(observer, RADIUS_M)
             val lowLat = floor(search.south).toInt(); val highLat = floor(search.north).toInt()
             val lowLon = floor(search.west).toInt(); val highLon = floor(search.east).toInt()
             require(lowLat >= -56 && highLat < 60 && lowLon >= -180 && highLon < 180)
@@ -126,7 +132,7 @@ class AreaInstaller(
     }
 
     /** Named OpenStreetMap peaks in [box], and whether the public service answered at all. */
-    private fun namedPeaks(box: GeoBounds, timeoutS: Int, checkpoint: () -> Unit): Pair<JsonArray, Boolean> {
+    internal fun namedPeaks(box: GeoBounds, timeoutS: Int, checkpoint: () -> Unit): Pair<JsonArray, Boolean> {
         val query = formatUs("[out:json][timeout:%d];node[\"natural\"=\"peak\"][\"name\"](%.7f,%.7f,%.7f,%.7f);out body;", timeoutS, box.south, box.west, box.north, box.east)
         for (endpoint in listOf("https://overpass.private.coffee/api/interpreter", "https://overpass-api.de/api/interpreter")) {
             checkpoint()
@@ -272,7 +278,9 @@ class AreaInstaller(
 }
 
 private fun areaText(http: HttpConnector, address: String, limit: Int, checkpoint: () -> Unit): String =
-    http.open(address, mapOf("User-Agent" to "PeakBud/1.0 (offline terrain downloader)"), connectTimeoutMs = 15_000, readTimeoutMs = 45_000).use { connection ->
+    http.open(address, mapOf("User-Agent" to "PeakBud/1.0 (offline terrain downloader)"), connectTimeoutMs = 15_000,
+        // The public peak-name services often take most of a minute to answer a busy query; wait for them.
+        readTimeoutMs = 90_000).use { connection ->
         require(connection.responseCode == 200) { "Area data service unavailable (${connection.responseCode})" }
         val output = okio.Buffer()
         copyBounded(connection.body, output, limit.toLong(), checkpoint)

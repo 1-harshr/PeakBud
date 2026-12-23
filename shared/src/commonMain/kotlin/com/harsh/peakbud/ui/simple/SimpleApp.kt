@@ -263,6 +263,12 @@ private fun MainScreen(state: PanoramaState, model: PanoramaViewModel, view: Sim
                     LaunchedEffect(from.key) { kotlinx.coroutines.delay(com.harsh.peakbud.feature.panorama.Toast.UNDO_SHOWN_MS); model.dismissAutoSwitch() }
                     Notice(strings(Str.switched_area, state.activePack?.name.orEmpty()), strings(Str.undo), model::undoAutoSwitch, notice, onClose = model::dismissAutoSwitch)
                 }
+                // Mountains beyond the area may be in view from here: offer their terrain and names, as Classic does.
+                if (!camera && state.scene != null && state.importing == null && state.switchedFrom == null) state.farOffer?.let { offer ->
+                    Notice(strings(Str.far_offer_title, com.harsh.peakbud.feature.panorama.wholeDistance(offer.reachM, state, strings)) + " · " +
+                        com.harsh.peakbud.feature.panorama.storageSize(offer.downloadBytes, strings),
+                        strings(Str.extend_view_action), { model.extendView(offer) }, notice, onClose = model::dismissFarOffer)
+                }
                 if (!state.isDemo && !nothing && !state.followingGps && !state.locationBlocked && !camera) Notice(strings(Str.simple_location_off), strings(Str.use_my_location), onGps, notice)
                 // The height filter hid every peak: say so in one line, with a way out.
                 if (state.scene != null && !state.calculating && shown.isEmpty()) emptyFilterHint(filter, state.preferences.useFeet, strings)?.let { hint ->

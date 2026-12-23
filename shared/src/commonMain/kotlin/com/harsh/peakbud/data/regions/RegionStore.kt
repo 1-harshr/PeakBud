@@ -203,8 +203,34 @@ class RegionStore(internal val root: Path) {
         return Horizon.limitM(ground ?: Horizon.HIGHEST_GROUND_M)
     }
 
+    /**
+     * The pack's peaks: its own list, plus any OpenStreetMap names saved beside it after installation ([EXTRA_PEAKS], see
+     * [saveExtraPeaks]), which come first so their positions and heights win where both list a summit (mergePeaks).
+     */
     fun peaks(pack: RegionPack): List<Peak> {
-        val array = parseJsonArray(pack.directory.resolve("peaks.json").readText())
+        val own = peakFile(pack, "peaks.json")
+        val extra = pack.directory.resolve(EXTRA_PEAKS).takeIf { it.isFile }
+            ?.let { runCatching { peakFile(pack, EXTRA_PEAKS) }.getOrNull() } ?: return own
+        return com.harsh.peakbud.data.peaks.mergePeaks(extra, own.filter { peak -> extra.none { it.id == peak.id } })
+    }
+
+    /** Whether OpenStreetMap names were saved beside [pack] ([saveExtraPeaks]). */
+    fun hasExtraPeaks(pack: RegionPack): Boolean = pack.directory.resolve(EXTRA_PEAKS).isFile
+
+    /**
+     * Saves [json] (a peak list in the peaks.json format) beside [pack] as [EXTRA_PEAKS]: names a curated area's own list
+     * lacks. Not part of the pack's checked files; written to a temporary file and moved into place, so a reader sees all
+     * of it or nothing.
+     */
+    fun saveExtraPeaks(pack: RegionPack, json: String) = lock.withLock {
+        require(pack.directory.isDirectory)
+        val temporary = pack.directory.resolve("$EXTRA_PEAKS.part")
+        temporary.writeText(json)
+        check(temporary.renameTo(pack.directory.resolve(EXTRA_PEAKS))) { "Could not save peak names" }
+    }
+
+    private fun peakFile(pack: RegionPack, name: String): List<Peak> {
+        val array = parseJsonArray(pack.directory.resolve(name).readText())
         require(array.size <= 20_000) { "Peak catalogue exceeds 20,000 records" }
         val ids = mutableSetOf<String>()
         return List(array.size) { index ->
@@ -347,6 +373,8 @@ class RegionStore(internal val root: Path) {
 
     companion object {
         const val MAX_BYTES = 4L * 1024 * 1024 * 1024
+        /** OpenStreetMap peak names saved beside a curated area after it is installed ([saveExtraPeaks]). */
+        const val EXTRA_PEAKS = "osm-peaks.json"
         /**
          * Kept so older callers compile: the farthest any ground could be seen from anywhere ([Horizon.limitM] from the
          * top of Everest, about 725 km). Views no longer stop at a fixed range; see [viewTerrain] and [ViewReach].
