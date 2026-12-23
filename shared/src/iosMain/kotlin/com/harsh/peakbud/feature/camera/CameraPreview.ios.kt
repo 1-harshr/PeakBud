@@ -14,6 +14,7 @@ import com.harsh.peakbud.platform.currentDisplayRotation
 import com.harsh.peakbud.telemetry.Telemetry
 import com.harsh.peakbud.ui.text.Str
 import com.harsh.peakbud.ui.text.rememberTrailStrings
+import kotlin.concurrent.AtomicInt
 import kotlin.concurrent.AtomicReference
 import kotlin.math.PI
 import kotlin.math.hypot
@@ -23,9 +24,12 @@ import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.get
+import kotlinx.cinterop.readBytes
 import kotlinx.cinterop.reinterpret
 import kotlinx.cinterop.useContents
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.resume
@@ -48,7 +52,9 @@ import platform.CoreVideo.CVPixelBufferLockBaseAddress
 import platform.CoreVideo.CVPixelBufferUnlockBaseAddress
 import platform.CoreVideo.kCVPixelBufferLock_ReadOnly
 import platform.CoreVideo.kCVPixelFormatType_32BGRA
+import platform.Foundation.NSNotificationCenter
 import platform.Foundation.NSNumber
+import platform.UIKit.UIApplicationDidBecomeActiveNotification
 import platform.QuartzCore.CATransaction
 import platform.UIKit.UIView
 import platform.darwin.NSObject
@@ -63,14 +69,26 @@ private class FrameGeometry(val lens: CameraLens, val widthPx: Double, val heigh
         val px = a * x + b * y + c; val py = d * x + e * y + f
         return if (px in 0.0..widthPx && py in 0.0..heightPx) px to py else null
     }
+    /**
+     * The same mapping for frames of [width] × [height]: the output's buffers need not match the active format's size
+     * (a session preset scales them), and the map is fixed in normalised sensor coordinates.
+     */
+    fun forBuffer(width: Int, height: Int): FrameGeometry = if (width == bufferWidth && height == bufferHeight) this else {
+        val sx = bufferWidth.toDouble() / width; val sy = bufferHeight.toDouble() / height
+        FrameGeometry(lens, widthPx, heightPx, width, height, a * sx, b * sy, c, d * sx, e * sy, f)
+    }
 }
+
+/** A photo frame copied out of the camera buffer (BGRA rows of [stride] bytes), so it can be turned and cropped later. */
+private class FrameCopy(val bytes: ByteArray, val stride: Int, val geometry: FrameGeometry)
 
 /**
  * The frame as the preview shows it: [geometry]'s affine map inverted, so each view pixel samples the buffer
  * (bilinear). Same size as the view, so the labels drawn over the view line up exactly.
  */
 @OptIn(ExperimentalForeignApi::class)
-private fun viewFrame(base: CPointer<ByteVar>, stride: Int, geometry: FrameGeometry): ImageBitmap? {
+private fun viewFrame(copy: FrameCopy): ImageBitmap? {
+    val base = copy.bytes; val stride = copy.stride; val geometry = copy.geometry
     val width = geometry.widthPx.toInt(); val height = geometry.heightPx.toInt()
     val det = geometry.a * geometry.e - geometry.b * geometry.d
     if (width <= 0 || height <= 0 || det == 0.0) return null
@@ -121,21 +139,26 @@ private class PreviewHost(val layerView: AVCaptureVideoPreviewLayer) : UIView(fr
 /** Receives camera frames on the capture queue and hands upright copies to the alignment controller. */
 @OptIn(ExperimentalForeignApi::class)
 private class FrameTap(private val geometry: AtomicReference<FrameGeometry?>, private val ready: () -> Boolean,
-                       private val grab: AtomicReference<((ImageBitmap?) -> Unit)?>,
+                       private val grab: AtomicReference<((FrameCopy?) -> Unit)?>,
                        private val deliver: (UprightFrame, FrameGeometry) -> Unit) : NSObject(), AVCaptureVideoDataOutputSampleBufferDelegateProtocol {
+    /** Frames the camera delivered, and how many arrived with no frame mapping yet: for diagnosing a stalled camera. */
+    val arrived = AtomicInt(0)
+    val unmapped = AtomicInt(0)
     override fun captureOutput(output: AVCaptureOutput, didOutputSampleBuffer: CMSampleBufferRef?, fromConnection: AVCaptureConnection) {
-        val known = geometry.value ?: return
+        arrived.incrementAndGet()
+        val current = geometry.value ?: run { unmapped.incrementAndGet(); return }
         val photo = grab.value
         if (photo == null && !ready()) return
         val pixels = CMSampleBufferGetImageBuffer(didOutputSampleBuffer) ?: return
         CVPixelBufferLockBaseAddress(pixels, kCVPixelBufferLock_ReadOnly)
         try {
             val width = CVPixelBufferGetWidth(pixels).toInt(); val height = CVPixelBufferGetHeight(pixels).toInt()
-            if (width != known.bufferWidth || height != known.bufferHeight) return
+            val known = current.forBuffer(width, height)
             val base: CPointer<ByteVar> = CVPixelBufferGetBaseAddress(pixels)?.reinterpret() ?: return
             val stride = CVPixelBufferGetBytesPerRow(pixels).toInt()
+            // A photo only copies the buffer here (fast); turning and cropping it happens off the camera queue.
             if (photo != null && grab.compareAndSet(photo, null)) {
-                photo(try { viewFrame(base, stride, known) } catch (error: Exception) { Telemetry.error("photo frame", error); null })
+                photo(try { FrameCopy(base.readBytes(stride * height), stride, known) } catch (error: Exception) { Telemetry.error("photo frame", error); null })
                 if (!ready()) return
             }
             // The buffer is in the sensor's landscape orientation; turn it upright for the current screen orientation.
@@ -176,17 +199,32 @@ internal actual fun CameraPreview(modifier: Modifier, onLens: (CameraLens?) -> U
     val previewLayer = remember { AVCaptureVideoPreviewLayer(session = session).apply { videoGravity = AVLayerVideoGravityResizeAspectFill } }
     val host = remember { PreviewHost(previewLayer) }
     val geometry = remember { AtomicReference<FrameGeometry?>(null) }
-    val grab = remember { AtomicReference<((ImageBitmap?) -> Unit)?>(null) }
-    // A photo is the next camera frame, turned and cropped like the preview, handed back on the main thread.
+    val grab = remember { AtomicReference<((FrameCopy?) -> Unit)?>(null) }
+    val queue = remember { dispatch_queue_create("peakbud.camera", null) }
+    // The session can stop behind the app's back (a share extension or another app taking the camera, a media
+    // services reset); start it again rather than leave a frozen preview and a shutter that never gets a frame.
+    fun restart(why: String) = dispatch_async(queue) {
+        if (!session.running && !session.interrupted) { Telemetry.log("camera: restarting after $why"); session.startRunning() }
+    }
+    val tap = remember { AtomicReference<FrameTap?>(null) }
+    // A photo is the next camera frame, copied on the camera queue, then turned and cropped like the preview off the main thread.
     DisposableEffect(capture, streaming) {
         capture?.grabFrame = if (streaming) ({
-            withTimeoutOrNull(2_000) {
+            suspend fun nextFrame() = withTimeoutOrNull(2_000) {
                 suspendCancellableCoroutine { continuation ->
-                    val handler: (ImageBitmap?) -> Unit = { image -> dispatch_async(dispatch_get_main_queue()) { if (continuation.isActive) continuation.resume(image) } }
+                    val handler: (FrameCopy?) -> Unit = { frame -> dispatch_async(dispatch_get_main_queue()) { if (continuation.isActive) continuation.resume(frame) } }
                     grab.value = handler
                     continuation.invokeOnCancellation { grab.compareAndSet(handler, null) }
                 }
             }
+            // A stalled camera (seen after the share sheet) gets a full restart and one more try, so the tap still counts.
+            val copy = nextFrame() ?: run {
+                val counts = tap.value?.let { "frames=${it.arrived.value}, unmapped=${it.unmapped.value}" } ?: "no tap"
+                Telemetry.log("photo: no camera frame within 2 s (running=${session.running}, interrupted=${session.interrupted}, mapped=${geometry.value != null}, $counts)")
+                dispatch_async(queue) { session.stopRunning(); session.startRunning() }
+                nextFrame().also { Telemetry.log("photo: after restarting the camera, frame=${it != null}") }
+            }
+            copy?.let { withContext(Dispatchers.Default) { viewFrame(it) } }
         }) else null
         onDispose { capture?.grabFrame = null }
     }
@@ -197,15 +235,21 @@ internal actual fun CameraPreview(modifier: Modifier, onLens: (CameraLens?) -> U
     })
 
     DisposableEffect(session) {
-        val queue = dispatch_queue_create("peakbud.camera", null)
-        val tap = FrameTap(geometry, { currentAlignment?.wantsFrame() == true }, grab) { frame, known ->
+        val center = NSNotificationCenter.defaultCenter
+        val observers = listOf(
+            center.addObserverForName(AVCaptureSessionRuntimeErrorNotification, session, null) { _ -> restart("a camera error") },
+            center.addObserverForName(AVCaptureSessionInterruptionEndedNotification, session, null) { _ -> restart("an interruption") },
+            center.addObserverForName(UIApplicationDidBecomeActiveNotification, null, null) { _ -> restart("returning to the app") },
+        )
+        val frameTap = FrameTap(geometry, { currentAlignment?.wantsFrame() == true }, grab) { frame, known ->
             currentAlignment?.process(frame, { x, y -> known.toView(x, y) }, known.lens, currentPose(), currentPeaks())
         }
+        tap.value = frameTap
         val output = AVCaptureVideoDataOutput().apply {
             // kCVPixelBufferPixelFormatTypeKey is the string "PixelFormatType".
             videoSettings = mapOf<Any?, Any>("PixelFormatType" to NSNumber(unsignedInt = kCVPixelFormatType_32BGRA))
             alwaysDiscardsLateVideoFrames = true
-            setSampleBufferDelegate(tap, queue)
+            setSampleBufferDelegate(frameTap, queue)
         }
         val camera = AVCaptureDevice.defaultDeviceWithDeviceType(AVCaptureDeviceTypeBuiltInWideAngleCamera, AVMediaTypeVideo, AVCaptureDevicePositionBack)
         if (camera == null) statusCallback(strings(Str.this_phone_has_no_rear_camera_use_home_instead))
@@ -231,6 +275,7 @@ internal actual fun CameraPreview(modifier: Modifier, onLens: (CameraLens?) -> U
             }
         }
         onDispose {
+            observers.forEach { center.removeObserver(it) }
             output.setSampleBufferDelegate(null, null)
             dispatch_async(queue) { session.stopRunning() }
             alignment?.reset()

@@ -68,9 +68,6 @@
     <string name="finding_your_location">Finding your location…</string>
     <string name="hide_details">Hide details</string>
     <string name="show_details">Show details</string>
-    <string name="compass_2">compass</string>
-    <string name="direction_from_your">Direction · from your %1$s</string>
-    <string name="direction_compass_off_drag_to_turn">Direction · compass off, drag to turn</string>
     <string name="your_location">Your location · %1$s, %2$s</string>
     <string name="vertical_accuracy">\u0020(±%1$s m)</string>
     <string name="altitude">Altitude · %1$s%2$s</string>
@@ -81,7 +78,6 @@
     <string name="your_location_2">your location</string>
     <string name="chosen_spot">chosen spot</string>
     <string name="viewing_from">Viewing from · %1$s, %2$s (%3$s)</string>
-    <string name="camera_view_wide_tall">Camera view · %1$s° wide × %2$s° tall</string>
     <string name="open_location_settings">Open location settings</string>
     <string name="tracing_the_ridgelines">Tracing the ridgelines…</string>
     <string name="pick_a_hiking_area_to_see_the_mountains_around_you">Pick a hiking area to see the mountains around you.</string>
@@ -194,8 +190,7 @@
     <string name="there_s_no_map_data_for_this_spot_choose_a_spot_inside_the_hiking_area">There\'s no map data for this spot. Choose a spot inside the hiking area.</string>
     <string name="couldn_t_work_out_the_view_from_here_please_try_again">Couldn\'t work out the view from here. Please try again.</string>
     <string name="peakbud_needs_precise_location_to_line_up_peaks_turn_it_on_in_android_settin">PeakBud needs precise location to line up peaks. Turn it on in Android settings, or choose a spot on Home.</string>
-    <string name="location_is_s_old_updating">Location is %1$ss old · updating…</string>
-    <string name="location_is_out_of_date_updating">Location is out of date · updating…</string>
+    <string name="location_is_out_of_date_updating">Updating your location…</string>
     <string name="location_accurate_to_m">Location accurate to %1$s m</string>
     <string name="starting_download_of">Starting download of %1$s…</string>
     <string name="cancelling">Cancelling…</string>
@@ -461,7 +456,9 @@
     <string name="take_photo">Take photo</string>
     <string name="share_photo">Share photo</string>
     <string name="photo_saved">Saved to your photos</string>
-    <string name="photo_not_saved">Couldn\'t save. Tap the photo to share it</string>
+    <string name="photo_not_saved">Couldn\'t save to your photos</string>
+    <string name="share_now">Share</string>
+    <string name="take_and_share">Take a photo and share it</string>
     <string name="photo_failed">Couldn\'t take the photo</string>
     <string name="photo_when">%1$s · %2$s</string>
 </resources>

@@ -12,6 +12,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -53,7 +54,10 @@ import com.harsh.peakbud.ui.theme.CanvasText
 import com.harsh.peakbud.ui.theme.TrailCameraColors
 import com.harsh.peakbud.ui.theme.TrailSpace
 import com.harsh.peakbud.ui.theme.peakLabelTypography
+import com.harsh.peakbud.resources.Res
+import com.harsh.peakbud.resources.ic_share
 import kotlinx.coroutines.delay
+import org.jetbrains.compose.resources.painterResource
 import kotlinx.coroutines.launch
 
 /**
@@ -117,9 +121,10 @@ internal fun composePhoto(frame: ImageBitmap, labels: ImageBitmap?, footer: Pair
 }
 
 /**
- * The shutter, with the last photo beside it (tap it to share). Takes the photo, saves it to the gallery and says so
- * briefly. Disabled until the camera is streaming. [vertical]: stacked for a landscape screen's end edge, last photo
- * below and the note to the start side, so the shutter never moves.
+ * The shutter, with the last photo on one side and "take and share" on the other. The shutter saves the photo to the
+ * gallery and then offers Share for a few seconds; "take and share" opens the share sheet straight away (without
+ * saving). Tapping the last photo shares it again. Disabled until the camera is streaming. [vertical]: stacked for a
+ * landscape screen's end edge, the note to the start side, so the shutter never moves.
  */
 @Composable
 fun CameraShutter(capture: PhotoCapture, state: PanoramaState, modifier: Modifier = Modifier, vertical: Boolean = false) {
@@ -128,27 +133,36 @@ fun CameraShutter(capture: PhotoCapture, state: PanoramaState, modifier: Modifie
     val density = LocalDensity.current
     val type = peakLabelTypography()
     val scope = rememberCoroutineScope()
+    // The note after a shot; [offerShare] adds a Share button to it. A new shot restarts its timer.
     var note by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(note) { if (note != null) { delay(2_500); note = null } }
-    fun shoot() {
+    var offerShare by remember { mutableStateOf(false) }
+    LaunchedEffect(note, capture.shots) { if (note != null) { delay(if (offerShare) 4_000 else 2_500); note = null; offerShare = false } }
+    fun share(photo: PhotoCapture.Photo) {
+        note = null; offerShare = false
+        Telemetry.event("photo_shared")
+        scope.launch { runCatching { platform.sharePhoto(photo.image, photo.caption) }.onFailure { Telemetry.error("share photo", it) } }
+    }
+    fun shoot(shareNow: Boolean) {
         val grab = capture.grabFrame ?: return
         if (capture.busy) return
         capture.busy = true
         capture.shots++
         scope.launch {
             try {
-                val frame = grab()?.let(::softwareCopy) ?: run { note = strings(Str.photo_failed); return@launch }
+                val frame = grab()?.let(::softwareCopy) ?: run { note = strings(Str.photo_failed); offerShare = false; return@launch }
                 val labels = if (capture.labelsShown) runCatching { softwareCopy(capture.labels.toImageBitmap()) }.getOrNull() else null
                 val now = currentTimeMillis()
                 val footer = photoFooter(state, strings, strings(Str.photo_when, platform.formatDate(now), platform.formatTime(now)))
                 val photo = composePhoto(frame, labels, footer, strings(Str.app_name), type.text, density)
-                val saved = runCatching { platform.savePhoto(photo) }.onFailure { Telemetry.error("save photo", it) }.getOrDefault(false)
-                capture.last = PhotoCapture.Photo(photo, saved, listOf(strings(Str.app_name), footer.first).joinToString(" · "))
-                note = strings(if (saved) Str.photo_saved else Str.photo_not_saved)
-                Telemetry.event("photo_taken", "saved" to saved.toString(), "labels" to (labels != null).toString())
+                val saved = !shareNow && runCatching { platform.savePhoto(photo) }.onFailure { Telemetry.error("save photo", it) }.getOrDefault(false)
+                val taken = PhotoCapture.Photo(photo, saved, listOf(strings(Str.app_name), footer.first).joinToString(" · "))
+                capture.last = taken
+                Telemetry.event("photo_taken", "saved" to saved.toString(), "labels" to (labels != null).toString(), "share" to shareNow.toString())
+                if (shareNow) share(taken)
+                else { note = strings(if (saved) Str.photo_saved else Str.photo_not_saved); offerShare = true }
             } catch (error: Exception) {
                 Telemetry.error("take photo", error)
-                note = strings(Str.photo_failed)
+                note = strings(Str.photo_failed); offerShare = false
             } finally {
                 capture.busy = false
             }
@@ -157,32 +171,48 @@ fun CameraShutter(capture: PhotoCapture, state: PanoramaState, modifier: Modifie
     val noteChip = @Composable {
         AnimatedVisibility(note != null, enter = fadeIn(), exit = fadeOut()) {
             Surface(shape = CircleShape, color = TrailCameraColors.scrim, contentColor = Color.White) {
-                Text(note.orEmpty(), Modifier.padding(horizontal = TrailSpace.md, vertical = TrailSpace.xs), style = MaterialTheme.typography.labelMedium)
+                Row(Modifier.padding(start = TrailSpace.md, end = if (offerShare) TrailSpace.xs else TrailSpace.md).heightIn(min = 36.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(TrailSpace.sm)) {
+                    Text(note.orEmpty(), style = MaterialTheme.typography.labelMedium)
+                    val last = capture.last
+                    if (offerShare && last != null) Surface(onClick = { share(last) }, shape = CircleShape, color = Color.White, contentColor = Color.Black) {
+                        Row(Modifier.padding(horizontal = TrailSpace.md, vertical = TrailSpace.xs), verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(TrailSpace.xs)) {
+                            Icon(painterResource(Res.drawable.ic_share), null, Modifier.size(16.dp))
+                            Text(strings(Str.share_now), style = MaterialTheme.typography.labelLarge)
+                        }
+                    }
+                }
             }
         }
     }
-    // Last photo: tap to share it. An empty slot of the same size on the other side keeps the shutter centred.
-    val thumb = 44.dp
+    val side = 48.dp
+    // Last photo: tap to share it again. The same-sized slot stays when there is none, so the shutter keeps its place.
     val lastPhoto = @Composable {
-        Box(Modifier.size(thumb)) {
+        Box(Modifier.size(side), contentAlignment = Alignment.Center) {
             capture.last?.let { photo ->
-                Image(photo.image, strings(Str.share_photo), Modifier.fillMaxSize().clip(RoundedCornerShape(10.dp))
-                    .border(2.dp, Color.White, RoundedCornerShape(10.dp))
-                    .clickable { scope.launch { runCatching { platform.sharePhoto(photo.image, photo.caption) }.onFailure { Telemetry.error("share photo", it) } } },
-                    contentScale = ContentScale.Crop)
+                Image(photo.image, strings(Str.share_photo), Modifier.size(44.dp).clip(RoundedCornerShape(10.dp))
+                    .border(2.dp, Color.White, RoundedCornerShape(10.dp)).clickable { share(photo) }, contentScale = ContentScale.Crop)
             }
         }
     }
-    val shutter = @Composable { ShutterButton(enabled = capture.ready && !capture.busy, label = strings(Str.take_photo), onClick = ::shoot) }
+    val ready = capture.ready && !capture.busy
+    val shareShot = @Composable {
+        Surface(onClick = { shoot(shareNow = true) }, enabled = ready, shape = CircleShape, color = TrailCameraColors.scrim,
+            contentColor = Color.White.copy(alpha = if (ready) 1f else .4f), modifier = Modifier.size(side)) {
+            Box(contentAlignment = Alignment.Center) { Icon(painterResource(Res.drawable.ic_share), strings(Str.take_and_share), Modifier.size(22.dp)) }
+        }
+    }
+    val shutter = @Composable { ShutterButton(enabled = ready, label = strings(Str.take_photo)) { shoot(shareNow = false) } }
     if (vertical) Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(TrailSpace.sm)) {
         noteChip()
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(TrailSpace.xl)) {
-            Spacer(Modifier.size(thumb)); shutter(); lastPhoto()
+            shareShot(); shutter(); lastPhoto()
         }
     } else Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(TrailSpace.sm)) {
         noteChip()
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(TrailSpace.xl)) {
-            lastPhoto(); shutter(); Spacer(Modifier.size(thumb))
+            lastPhoto(); shutter(); shareShot()
         }
     }
 }

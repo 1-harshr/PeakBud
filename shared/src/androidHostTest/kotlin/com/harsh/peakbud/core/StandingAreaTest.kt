@@ -75,6 +75,8 @@ class StandingAreaTest {
             gpsStatus = strings(Str.location_accurate_to_m, 5))
         assertEquals("Zermatt", headerStatus(fine, strings))
         assertEquals(strings(Str.finding_your_location), headerStatus(fine.copy(gpsFresh = false, gpsFix = null, gpsStatus = strings(Str.finding_your_location)), strings))
+        // A good fix being refreshed keeps the place: no "updating" text in place of where you are.
+        assertEquals("Zermatt", headerStatus(fine.copy(gpsFresh = false, gpsStatus = strings(Str.location_is_out_of_date_updating)), strings))
         val rough = fine.copy(gpsFix = PositionFix(village, 120f, 0), gpsStatus = strings(Str.location_accurate_to_m, 120))
         assertEquals(strings(Str.location_accurate_to_m, 120), headerStatus(rough, strings))
         // Not following location: the view is from the area's own spot, so the header names the area, not the last GPS place.
