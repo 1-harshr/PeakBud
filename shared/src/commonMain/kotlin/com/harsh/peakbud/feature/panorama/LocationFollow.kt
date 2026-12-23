@@ -67,17 +67,20 @@ internal class LocationStart {
 
 /**
  * What to open after deleting the open area. With a fix inside another downloaded area (good enough to switch areas
- * on, see [AutoSwitch]), that area, following the fix. Otherwise, while following location, no area but still
- * following (a later fix inside an area opens it); else the most recently opened area still installed, or none.
+ * on, see [AutoSwitch]), that area, following the fix. With a fix outside every remaining area while following,
+ * no area but still following (a later fix inside one opens it). Otherwise (no fix yet, or not following) the most
+ * recently opened area still installed, or none, following as before.
  */
 internal data class AfterDelete(val pack: RegionPack?, val follow: Boolean)
 
 internal fun areaAfterDelete(deleted: RegionPack, packs: List<RegionPack>, fix: PositionFix?, following: Boolean, recent: List<String>): AfterDelete {
     val remaining = packs.filter { it.kind == PackKind.AREA && it.key != deleted.key }
     fix?.let { AutoSwitch.choose(it.point, it.accuracyM.toDouble(), null, remaining) }?.let { return AfterDelete(it, follow = true) }
-    if (following) return AfterDelete(null, follow = true)
+    // A fix outside every remaining area: nothing here to show, a later fix inside one opens it.
+    if (following && fix != null) return AfterDelete(null, follow = true)
+    // No fix yet (or location off): the last area still installed, rather than an empty Home; following goes on.
     val previous = recent.asReversed().firstNotNullOfOrNull { key -> remaining.firstOrNull { it.key == key } }
-    return AfterDelete(previous, follow = false)
+    return AfterDelete(previous, follow = following)
 }
 
 /** Most fixes come every couple of seconds; one no older than this still places the view. */

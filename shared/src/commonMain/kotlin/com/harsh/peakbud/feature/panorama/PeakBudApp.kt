@@ -10,6 +10,12 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
@@ -284,7 +290,15 @@ fun PeakBudApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, rea
             else TextButton(onClick = { selectedPeak = null }) { Text(strings(Str.close)) }
         })
     }
-    attribution?.let { text -> AlertDialog(onDismissRequest = { attribution = null }, containerColor = MaterialTheme.colorScheme.surface, title = { Text(strings(Str.map_and_peak_credits)) }, text = { Text(text, Modifier.verticalScroll(rememberScrollState())) }, confirmButton = { TextButton(onClick = { attribution = null }) { Text(strings(Str.done)) } }) }
+    attribution?.let { text ->
+        // The readable credits first; the full record (file URLs, hashes) on request.
+        var fullRecord by remember(text) { mutableStateOf(false) }
+        AlertDialog(onDismissRequest = { attribution = null }, containerColor = MaterialTheme.colorScheme.surface, title = { Text(strings(Str.map_and_peak_credits)) }, text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text(if (fullRecord) text else com.harsh.peakbud.data.regions.CreditsText.readable(text), style = if (fullRecord) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium)
+                TextButton(onClick = { fullRecord = !fullRecord }, contentPadding = PaddingValues(TrailSpace.none)) { Text(strings(if (fullRecord) Str.credits_show_summary else Str.credits_show_full_record)) }
+            }
+        }, confirmButton = { TextButton(onClick = { attribution = null }) { Text(strings(Str.done)) } }) }
     extendPack?.let { pack ->
         // Traces sight lines over 150 km, so it is worked out off the main thread; from where you are if you're in this area.
         val from = state.point.takeIf { state.activePack?.key == pack.key }
@@ -313,7 +327,7 @@ private fun CameraTab(state: PanoramaState, model: PanoramaViewModel, cameraFov:
     // Drag-to-nudge bookkeeping: where the gesture started (for Undo) and the last whole degree (for haptic ticks).
     var dragStart by remember { mutableStateOf<Double?>(null) }
     var shifted by remember { mutableStateOf<Double?>(null) }
-    LaunchedEffect(shifted) { if (shifted != null) { kotlinx.coroutines.delay(4000); shifted = null } }
+    LaunchedEffect(shifted) { if (shifted != null) { kotlinx.coroutines.delay(8000); shifted = null } }
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val topBar = statusTop + TrailSize.cameraBarClearance
     val showControls = !immersive
@@ -346,7 +360,7 @@ private fun CameraTab(state: PanoramaState, model: PanoramaViewModel, cameraFov:
     val photos = com.harsh.peakbud.feature.camera.rememberPhotoCapture()
     Box(Modifier.fillMaxSize()) {
         if (demo) com.harsh.peakbud.feature.tutorial.DemoCamera(state.scene, Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { onImmersive(!immersive) } },
-            com.harsh.peakbud.feature.tutorial.CameraDemo.ALIGN, storyProgress = demoStory.value, showPill = false)
+            com.harsh.peakbud.feature.tutorial.CameraDemo.ALIGN, storyProgress = demoStory.value, showPill = false, useFeet = state.preferences.useFeet)
         else CameraPanel(state, Modifier.fillMaxSize(), onRegions, onGps, model::startCameraTracking, onFov, fullScreen = true,
             pose = pose, aligned = alignment.aligned, hiddenPeaks = alignment.hiddenByForeground,
             alignment = model.alignment, rawPose = { model.state.value.cameraPose }, capture = photos,
@@ -387,13 +401,15 @@ private fun CameraTab(state: PanoramaState, model: PanoramaViewModel, cameraFov:
                     else Modifier.align(Alignment.BottomCenter).padding(bottom = barSpace + TrailSize.cameraBarClearance + TrailSpace.xs),
                     horizontalAlignment = if (landscape) Alignment.End else Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(TrailSpace.sm)) {
-                    AlignControl(alignment, showHiddenCount = !simple, onAlign = startAlign, onReset = resetAlign)
+                    // Undo sits above Align: the column is anchored at the bottom, so the chip going away never moves Align
+                    // under a finger reaching for Undo.
                     shifted?.let { start ->
                         GlassPill(Modifier.padding(start = TrailSpace.lg, end = TrailSpace.xs)) {
                             Text(strings(Str.labels_shifted , signedDegrees(state.labelTrim, strings)), style = MaterialTheme.typography.labelMedium)
                             TextButton(onClick = { model.trimCompass(start - state.labelTrim); shifted = null }, colors = ButtonDefaults.textButtonColors(contentColor = Color.White)) { Text(strings(Str.undo)) }
                         }
                     }
+                    AlignControl(alignment, showHiddenCount = !simple, onAlign = startAlign, onReset = resetAlign)
                     Row(Modifier.clip(CircleShape).clickable(onClick = onRegions).padding(horizontal = TrailSpace.md, vertical = TrailSpace.sm), verticalAlignment = Alignment.CenterVertically) {
                         Text(state.activePack?.name ?: if (state.isDemo) strings(Str.demo_landscape) else strings(Str.choose_a_hiking_area), style = MaterialTheme.typography.labelLarge, color = Color.White)
                         Icon(painterResource(Res.drawable.ic_expand_more), null, Modifier.size(TrailSize.iconSmall), tint = Color.White.copy(alpha = .8f))
@@ -451,7 +467,7 @@ private fun LocationChip(state: PanoramaState, modifier: Modifier, onClick: () -
     val text = when {
         state.isDemo -> strings(Str.demo)
         !state.followingGps -> strings(Str.off)
-        state.gpsFresh && state.gpsFix != null -> strings(Str.metres_value , state.gpsFix!!.accuracyM.toInt())
+        state.gpsFresh && state.gpsFix != null -> height(state.gpsFix!!.accuracyM.toDouble(), state, strings)
         else -> strings(Str.finding)
     }
     Surface(onClick = onClick, modifier = modifier.heightIn(min = TrailSize.touchTarget).semantics { contentDescription = strings(Str.location_show_details , state.gpsStatus ?: text) },
@@ -758,7 +774,7 @@ fun LocationDetails(state: PanoramaState, cameraMode: Boolean = false) {
             Text(strings(Str.your_location , coordinate(fix.point.latitude), coordinate(fix.point.longitude)), style = small, color = muted)
             if (!state.followingGps || !state.gpsFresh) Text(strings(Str.camera_last_known_location), style = small, color = muted)
             val altitude = fix.seaLevelAltitudeM ?: fix.ellipsoidAltitudeM
-            Text(altitude?.let { strings(Str.altitude , height(it, state, strings), fix.verticalAccuracyM?.let { a -> strings(Str.vertical_accuracy , kotlin.math.ceil(a.toDouble()).toInt().coerceAtLeast(1)) } ?: "") } ?: strings(Str.altitude_not_available), style = small, color = muted)
+            Text(altitude?.let { strings(Str.altitude , height(it, state, strings), fix.verticalAccuracyM?.let { a -> if (state.preferences.useFeet) strings(Str.vertical_accuracy_ft, kotlin.math.ceil(a * 3.28084).toInt().coerceAtLeast(1)) else strings(Str.vertical_accuracy , kotlin.math.ceil(a.toDouble()).toInt().coerceAtLeast(1)) } ?: "") } ?: strings(Str.altitude_not_available), style = small, color = muted)
         } else if (!state.isDemo) Text(strings(Str.your_location_finding), style = small, color = muted)
         if (!state.isDemo) state.scene?.observer?.let { Text(strings(Str.ground_height , height(it.groundHeightM, state, strings)), style = small, color = muted) }
         if (!cameraMode) Text(strings(Str.viewing_from , coordinate(state.point.latitude), coordinate(state.point.longitude), if (state.isDemo) strings(Str.demo_spot) else if (state.followingGps) strings(Str.your_location_2) else strings(Str.chosen_spot)), style = small, color = muted)
@@ -898,6 +914,9 @@ private fun appNotice(state: PanoramaState, model: PanoramaViewModel, home: Bool
         icon = Res.drawable.ic_info, action = strings(Str.open_settings), onAction = openSettings, onClose = model::dismissLocationNotice)
     if (state.switchedFrom != null) return AppNotice("switched", strings(Str.switched_area, state.activePack?.name.orEmpty()), icon = Res.drawable.ic_landscape,
         action = strings(Str.undo), onAction = model::undoAutoSwitch, onClose = model::dismissAutoSwitch)
+    // A running download shows on Home too: one started from "Choose spot" otherwise gave no sign until it opened.
+    if (home) state.importing?.let { progress -> return AppNotice("importing", progress, icon = Res.drawable.ic_download,
+        action = strings(Str.cancel), actionEnabled = progress != strings(Str.cancelling), onAction = model::cancelImport) }
     if (home) state.farOffer?.let { offer -> return AppNotice("far", strings(Str.far_offer_title, wholeDistance(offer.reachM, state, strings)),
         strings(Str.far_offer_detail, storageSize(offer.downloadBytes, strings)), icon = Res.drawable.ic_landscape,
         action = strings(Str.extend_view_action), actionEnabled = state.importing == null, onAction = { model.extendView(offer) }, onClose = model::dismissFarOffer) }
@@ -998,7 +1017,8 @@ private fun homeSubtitle(state: PanoramaState): String? {
         }
     }
     if (state.noRegion) return null
-    val range = if (state.isDemo) strings(Str.demo_landscape)
+    // The title already says "Demo landscape"; the subtitle says what it is for.
+    val range = if (state.isDemo) strings(Str.demo_subtitle)
         else viewRange(state)?.let { strings(Str.peaks_up_to, wholeDistance(it, state, strings)) }
     val note = if (state.preferences.simpleMode) null else listOfNotNull(
         state.compassStatus,
@@ -1019,6 +1039,9 @@ private fun PeakList(state: PanoramaState, modifier: Modifier, bottomSpace: Dp, 
     LazyColumn(modifier, contentPadding = PaddingValues(top = TrailSpace.xs, bottom = bottomSpace + TrailSpace.sm), verticalArrangement = Arrangement.spacedBy(TrailSpace.xxs)) {
         if (peaks.isEmpty()) item {
             EmptyState(if (state.calculating && state.scene == null) strings(Str.finding_nearby_peaks) else if (state.noRegion) strings(Str.choose_a_hiking_area_in_regions_to_list_its_peaks)
+                // Same reason Home gives when the view can't be worked out from here.
+                else if (state.spotProblem == SpotProblem.OUTSIDE_AREA) strings(Str.outside_area, state.activePack?.name.orEmpty())
+                else if (state.spotProblem != null) strings(Str.there_s_no_map_data_for_this_spot_choose_a_spot_inside_the_hiking_area)
                 else strings(if (simple) Str.no_peaks_in_view_from_this_spot else Str.no_peaks_found_from_this_spot))
         }
         itemsIndexed(peaks, key = { _, it -> it.peak.id }) { index, peak ->
@@ -1107,10 +1130,22 @@ private fun Regions(state: PanoramaState, modifier: Modifier, bottomSpace: Dp, o
     // Far-view packs are not places to stand; they are listed only to show their size and to delete them.
     // Simple mode leaves far views (and the coverage map that makes them) to Full mode.
     val far = if (simple) emptyList() else state.packs.filter { it.kind == PackKind.FAR && matches(it.name, strings(Str.far_view_name, it.name)) }
+    // Like iOS lists: dragging the list puts the keyboard away, so the results can be read in full.
+    val listState = rememberLazyListState()
+    val focus = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    val listDragged by listState.interactionSource.collectIsDraggedAsState()
+    LaunchedEffect(listDragged) { if (listDragged) { keyboard?.hide(); focus.clearFocus() } }
+    // A new search starts at the top, where its best matches are, not at the old scroll position.
+    LaunchedEffect(query) { listState.scrollToItem(0) }
+    // With the keyboard up, the last results can still be scrolled above it.
+    val keyboardSpace = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
     Column(modifier, verticalArrangement = Arrangement.spacedBy(TrailSpace.sm)) {
         // Search first; the two ways to get more coverage sit beside it as compact buttons.
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(TrailSpace.sm)) {
             OutlinedTextField(query, { query = it }, Modifier.weight(1f), singleLine = true, shape = CircleShape,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { keyboard?.hide(); focus.clearFocus() }),
                 placeholder = { Text(strings(Str.search_keywords), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 leadingIcon = { Icon(painterResource(Res.drawable.ic_search), null) },
                 trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(painterResource(Res.drawable.ic_close), contentDescription = strings(Str.clear_search)) } },
@@ -1123,7 +1158,7 @@ private fun Regions(state: PanoramaState, modifier: Modifier, bottomSpace: Dp, o
                 Icon(painterResource(Res.drawable.ic_map), contentDescription = strings(Str.coverage_map))
             }
         }
-        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(TrailSpace.sm), contentPadding = PaddingValues(bottom = bottomSpace + TrailSpace.sm)) {
+        LazyColumn(Modifier.weight(1f), state = listState, verticalArrangement = Arrangement.spacedBy(TrailSpace.sm), contentPadding = PaddingValues(bottom = maxOf(bottomSpace, keyboardSpace) + TrailSpace.sm)) {
             state.importing?.let { item { ImportProgress(it, onCancel) } }
             if (catalog.isEmpty() && legacy.isEmpty()) item { EmptyState(strings(Str.no_hiking_areas_match , query)) }
             val nearbyUnavailable = here != null && words.isEmpty() && nearby == null && !covered && !flat && state.packs.none { it.id.startsWith("nearby-") }
@@ -1479,7 +1514,8 @@ internal fun angleText(degrees: Double, strings: TrailStrings) = strings(if (deg
 /** Decimal degrees are also editable input; keep an unambiguous decimal point for parsing. */
 internal fun coordinate(value: Double) = formatUs("%.5f", value)
 fun height(metres: Double, state: PanoramaState, strings: TrailStrings) = strings(if (state.preferences.useFeet) Str.height_feet else Str.height_metres,
-    (if (state.preferences.useFeet) metres * 3.28084 else metres).toInt())
+    // Rounded, as Simple mode does, so the same peak never reads 1 m apart between modes.
+    kotlin.math.round(if (state.preferences.useFeet) metres * 3.28084 else metres).toInt())
 fun distance(metres: Double, state: PanoramaState, strings: TrailStrings) = strings(if (state.preferences.useFeet) Str.distance_miles else Str.distance_kilometres,
     if (state.preferences.useFeet) metres / 1609.344 else metres / 1000)
 internal fun cardinal(degrees: Double, strings: TrailStrings) = listOf(strings(Str.n), strings(Str.ne), strings(Str.e), strings(Str.se), strings(Str.s), strings(Str.sw), strings(Str.w), strings(Str.nw))[(Geography.wrap360(degrees + 22.5) / 45).toInt() % 8]

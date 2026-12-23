@@ -186,7 +186,9 @@ internal object DownloadKeeper {
         private var finished = false
         override val interrupted: Boolean get() = exposed
         // Progress comes from the download's worker thread; the notification is managed on the main thread.
-        override fun update(text: String) { main.post { if (!finished && open.lastOrNull() === this) DownloadKeeper.update(text) } }
+        // Any open handle may report: a chain (area, then its far view) holds an extra handle that never reports, and
+        // requiring the reporter to be the newest one silenced the area part.
+        override fun update(text: String) { main.post { if (!finished) DownloadKeeper.update(text) } }
         override fun finish() {
             if (finished) return
             finished = true

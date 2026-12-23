@@ -56,6 +56,7 @@ import platform.Foundation.NSNotificationCenter
 import platform.Foundation.NSNumber
 import platform.UIKit.UIApplicationDidBecomeActiveNotification
 import platform.QuartzCore.CATransaction
+import platform.UIKit.UIColor
 import platform.UIKit.UIView
 import platform.darwin.NSObject
 import platform.darwin.dispatch_async
@@ -127,7 +128,8 @@ private fun viewFrame(copy: FrameCopy): ImageBitmap? {
 /** Hosts the preview layer and keeps it the size of the view. */
 @OptIn(ExperimentalForeignApi::class)
 private class PreviewHost(val layerView: AVCaptureVideoPreviewLayer) : UIView(frame = CGRectMake(0.0, 0.0, 0.0, 0.0)) {
-    init { layer.addSublayer(layerView) }
+    // Black like any viewfinder, so no camera (or the moment before the first frame) isn't a white box in dark scenes.
+    init { backgroundColor = UIColor.blackColor; layer.addSublayer(layerView) }
     override fun layoutSubviews() {
         super.layoutSubviews()
         CATransaction.begin(); CATransaction.setDisableActions(true)
@@ -229,9 +231,10 @@ internal actual fun CameraPreview(modifier: Modifier, onLens: (CameraLens?) -> U
         onDispose { capture?.grabFrame = null }
     }
     var device by remember { mutableStateOf<AVCaptureDevice?>(null) }
+    var noCamera by remember { mutableStateOf(false) }
 
     UIKitView(factory = { host }, modifier = modifier.semantics {
-        contentDescription = if (streaming) strings(Str.live_rear_camera_preview) else strings(Str.camera_preview_starting)
+        contentDescription = if (noCamera) strings(Str.this_phone_has_no_rear_camera_use_home_instead) else if (streaming) strings(Str.live_rear_camera_preview) else strings(Str.camera_preview_starting)
     })
 
     DisposableEffect(session) {
@@ -252,7 +255,7 @@ internal actual fun CameraPreview(modifier: Modifier, onLens: (CameraLens?) -> U
             setSampleBufferDelegate(frameTap, queue)
         }
         val camera = AVCaptureDevice.defaultDeviceWithDeviceType(AVCaptureDeviceTypeBuiltInWideAngleCamera, AVMediaTypeVideo, AVCaptureDevicePositionBack)
-        if (camera == null) statusCallback(strings(Str.this_phone_has_no_rear_camera_use_home_instead))
+        if (camera == null) { noCamera = true; statusCallback(strings(Str.this_phone_has_no_rear_camera_use_home_instead)) }
         else {
             val input = AVCaptureDeviceInput.deviceInputWithDevice(camera, null)
             session.beginConfiguration()

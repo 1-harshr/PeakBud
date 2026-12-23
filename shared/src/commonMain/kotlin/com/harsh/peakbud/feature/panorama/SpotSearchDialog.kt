@@ -2,6 +2,7 @@ package com.harsh.peakbud.feature.panorama
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -70,8 +71,8 @@ internal fun SpotSearchDialog(state: PanoramaState, model: PanoramaViewModel, on
         placesLoading = false
     }
 
-    fun stand(point: GeoPoint, ground: Double?, name: String) {
-        if (model.standAt(point, ground)) onDismiss() else notHere = NotHere(name, point)
+    fun stand(point: GeoPoint, ground: Double?, name: String, summit: Boolean = false) {
+        if (model.standAt(point, ground, summit)) onDismiss() else notHere = NotHere(name, point)
     }
     val q = query.trim()
     // The last local matches stay up until the next keystroke's arrive, so the dropdown doesn't blink while typing.
@@ -86,7 +87,7 @@ internal fun SpotSearchDialog(state: PanoramaState, model: PanoramaViewModel, on
             }
             is SpotSearch.Suggestion.Summit -> {
                 Telemetry.event("spot_search", "kind" to "peak")
-                stand(suggestion.hit.peak.point, null, suggestion.hit.peak.name)
+                stand(suggestion.hit.peak.point, null, suggestion.hit.peak.name, summit = true)
             }
             is SpotSearch.Suggestion.Area -> {
                 Telemetry.event("spot_search", "kind" to "area")
@@ -103,16 +104,25 @@ internal fun SpotSearchDialog(state: PanoramaState, model: PanoramaViewModel, on
     }
 
     val pending = notHere
-    AlertDialog(onDismissRequest = onDismiss, title = { Text(pending?.name ?: strings(Str.choose_a_spot), maxLines = 2, overflow = TextOverflow.Ellipsis) }, text = {
+    // A short screen (landscape) with the keyboard up has room for little more than the field: the title gives way
+    // so the suggestions show.
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val shortScreen = with(density) { androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height.toDp() } < 500.dp
+    val keyboardUp = WindowInsets.ime.getBottom(density) > 0
+    val showTitle = pending != null || !(shortScreen && keyboardUp)
+    AlertDialog(onDismissRequest = onDismiss, title = if (!showTitle) null else { { Text(pending?.name ?: strings(Str.choose_a_spot), maxLines = 2, overflow = TextOverflow.Ellipsis) } }, text = {
         if (pending != null) NotHerePane(state, pending)
-        else Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(TrailSpace.sm)) {
-            Column {
+        // The field stays put; only what is under it scrolls, so a long list (or a short landscape screen with the
+        // keyboard up) never pushes the field out of view.
+        else Column {
                 OutlinedTextField(query, { query = it.take(100) }, singleLine = true, modifier = Modifier.fillMaxWidth(),
                     label = { Text(strings(Str.spot_search_label)) },
                     leadingIcon = { Icon(painterResource(Res.drawable.ic_search), null) },
                     // The keyboard's action key takes the top suggestion.
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
-                    keyboardActions = KeyboardActions(onGo = { suggestions.firstOrNull()?.let(::pick) }))
+                    // Only once the shown suggestions are for what is typed, so Go never picks a row for an earlier keystroke.
+                    keyboardActions = KeyboardActions(onGo = { if (searched == query.trim()) suggestions.firstOrNull()?.let(::pick) }))
+            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(TrailSpace.sm)) {
                 // Suggestions drop down right under the field, best first, and act as soon as they are tapped.
                 if (suggestions.isNotEmpty()) Surface(Modifier.fillMaxWidth().padding(top = TrailSpace.xxs), shape = MaterialTheme.shapes.small,
                     color = MaterialTheme.colorScheme.surfaceContainerHigh, tonalElevation = TrailSpace.xxs) {
@@ -120,12 +130,12 @@ internal fun SpotSearchDialog(state: PanoramaState, model: PanoramaViewModel, on
                         suggestions.forEach { suggestion -> SuggestionRow(suggestion, state, onShowPeak, onDismiss) { pick(suggestion) } }
                     }
                 }
+                if (q.isEmpty()) Text(strings(Str.spot_search_intro), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (placesLoading) Text(strings(Str.spot_searching_places), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                else if (q.isNotEmpty() && searched == q && placesFor == q && suggestions.isEmpty())
+                    Text(strings(Str.spot_nothing_found), style = MaterialTheme.typography.bodyMedium)
+                Text(strings(Str.spot_place_privacy), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            if (q.isEmpty()) Text(strings(Str.spot_search_intro), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (placesLoading) Text(strings(Str.spot_searching_places), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            else if (q.isNotEmpty() && searched == q && placesFor == q && suggestions.isEmpty())
-                Text(strings(Str.spot_nothing_found), style = MaterialTheme.typography.bodyMedium)
-            Text(strings(Str.spot_place_privacy), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }, confirmButton = {
         if (pending != null) NotHereAction(state, pending, model, onDismiss)
