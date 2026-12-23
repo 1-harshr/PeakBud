@@ -114,6 +114,8 @@ class PanoramaViewModel(
     private fun catalogAsset(path: String): BufferedSource =
         Vicinity.generatedAsset(path)?.let { Buffer().write(it) } ?: published.openAsset(path) ?: platform.openAsset(path)
     private var calculation: Job? = null
+    /** The area that was open when Demo mode was switched on; it comes back when Demo mode is switched off. */
+    private var areaBeforeDemo: RegionPack? = null
     /** Camera alignment state lives here, apart from the raw sensor pose in [state]. */
     val alignment = CameraAlignmentController(viewModelScope, log = { Telemetry.log(it) })
     private var importJob: Job? = null
@@ -143,11 +145,19 @@ class PanoramaViewModel(
                     if (!mutable.value.initialized || previous.shareDiagnostics != value.shareDiagnostics) Telemetry.setEnabled(value.shareDiagnostics)
                     Telemetry.key("demo_mode", value.demoMode.toString())
                     mutable.update { it.copy(preferences = value) }
-                    // Switching Demo mode on without an area shows the made-up landscape from its own viewpoint;
-                    // the phone's real position lies outside it.
-                    if (!previous.demoMode && value.demoMode && mutable.value.activePack == null)
-                        mutable.update { it.copy(point = DemoTerrain.VIEWPOINT, heading = 350.0, groundOverrideM = null, followingGps = false, followingCompass = false, cameraPose = null, gpsStatus = null, message = null) }
-                    if (previous.phoneHeightM != value.phoneHeightM || previous.demoMode != value.demoMode) recalculate()
+                    // Switching Demo mode on shows the made-up landscape from its own viewpoint (the phone's real position
+                    // lies outside it), setting any open area aside without forgetting it; switching it off brings that
+                    // area back. Picking an area while in Demo mode switches Demo mode off (see selectRegion).
+                    if (!previous.demoMode && value.demoMode) {
+                        mutable.value.activePack?.let { areaBeforeDemo = it }
+                        calculation?.cancel()
+                        alignment.reset()
+                        mutable.update { it.copy(activePack = null, point = DemoTerrain.VIEWPOINT, heading = 350.0, groundOverrideM = null, followingGps = false,
+                            followingCompass = false, cameraPose = null, gpsStatus = null, message = null, focusedPeakId = null, switchedFrom = null, farOffer = null) }
+                    }
+                    val restore = if (previous.demoMode && !value.demoMode) areaBeforeDemo.also { areaBeforeDemo = null } else null
+                    if (restore != null) selectRegion(restore)
+                    else if (previous.phoneHeightM != value.phoneHeightM || previous.demoMode != value.demoMode) recalculate()
                 }
         }
         viewModelScope.launch {
@@ -163,7 +173,9 @@ class PanoramaViewModel(
             }
             refreshDownloads()
             val selected = runCatching { settings.selectedRegion.first() }.getOrNull()
-            selectRegion(packs.firstOrNull { it.key == selected && it.kind == PackKind.AREA })
+            val saved = packs.firstOrNull { it.key == selected && it.kind == PackKind.AREA }
+            // Opened in Demo mode: keep the saved area for when Demo mode is switched off.
+            if (mutable.value.preferences.demoMode) { areaBeforeDemo = saved; recalculate() } else selectRegion(saved)
             mutable.update { it.copy(initialized = true) }
         }
     }
@@ -292,6 +304,11 @@ class PanoramaViewModel(
         recalculate()
     }
     fun selectRegion(pack: RegionPack?) {
+        // Choosing a real area is choosing to leave the made-up one.
+        if (pack != null && mutable.value.preferences.demoMode) {
+            areaBeforeDemo = null
+            updatePreferences(mutable.value.preferences.copy(demoMode = false))
+        }
         calculation?.cancel()
         alignment.reset()
         yawTrim = 0.0
@@ -711,6 +728,7 @@ class PanoramaViewModel(
             .forEach { deleteRegion(it) }
         Telemetry.event("region_delete", "region" to pack.id)
         if (mutable.value.activePack?.key == pack.key) selectRegion(null)
+        if (areaBeforeDemo?.key == pack.key) areaBeforeDemo = null
         // Deleting a far view is a clear "not now": don't offer it straight back on Home.
         if (pack.kind == PackKind.FAR) mutable.value.packs.filter { it.kind == PackKind.AREA && it.id == pack.extends }
             .forEach { markHintSeen(Hint.farView(it.key)) }
