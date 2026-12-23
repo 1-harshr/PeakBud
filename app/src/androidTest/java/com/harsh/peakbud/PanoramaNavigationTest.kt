@@ -66,16 +66,16 @@ class PanoramaNavigationTest {
         tab(Str.regions)
         compose.onNodeWithContentDescription(Str.coverage_map.value).assertIsDisplayed()
         compose.onNodeWithContentDescription(Str.download_an_area.value).performClick()
-        compose.onNodeWithText(Str.area_place_query.value).assertIsDisplayed()
-        compose.onNodeWithText(Str.area_download_use.value).assertIsNotEnabled()
-        compose.onNodeWithText(Str.cancel.value).performClick()
+        compose.onNodeWithText(Str.picker_area_search.value).assertIsDisplayed()
+        compose.onNodeWithText(Str.picker_pick_prompt.value).assertIsNotEnabled()
+        compose.onNodeWithContentDescription(Str.back.value).performClick()
         compose.onNodeWithContentDescription(Str.download_an_area.value).assertIsDisplayed()
     }
 
     @Test fun manualViewpointAndCuratedRegionEntryPointsRemainAvailable() {
         chooseSpot()
         compose.onNodeWithText("Choose a spot").assertIsDisplayed()
-        compose.onNodeWithText("Cancel").performClick()
+        compose.onNodeWithContentDescription(Str.back.value).performClick()
         tab(Str.regions)
         compose.onNodeWithText("Search keywords").assertIsDisplayed()
         // Search the current small-area catalogue; broad legacy packs are shown only when installed.

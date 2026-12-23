@@ -207,6 +207,12 @@ private fun MainScreen(state: PanoramaState, model: PanoramaViewModel, view: Sim
                 }
             }
 
+            // Passing news (a download started or finished) and, while one runs, a small "downloading" pill: top centre,
+            // clear of the settings button, so the bottom keeps only notices that ask for something.
+            com.harsh.peakbud.ui.StatusPill(state, model, onDownloads = onAreas, modifier = Modifier.align(Alignment.TopCenter)
+                .padding(start = railInset).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
+                .padding(horizontal = if (rail) SimpleSpace.md else TopClearance, vertical = SimpleSpace.sm))
+
             // Landscape camera: the shutter on the end edge, like a camera app, clear of the peak names.
             if (landscape && camera && !nothing && !state.isDemo) com.harsh.peakbud.feature.camera.CameraShutter(photos, state,
                 Modifier.align(Alignment.CenterEnd).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.End)).padding(end = SimpleSpace.md), vertical = true)
@@ -234,22 +240,29 @@ private fun MainScreen(state: PanoramaState, model: PanoramaViewModel, view: Sim
                 val notice = Modifier.widthIn(max = 480.dp)
                 // Nothing to show: recommend what to download from here (AreaRecommendation), else offer the list.
                 val recommended = if (nothing) recommendationView(state, strings) else null
+                // A running download is the small pill at the top (StatusPill), not a notice here.
                 when {
-                    state.importing != null -> Notice(state.importing, strings(Str.cancel), model::cancelImport, notice)
                     recommended != null -> Surface(notice.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surface,
                         shadowElevation = 2.dp) {
                         RecommendationContent(recommended, state, model, onAreas, Modifier.padding(start = SimpleSpace.lg, end = SimpleSpace.lg, top = SimpleSpace.md), onTreks = onTreks)
                     }
                     nothing -> Notice(strings(if (state.noRegion) Str.simple_no_area_title else Str.simple_outside_area), strings(Str.simple_choose_area), onAreas, notice)
                 }
-                state.message?.let { Notice(it, strings(Str.dismiss), model::clearMessage, notice) }
+                // Messages pass like toasts: up for a few seconds, or until dismissed.
+                state.message?.let { text ->
+                    LaunchedEffect(text) { kotlinx.coroutines.delay(com.harsh.peakbud.feature.panorama.Toast.MESSAGE_SHOWN_MS); model.clearMessage() }
+                    Notice(text, strings(Str.dismiss), model::clearMessage, notice)
+                }
                 state.interrupted?.let {
                     Notice(strings(if (it.closed) Str.download_interrupted_closed else Str.download_interrupted_background, it.download.name),
                         strings(Str.retry), model::retryInterrupted, notice, onClose = model::dismissInterrupted)
                 }
                 if (state.locationBlocked) Notice(strings(Str.peakbud_needs_precise_location_to_line_up_peaks_turn_it_on_in_android_settin), strings(Str.open_settings),
                     LocalPlatformServices.current::openAppSettings, notice, onClose = model::dismissLocationNotice)
-                state.switchedFrom?.let { Notice(strings(Str.switched_area, state.activePack?.name.orEmpty()), strings(Str.undo), model::undoAutoSwitch, notice, onClose = model::dismissAutoSwitch) }
+                state.switchedFrom?.let { from ->
+                    LaunchedEffect(from.key) { kotlinx.coroutines.delay(com.harsh.peakbud.feature.panorama.Toast.UNDO_SHOWN_MS); model.dismissAutoSwitch() }
+                    Notice(strings(Str.switched_area, state.activePack?.name.orEmpty()), strings(Str.undo), model::undoAutoSwitch, notice, onClose = model::dismissAutoSwitch)
+                }
                 if (!state.isDemo && !nothing && !state.followingGps && !state.locationBlocked && !camera) Notice(strings(Str.simple_location_off), strings(Str.use_my_location), onGps, notice)
                 // The height filter hid every peak: say so in one line, with a way out.
                 if (state.scene != null && !state.calculating && shown.isEmpty()) emptyFilterHint(filter, state.preferences.useFeet, strings)?.let { hint ->

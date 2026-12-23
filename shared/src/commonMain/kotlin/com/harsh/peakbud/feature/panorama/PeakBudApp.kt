@@ -110,7 +110,7 @@ fun PeakBudApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, rea
     PlatformBackHandler(enabled = !immersive && tab != 1) { tab = 1 }
     var cameraFov by remember { mutableStateOf<Pair<Double, Double>?>(null) }
     var downloadArea by rememberSaveable { mutableStateOf(false) }
-    if (downloadArea) DownloadAreaDialog({ downloadArea = false }, { area -> downloadArea = false; model.downloadArea(area) }, state.gpsFix?.point)
+    if (downloadArea) AreaPicker(state.gpsFix?.point, onDismiss = { downloadArea = false }, onDownload = { area -> downloadArea = false; model.downloadArea(area) })
     var manual by rememberSaveable { mutableStateOf(false) }
     var settings by rememberSaveable { mutableStateOf(false) }
     var tutorial by rememberSaveable { mutableStateOf(false) }
@@ -226,7 +226,7 @@ fun PeakBudApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, rea
                 // gets the whole height.
                 1 -> PanoramaPanel(state, model, viewLayer, Modifier.fillMaxWidth().weight(1f), { tab = 3 }, ::gps, { manual = true },
                     onShare = ::shareView, onInfo = { homeInfo = true }, bottomInset = barSpace, onFullScreen = { immersive = it }, circle = circle, onCircle = ::showCircle,
-                    notice = { NoticeSlot(appNotice(state, model, home = true, strings, platform::openAppSettings)) }) { selectedPeak = it }
+                    notice = { NoticeStack(state, model, home = true, onDownloads = { tab = 3 }) }) { selectedPeak = it }
                 2 -> PeakList(state, Modifier.weight(1f), barSpace) { selectedPeak = it }
                 3 -> {
                     val cell = state.gpsFix?.point?.let { (it.latitude * 100).toInt() to (it.longitude * 100).toInt() }
@@ -240,7 +240,7 @@ fun PeakBudApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, rea
         }
         // Peaks and Regions: the same single notice, floating just above the tab bar.
         if (!cameraTab && tab != 1) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = railSpace).padding(horizontal = TrailSpace.lg)
-            .padding(bottom = barSpace + TrailSpace.sm), contentAlignment = Alignment.BottomCenter) { NoticeSlot(appNotice(state, model, home = false, strings, platform::openAppSettings)) }
+            .padding(bottom = barSpace + TrailSpace.sm), contentAlignment = Alignment.BottomCenter) { NoticeStack(state, model, home = false, onDownloads = { tab = 3 }.takeIf { tab != 3 }) }
         if (rail) AnimatedVisibility(!fullScreen, Modifier.align(Alignment.CenterStart),
             enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.slideInHorizontally { -it / 2 },
             exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.slideOutHorizontally { -it / 2 }) {
@@ -253,7 +253,7 @@ fun PeakBudApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, rea
     }
     if (homeInfo) HomeInfoDialog(state.preferences.simpleMode) { homeInfo = false }
     if (locationDetails) LocationDetailsDialog(state, onLocate = { locationDetails = false; gps() }) { locationDetails = false }
-    if (manual) SpotSearchDialog(state, model, onDismiss = { manual = false }, onShowPeak = { peak ->
+    if (manual) SpotPicker(state, model, onDismiss = { manual = false }, onShowPeak = { peak ->
         model.focus(peak.peak.id); model.pan(Geography.wrap180(peak.bearingDeg - state.heading)); manual = false })
     if (coverageMap) CoverageMapScreen(state, model, onDelete = { deletePack = it }) { coverageMap = false }
     if (settings) SettingsDialog(state, model, onTutorial = { settings = false; tutorial = true }) { settings = false }
@@ -928,14 +928,29 @@ private fun appNotice(state: PanoramaState, model: PanoramaViewModel, home: Bool
         icon = Res.drawable.ic_info, action = strings(Str.open_settings), onAction = openSettings, onClose = model::dismissLocationNotice)
     if (state.switchedFrom != null) return AppNotice("switched", strings(Str.switched_area, state.activePack?.name.orEmpty()), icon = Res.drawable.ic_landscape,
         action = strings(Str.undo), onAction = model::undoAutoSwitch, onClose = model::dismissAutoSwitch)
-    // A running download shows on Home too: one started from "Choose spot" otherwise gave no sign until it opened.
-    if (home) state.importing?.let { progress -> return AppNotice("importing", progress, icon = Res.drawable.ic_download,
-        action = strings(Str.cancel), actionEnabled = progress != strings(Str.cancelling), onAction = model::cancelImport) }
+    // A running download is the small pill above this notice (StatusPill), with progress and Cancel under Regions.
     // Only with a view to extend: outside the open area, Home recommends a download for where you are instead.
-    if (home && state.scene != null) state.farOffer?.let { offer -> return AppNotice("far", strings(Str.far_offer_title, wholeDistance(offer.reachM, state, strings)),
+    // Not while a download runs: its button can't be used then, and the running one may be this very offer.
+    if (home && state.scene != null && state.importing == null) state.farOffer?.let { offer -> return AppNotice("far", strings(Str.far_offer_title, wholeDistance(offer.reachM, state, strings)),
         strings(Str.far_offer_detail, storageSize(offer.downloadBytes, strings)), icon = Res.drawable.ic_landscape,
         action = strings(Str.extend_view_action), actionEnabled = state.importing == null, onAction = { model.extendView(offer) }, onClose = model::dismissFarOffer) }
     return null
+}
+
+/**
+ * The bottom of the screen: passing news and the "downloading" pill ([com.harsh.peakbud.ui.StatusPill]) over the one
+ * notice worth showing. Messages and "Switched to …" clear themselves after a while, like toasts.
+ */
+@Composable
+private fun NoticeStack(state: PanoramaState, model: PanoramaViewModel, home: Boolean, onDownloads: (() -> Unit)?) {
+    val strings = rememberTrailStrings()
+    val platform = LocalPlatformServices.current
+    LaunchedEffect(state.message) { if (state.message != null) { delay(Toast.MESSAGE_SHOWN_MS); model.clearMessage() } }
+    LaunchedEffect(state.switchedFrom?.key) { if (state.switchedFrom != null) { delay(Toast.UNDO_SHOWN_MS); model.dismissAutoSwitch() } }
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(TrailSpace.sm)) {
+        com.harsh.peakbud.ui.StatusPill(state, model, onDownloads, fromTop = false)
+        NoticeSlot(appNotice(state, model, home, strings, platform::openAppSettings))
+    }
 }
 
 /** Shows [notice], easing in and out as it comes and goes, and crossfading when the next one takes its place. */
