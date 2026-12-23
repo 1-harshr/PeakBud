@@ -25,13 +25,7 @@ import okio.Path
 import okio.Path.Companion.toPath
 import okio.buffer
 import org.jetbrains.skia.EncodedImageFormat
-import org.jetbrains.skia.Font
-import org.jetbrains.skia.FontMgr
-import org.jetbrains.skia.FontStyle
 import org.jetbrains.skia.Image
-import org.jetbrains.skia.Paint
-import org.jetbrains.skia.Surface
-import org.jetbrains.skia.TextLine
 import platform.Foundation.NSBundle
 import platform.Foundation.NSCachesDirectory
 import platform.Foundation.NSData
@@ -133,24 +127,9 @@ class IosPlatformServices : PlatformServices {
         NSURL.URLWithString(address)?.let { UIApplication.sharedApplication.openURL(it, emptyMap<Any?, Any>(), null) }
     }
 
-    /** Draws a caption strip under the view ("PeakBud · place · direction · date") and opens the share sheet. */
     override suspend fun shareImage(image: ImageBitmap, caption: String) {
         val png = withContext(Dispatchers.IO) {
-            val view = Image.makeFromBitmap(image.asSkiaBitmap())
-            val strip = (view.width * .09f).toInt()
-            val surface = Surface.makeRasterN32Premul(view.width, view.height + strip)
-            val canvas = surface.canvas
-            canvas.clear(0xFF1F3A2E.toInt())
-            canvas.drawImage(view, 0f, 0f)
-            val typeface = FontMgr.default.matchFamilyStyle(null, FontStyle.BOLD)
-            val font = Font(typeface, strip * .36f)
-            val pad = strip * .35f
-            var text = caption
-            while (text.length > 1 && TextLine.make(text, font).width > view.width - pad * 2) text = text.dropLast(2) + "…"
-            val line = TextLine.make(text, font)
-            val metrics = font.metrics
-            canvas.drawTextLine(line, pad, view.height + strip / 2f - (metrics.ascent + metrics.descent) / 2, Paint().apply { color = 0xFFFFFFFF.toInt() })
-            surface.makeImageSnapshot().encodeToData(EncodedImageFormat.PNG)?.bytes ?: error("Could not encode the view")
+            Image.makeFromBitmap(image.asSkiaBitmap()).encodeToData(EncodedImageFormat.PNG)?.bytes ?: error("Could not encode the view")
         }
         val data = png.usePinned { NSData.create(bytes = it.addressOf(0), length = png.size.toULong()) }
         val picture = UIImage.imageWithData(data) ?: return
