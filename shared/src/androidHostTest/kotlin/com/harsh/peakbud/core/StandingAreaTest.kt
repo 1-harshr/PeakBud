@@ -29,7 +29,7 @@ class StandingAreaTest {
     }
 
     @Test fun sharedPicturesNeverCarryALocationStatus() {
-        val searching = PanoramaState(followingGps = true, gpsFix = null, isDemo = false)
+        val searching = PanoramaState(followingGps = true)
         assertEquals("Zermatt" to "0° N", shareDetails(searching.copy(activePack = zermatt()), strings, "0° N"))
         assertEquals("0° N" to "", shareDetails(searching, strings, "0° N"))
         assertEquals("Zermatt" to "0° N", shareDetails(searching.copy(activePack = zermatt(), followingGps = false), strings, "0° N"))
