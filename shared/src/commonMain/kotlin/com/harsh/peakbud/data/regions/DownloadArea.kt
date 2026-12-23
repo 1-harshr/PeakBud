@@ -28,6 +28,8 @@ data class DownloadArea(val point: GeoPoint, val name: String, val observer: Geo
                         /** Viewing radius written to the manifest; smaller for a one-tile area picked on the map far north. */
                         val radiusM: Double = RADIUS_M) {
     val installedBytes: Long get() = tiles.size * CatalogRegion.HGT_BYTES
+    /** The installed pack's id, which depends only on the chosen point. */
+    val packId: String get() = "custom-" + AreaInstaller.nameUuid("${point.latitude},${point.longitude}".encodeToByteArray())
     companion object {
         const val RADIUS_M = 30_000.0
         fun plan(point: GeoPoint, name: String): DownloadArea {
@@ -62,7 +64,8 @@ class AreaInstaller(
     private val fetchText: (String, Int, () -> Unit) -> String = { address, limit, checkpoint -> areaText(platformHttp(), address, limit, checkpoint) },
 ) {
     @OptIn(ExperimentalUuidApi::class)
-    fun install(area: DownloadArea, checkpoint: () -> Unit = {}, progress: (InstallProgress) -> Unit = {}): AreaInstallResult {
+    /** [keep]: transfers another paused download still counts on, left in place when this one finishes. */
+    fun install(area: DownloadArea, checkpoint: () -> Unit = {}, keep: (String) -> Boolean = { false }, progress: (InstallProgress) -> Unit = {}): AreaInstallResult {
         workRoot.mkdirs()
         require(usableSpace(workRoot) > area.installedBytes * 2 + 64_000_000) { "Not enough space for this area" }
         val directory = workRoot.resolve("area-${Uuid.random()}").apply { check(mkdir()) }
@@ -104,7 +107,7 @@ class AreaInstaller(
                 record("terrain/$tile")
             }
             record("peaks.json"); record("attribution.txt")
-            val id = "custom-" + nameUuid("${area.point.latitude},${area.point.longitude}".encodeToByteArray())
+            val id = area.packId
             val manifest = buildJsonObject {
                 put("schemaVersion", 1); put("id", id); put("name", area.name); put("version", "1")
                 put("horizontalCrs", "EPSG:4326"); put("verticalDatum", "EGM96"); put("radiusM", area.radiusM)
@@ -116,7 +119,7 @@ class AreaInstaller(
                 directory.listFiles().orEmpty().forEach { file -> check(file.renameTo(staging.resolve(file.name))) }
             }
             // Retain completed tile transfers for retry after any earlier failure, then clear them on success.
-            area.tiles.forEach { runCatching { downloader.discard(DownloadArea.tileUrl(it)) } }
+            area.tiles.map(DownloadArea::tileUrl).filterNot(keep).forEach { runCatching { downloader.discard(it) } }
             return AreaInstallResult(pack, namesAvailable)
         } finally { directory.deleteRecursively() }
     }
