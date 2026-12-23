@@ -71,3 +71,8 @@ routes, peak names from GeoNames and credits; the site has no index page.
 
 The catalogue is not signed. A rogue publication could only show wrong routes or names: terrain can only come from
 the pinned Skadi source, and every file passes the same checks as a bundled one.
+
+## Test builds
+
+Release builds for testers go out through Firebase App Distribution from a manual GitHub Actions workflow.
+See [app-distribution.md](app-distribution.md).
