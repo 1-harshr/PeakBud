@@ -102,7 +102,6 @@ fun PeakBudApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, rea
     PlatformBackHandler(enabled = immersive) { immersive = false }
     PlatformBackHandler(enabled = !immersive && tab != 1) { tab = 1 }
     var cameraFov by remember { mutableStateOf<Pair<Double, Double>?>(null) }
-    var askedLocation by rememberSaveable { mutableStateOf(false) }
     var downloadArea by rememberSaveable { mutableStateOf(false) }
     if (downloadArea) DownloadAreaDialog({ downloadArea = false }, { area -> downloadArea = false; model.downloadArea(area) }, state.gpsFix?.point)
     var manual by rememberSaveable { mutableStateOf(false) }
@@ -119,18 +118,9 @@ fun PeakBudApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, rea
     val platform = LocalPlatformServices.current
     val device = remember(platform, readings) { readings ?: platform.deviceReadings }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val requestLocation = rememberPermissionRequest(AppPermission.LOCATION) { granted ->
-        if (granted) model.startGps() else model.locationDenied()
-    }
+    // Starts following once at launch (per ViewModel, not per composition) and picks up access granted in Settings.
+    val useMyLocation = rememberUseMyLocation(model, state.initialized)
     fun hasLocation() = platform.hasPermission(AppPermission.LOCATION)
-    LaunchedEffect(state.initialized) {
-        if (!state.initialized) return@LaunchedEffect
-        if (hasLocation()) model.startGps()
-        else if (!askedLocation) {
-            askedLocation = true
-            requestLocation()
-        }
-    }
     val rotation = rememberDisplayRotation()
     LaunchedEffect(state.followingGps, lifecycle, tab, device) {
         if (state.followingGps && tab <= 1) lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -164,8 +154,7 @@ fun PeakBudApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, rea
      * asks for a fresh fix and recentres on it. Location following ends by choosing a spot instead.
      */
     fun gps() {
-        if (state.isDemo) return  // demo mode never uses the real location
-        if (!hasLocation()) requestLocation() else model.startGps()
+        useMyLocation()  // demo mode never uses the real location
     }
     var locationDetails by rememberSaveable { mutableStateOf(false) }
     // The skyline is recorded into a layer so Share (in Home's menu) saves exactly what is on screen.
@@ -230,7 +219,7 @@ fun PeakBudApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, rea
                 // gets the whole height.
                 1 -> PanoramaPanel(state, model, viewLayer, Modifier.fillMaxWidth().weight(1f), { tab = 3 }, ::gps, { manual = true },
                     onShare = ::shareView, onInfo = { homeInfo = true }, bottomInset = barSpace, onFullScreen = { immersive = it }, circle = circle, onCircle = ::showCircle,
-                    notice = { NoticeSlot(appNotice(state, model, home = true, strings)) }) { selectedPeak = it }
+                    notice = { NoticeSlot(appNotice(state, model, home = true, strings, platform::openAppSettings)) }) { selectedPeak = it }
                 2 -> PeakList(state, Modifier.weight(1f), barSpace) { selectedPeak = it }
                 3 -> {
                     val cell = state.gpsFix?.point?.let { (it.latitude * 100).toInt() to (it.longitude * 100).toInt() }
@@ -244,7 +233,7 @@ fun PeakBudApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, rea
         }
         // Peaks and Regions: the same single notice, floating just above the tab bar.
         if (!cameraTab && tab != 1) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = railSpace).padding(horizontal = TrailSpace.lg)
-            .padding(bottom = barSpace + TrailSpace.sm), contentAlignment = Alignment.BottomCenter) { NoticeSlot(appNotice(state, model, home = false, strings)) }
+            .padding(bottom = barSpace + TrailSpace.sm), contentAlignment = Alignment.BottomCenter) { NoticeSlot(appNotice(state, model, home = false, strings, platform::openAppSettings)) }
         if (rail) AnimatedVisibility(!fullScreen, Modifier.align(Alignment.CenterStart),
             enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.slideInHorizontally { -it / 2 },
             exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.slideOutHorizontally { -it / 2 }) {
@@ -898,8 +887,14 @@ private data class AppNotice(val key: String, val title: String, val detail: Str
  * The one notice worth showing now, most important first: something went wrong, then Home switched areas on its own,
  * then (Home only) the offer to see farther. One at a time keeps the screen calm; the next appears when it closes.
  */
-private fun appNotice(state: PanoramaState, model: PanoramaViewModel, home: Boolean, strings: TrailStrings): AppNotice? {
+private fun appNotice(state: PanoramaState, model: PanoramaViewModel, home: Boolean, strings: TrailStrings, openSettings: () -> Unit): AppNotice? {
     state.message?.let { return AppNotice("message:$it", it, error = true, icon = Res.drawable.ic_info, onClose = model::clearMessage) }
+    state.interrupted?.let { return AppNotice("interrupted:${it.download.name}",
+        strings(if (it.closed) Str.download_interrupted_closed else Str.download_interrupted_background, it.download.name), error = true,
+        icon = Res.drawable.ic_info, action = strings(Str.retry), actionEnabled = state.importing == null, onAction = model::retryInterrupted,
+        onClose = model::dismissInterrupted) }
+    if (state.locationBlocked) return AppNotice("location", strings(Str.peakbud_needs_precise_location_to_line_up_peaks_turn_it_on_in_android_settin), error = true,
+        icon = Res.drawable.ic_info, action = strings(Str.open_settings), onAction = openSettings, onClose = model::dismissLocationNotice)
     if (state.switchedFrom != null) return AppNotice("switched", strings(Str.switched_area, state.activePack?.name.orEmpty()), icon = Res.drawable.ic_landscape,
         action = strings(Str.undo), onAction = model::undoAutoSwitch, onClose = model::dismissAutoSwitch)
     if (home) state.farOffer?.let { offer -> return AppNotice("far", strings(Str.far_offer_title, wholeDistance(offer.reachM, state, strings)),

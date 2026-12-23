@@ -103,7 +103,8 @@ internal fun inflateTile(compressed: Path, output: Path, checkpoint: () -> Unit,
 /** Downloads only pinned catalog sources, then uses the existing validated atomic installer. */
 class CatalogInstaller(private val workRoot: Path, private val store: RegionStore, private val downloader: RegionDownloader,
                        private val openAsset: (String) -> BufferedSource) {
-    fun install(region: CatalogRegion, checkpoint: () -> Unit = {}, progress: (InstallProgress) -> Unit = {}): RegionPack {
+    /** [keep]: transfers another paused download still counts on, left in place when this one finishes. */
+    fun install(region: CatalogRegion, checkpoint: () -> Unit = {}, keep: (String) -> Boolean = { false }, progress: (InstallProgress) -> Unit = {}): RegionPack {
         workRoot.mkdirs()
         // Cached compressed tiles plus final terrain, rather than four full terrain copies.
         require(usableSpace(workRoot) > region.installedBytes + region.downloadBytes + 32_000_000) { "Not enough space on your phone. Free up some storage and try again." }
@@ -138,7 +139,7 @@ class CatalogInstaller(private val workRoot: Path, private val store: RegionStor
             }
             progress(InstallProgress(InstallStage.PREPARE, name = region.name))
         }
-        region.tiles.forEach { downloader.discard(it.url) }
+        region.tiles.map { it.url }.filterNot(keep).forEach { downloader.discard(it) }
         return pack
     }
 }
