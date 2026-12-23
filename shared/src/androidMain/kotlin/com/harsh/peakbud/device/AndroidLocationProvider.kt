@@ -45,7 +45,7 @@ class AndroidLocationProvider(private val context: Context) {
         }
         try {
             if (!manager.isProviderEnabled(LocationManager.GPS_PROVIDER)) trySend(LocationStatus.Message(strings(Str.location_is_off_turn_it_on_in_android_settings)))
-            else trySend(LocationStatus.Message(strings(Str.finding_your_location_open_sky_helps)))
+            else trySend(LocationStatus.Message(strings(Str.finding_your_location_open_sky_helps), searching = true))
             manager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 2000L, 0f, listener, Looper.getMainLooper())
         } catch (_: SecurityException) {
             trySend(LocationStatus.Message(strings(Str.location_access_was_turned_off_you_can_still_choose_a_spot_on_home)))

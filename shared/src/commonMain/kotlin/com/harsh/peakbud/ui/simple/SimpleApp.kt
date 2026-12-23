@@ -63,14 +63,14 @@ fun SimpleApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, read
     var cameraFov by remember { mutableStateOf<Pair<Double, Double>?>(null) }
     // The camera's on-screen horizontal field of view, kept for the session: the Skyline's 1× (see SimpleZoom).
     var cameraHfov by rememberSaveable { mutableStateOf<Double?>(null) }
-    var askedLocation by rememberSaveable { mutableStateOf(false) }
     val platform = LocalPlatformServices.current
     val device = remember(platform, readings) { readings ?: platform.deviceReadings }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val rotation = rememberDisplayRotation()
-    val requestLocation = rememberPermissionRequest(AppPermission.LOCATION) { granted -> if (granted) model.startGps() else model.locationDenied() }
+    // Starts following once at launch (per ViewModel, not per composition) and picks up access granted in Settings.
+    val useMyLocation = rememberUseMyLocation(model, state.initialized)
     fun hasLocation() = platform.hasPermission(AppPermission.LOCATION)
-    fun gps() { if (!state.isDemo) { if (!hasLocation()) requestLocation() else model.startGps() } }
+    fun gps() = useMyLocation()
     val onMain = page == SimplePage.MAIN
     // Landscape-first: the whole Simple UI holds landscape, so it never flips between the view and its pages.
     LandscapeLock(enabled = true)
@@ -80,12 +80,7 @@ fun SimpleApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, read
     PlatformBackHandler(enabled = onMain && view == SimpleView.CAMERA) { view = SimpleView.SKYLINE }
     LaunchedEffect(view, page) { Telemetry.screen(if (!onMain) "simple_${page.name.lowercase()}" else "simple_${view.name.lowercase()}") }
 
-    // Same device wiring as Classic: ask for location once, follow GPS and the compass only while the view is shown.
-    LaunchedEffect(state.initialized) {
-        if (!state.initialized) return@LaunchedEffect
-        if (hasLocation()) model.startGps()
-        else if (!askedLocation) { askedLocation = true; requestLocation() }
-    }
+    // Same device wiring as Classic: follow GPS and the compass only while the view is shown.
     LaunchedEffect(state.followingGps, lifecycle, onMain, device) {
         if (state.followingGps && onMain) lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             model.refreshFixAge()
@@ -238,8 +233,10 @@ private fun MainScreen(state: PanoramaState, model: PanoramaViewModel, view: Sim
                     nothing -> Notice(strings(if (state.noRegion) Str.simple_no_area_title else Str.simple_outside_area), strings(Str.simple_choose_area), onAreas, notice)
                 }
                 state.message?.let { Notice(it, strings(Str.dismiss), model::clearMessage, notice) }
+                if (state.locationBlocked) Notice(strings(Str.peakbud_needs_precise_location_to_line_up_peaks_turn_it_on_in_android_settin), strings(Str.open_settings),
+                    LocalPlatformServices.current::openAppSettings, notice, onClose = model::dismissLocationNotice)
                 state.switchedFrom?.let { Notice(strings(Str.switched_area, state.activePack?.name.orEmpty()), strings(Str.undo), model::undoAutoSwitch, notice, onClose = model::dismissAutoSwitch) }
-                if (!state.isDemo && !nothing && !state.followingGps && !camera) Notice(strings(Str.simple_location_off), strings(Str.use_my_location), onGps, notice)
+                if (!state.isDemo && !nothing && !state.followingGps && !state.locationBlocked && !camera) Notice(strings(Str.simple_location_off), strings(Str.use_my_location), onGps, notice)
                 // The height filter hid every peak: say so in one line, with a way out.
                 if (state.scene != null && !state.calculating && shown.isEmpty()) emptyFilterHint(filter, state.preferences.useFeet, strings)?.let { hint ->
                     Notice(hint, strings(Str.simple_show_all), { model.updatePreferences(state.preferences.copy(heightFilter = HeightFilter.ALL_VISIBLE)) }, notice)
