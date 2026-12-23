@@ -47,6 +47,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import com.harsh.peakbud.ui.text.Str
 import com.harsh.peakbud.ui.text.StringRes
 import org.jetbrains.compose.resources.DrawableResource
@@ -879,7 +880,20 @@ private fun PanoramaPanel(state: PanoramaState, model: PanoramaViewModel, layer:
         }
         // The only place a spot problem is explained (no banner as well), with both ways out.
         val problem = state.spotProblem
-        if (!state.calculating && state.scene == null && (state.noRegion || problem != null)) Column(Modifier.align(Alignment.Center).padding(TrailSpace.xl).widthIn(max = TrailSize.noticeWidth),
+        val stuck = !state.calculating && state.scene == null && (state.noRegion || problem != null)
+        // Nothing to show from here: plan what to download for where you are, as Simple mode's main view does.
+        val cell = state.gpsFix?.point?.let { (it.latitude * 100).toInt() to (it.longitude * 100).toInt() }
+        LaunchedEffect(cell, state.catalog.size, stuck) { if (stuck) model.planNearby() }
+        val recommended = if (stuck && !state.isDemo) com.harsh.peakbud.ui.simple.recommendationView(state, strings) else null
+        if (recommended != null) Column(Modifier.align(Alignment.Center).padding(TrailSpace.xl).widthIn(max = TrailSize.noticeWidth),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(TrailSpace.md)) {
+            Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surface, shadowElevation = 2.dp) {
+                com.harsh.peakbud.ui.simple.RecommendationContent(recommended, state, model, onRegions,
+                    Modifier.padding(start = TrailSpace.lg, end = TrailSpace.lg, top = TrailSpace.md))
+            }
+            if (!state.noRegion) OutlinedButton(onClick = onViewpoint) { Text(strings(Str.choose_spot)) }
+        }
+        else if (stuck) Column(Modifier.align(Alignment.Center).padding(TrailSpace.xl).widthIn(max = TrailSize.noticeWidth),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(TrailSpace.md)) {
             val text = when {
                 state.noRegion -> strings(Str.pick_a_hiking_area_to_see_the_mountains_around_you)
@@ -917,7 +931,8 @@ private fun appNotice(state: PanoramaState, model: PanoramaViewModel, home: Bool
     // A running download shows on Home too: one started from "Choose spot" otherwise gave no sign until it opened.
     if (home) state.importing?.let { progress -> return AppNotice("importing", progress, icon = Res.drawable.ic_download,
         action = strings(Str.cancel), actionEnabled = progress != strings(Str.cancelling), onAction = model::cancelImport) }
-    if (home) state.farOffer?.let { offer -> return AppNotice("far", strings(Str.far_offer_title, wholeDistance(offer.reachM, state, strings)),
+    // Only with a view to extend: outside the open area, Home recommends a download for where you are instead.
+    if (home && state.scene != null) state.farOffer?.let { offer -> return AppNotice("far", strings(Str.far_offer_title, wholeDistance(offer.reachM, state, strings)),
         strings(Str.far_offer_detail, storageSize(offer.downloadBytes, strings)), icon = Res.drawable.ic_landscape,
         action = strings(Str.extend_view_action), actionEnabled = state.importing == null, onAction = { model.extendView(offer) }, onClose = model::dismissFarOffer) }
     return null
