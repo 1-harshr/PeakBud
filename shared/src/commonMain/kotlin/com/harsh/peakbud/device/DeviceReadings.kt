@@ -8,7 +8,11 @@ data class PositionFix(val point: GeoPoint, val accuracyM: Float, val ageSeconds
                        val verticalAccuracyM: Float? = null)
 sealed interface LocationStatus {
     data class Fix(val value: PositionFix) : LocationStatus
-    data class Message(val text: String) : LocationStatus
+    /**
+     * [searching] marks the "finding your location" note sent when updates (re)start: it says nothing about the last
+     * fix, so a fix that is still fresh is kept (re-collecting, as on entering Camera or rotating, isn't a new search).
+     */
+    data class Message(val text: String, val searching: Boolean = false) : LocationStatus
 }
 
 /**
