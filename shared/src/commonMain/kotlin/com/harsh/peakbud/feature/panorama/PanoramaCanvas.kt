@@ -35,7 +35,8 @@ import kotlin.math.*
  * caption only says how far peaks are shown. Stretched heights are explained in the info dialog, not the caption.
  */
 fun PanoramaCanvas(state: PanoramaState, modifier: Modifier, onPan: (Double) -> Unit, onPeak: (PeakView) -> Unit, onZoom: (Float) -> Unit = {},
-                   compassStartInset: androidx.compose.ui.unit.Dp = TrailSpace.none, dragHint: Boolean = false, onDragged: () -> Unit = {}) {
+                   compassStartInset: androidx.compose.ui.unit.Dp = TrailSpace.none, dragHint: Boolean = false, onDragged: () -> Unit = {},
+                   reliefBand: ClosedFloatingPointRange<Float>? = null) {
     val strings = rememberTrailStrings()
     val palette = LocalTrailSceneColors.current
     // Classic draws everything; the Simple UI's theme turns the extras off (see SceneChrome).
@@ -129,7 +130,8 @@ fun PanoramaCanvas(state: PanoramaState, modifier: Modifier, onPan: (Double) -> 
         val window = PanoramaProjector.VerticalWindow(windowLow.toDouble(), windowHigh.toDouble())
         // Simple UI in landscape: little height, so give the relief more of it (labels need only two short rows above).
         val wideSimple = chrome.simplePins != null && w > h
-        val topY = h * (if (wideSimple) .36f else .45f); val bottomY = h * (if (wideSimple) .76f else .75f)
+        // [reliefBand] overrides it, e.g. for the tutorial's short illustration where the names need more room above.
+        val topY = h * (reliefBand?.start ?: if (wideSimple) .36f else .45f); val bottomY = h * (reliefBand?.endInclusive ?: if (wideSimple) .76f else .75f)
         // Fit at the default field of view, then magnify both axes together. Refitting at
         // the current zoom would shrink the terrain and cancel vertical magnification.
         val pxPerDeg = PanoramaProjector.fittedPxPerDeg(window, topY, bottomY, 100.0, w, fitEntireWindow = true) * (100.0 / state.fov)

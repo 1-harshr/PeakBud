@@ -195,5 +195,6 @@ Classic keeps its own (Regions › ⋮ › Map credits).
 - The eye-line label can sit under a low peak's label at the left edge; it is drawn first so labels win.
 - The Nearby list and "You're looking at" card were removed in round 3 (they could fill the screen with many peaks).
 - Camera alignment ("Align with camera") is hidden, not reimplemented; labels use the compass pose only.
-- The tutorial is not redesigned for landscape and was not checked there; it now opens in landscape in Simple.
+- The tutorial puts illustration and text side by side in landscape (stacked in portrait). In Simple it has its own four
+  pages (Camera, Skyline, Hiking areas, tips) that mention only what Simple has and call the other mode "Classic".
 - Share view, choose-a-spot and demo mode are Classic-only.
