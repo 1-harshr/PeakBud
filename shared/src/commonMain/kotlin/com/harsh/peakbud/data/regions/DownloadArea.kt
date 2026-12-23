@@ -93,6 +93,7 @@ class AreaInstaller(
                 val file = directory.resolve(path)
                 files += buildJsonObject { put("path", path); put("size", file.length()); put("sha256", sha256(file, checkpoint)) }
             }
+            downloader.prefetch(area.tiles.map { DownloadArea.tileUrl(it) }, CatalogRegion.HGT_BYTES + 65_536)
             area.tiles.forEachIndexed { index, tile ->
                 checkpoint()
                 val address = DownloadArea.tileUrl(tile)
@@ -178,6 +179,7 @@ class AreaInstaller(
                 val file = directory.resolve(path)
                 files += buildJsonObject { put("path", path); put("size", file.length()); put("sha256", sha256(file, checkpoint)) }
             }
+            downloader.prefetch(addresses, MAX_SOURCE_BYTES)
             val index = sources.withIndex().associate { it.value to it.index }
             val decoded = com.harsh.peakbud.data.terrain.LruCache<Triple<Int, Int, Int>, FloatArray?>(DECODED_TILES)
             fun heights(source: Triple<Int, Int, Int>): FloatArray? = decoded[source] ?: run {

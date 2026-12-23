@@ -33,6 +33,12 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication, supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
         OrientationLock.shared.landscape ? .landscape : .allButUpsideDown
     }
+
+    /// iOS woke the app because downloads it handed over (SystemTransfers.ios.kt) ended while it was suspended or closed.
+    func application(_ application: UIApplication, handleEventsForBackgroundURLSession identifier: String,
+                     completionHandler: @escaping () -> Void) {
+        SystemTransfers_iosKt.handleBackgroundTransferEvents(identifier: identifier, done: completionHandler)
+    }
 }
 
 // MARK: - System tab bar

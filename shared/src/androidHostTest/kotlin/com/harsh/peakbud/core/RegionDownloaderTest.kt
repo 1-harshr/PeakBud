@@ -10,6 +10,7 @@ import java.net.URL
 import java.nio.file.Files
 import org.junit.Assert.*
 import org.junit.Test
+import okio.Path.Companion.toOkioPath
 
 class RegionDownloaderTest {
     private class Response(private val status: Int, private val headers: Map<String, String>, private val bytes: ByteArray) : HttpURLConnection(URL("https://example.test/region.zip")) {
@@ -23,6 +24,37 @@ class RegionDownloaderTest {
     private fun withDirectory(block: (File) -> Unit) {
         val directory = Files.createTempDirectory("peakbud-download-test").toFile()
         try { block(directory) } finally { directory.deleteRecursively() }
+    }
+    /** Stands in for iOS's background URLSession: "downloads" by writing the target when awaited. */
+    private class FakeTransfers(val result: (String) -> TransferResult) : SystemTransfers {
+        val queued = mutableMapOf<String, okio.Path>()
+        val cancelled = mutableListOf<String>()
+        override fun enqueue(address: String, target: okio.Path, maxBytes: Long) { queued[address] = target }
+        override fun await(address: String, checkpoint: () -> Unit, progress: (Long, Long?) -> Unit): TransferResult {
+            val target = queued[address] ?: return TransferResult.Unknown
+            return result(address).also { if (it == TransferResult.Done) target.writeText("from the system") }
+        }
+        override fun cancel(address: String) { cancelled += address }
+    }
+    @Test fun prefetchedFilesComeFromTheSystemAndFailuresFallBackToTheApp() = withDirectory { directory ->
+        var requests = 0
+        val transfers = FakeTransfers { if (it.endsWith("a.zip")) TransferResult.Done else if (it.endsWith("b.zip")) TransferResult.Refused(404) else TransferResult.Unknown }
+        val http = JvmHttpConnector { requests++; Response(200, mapOf("Content-Length" to "3"), "app".toByteArray()) }
+        val downloader = RegionDownloader(directory.toOkioPath(), http, transfers)
+        val addresses = listOf("https://example.test/a.zip", "https://example.test/b.zip", "https://example.test/c.zip")
+        downloader.prefetch(addresses)
+        assertEquals(addresses.toSet(), transfers.queued.keys)
+        // Queued transfers are recorded like the app's own, so they can be listed and cleared.
+        assertEquals(3, directory.listFiles()!!.count { it.extension == "properties" })
+        assertEquals("from the system", downloader.download(addresses[0]).readText())
+        assertEquals(404, runCatching { downloader.download(addresses[1]) }.exceptionOrNull().let { (it as com.harsh.peakbud.data.download.HttpStatusException).status })
+        assertEquals("app", downloader.download(addresses[2]).readText())
+        assertEquals(1, requests)
+        // Finished files are not queued again; discarding one stops its system transfer.
+        transfers.queued.clear(); downloader.prefetch(addresses)
+        assertEquals(setOf(addresses[1]), transfers.queued.keys)
+        downloader.discard(addresses[1])
+        assertEquals(listOf(addresses[1]), transfers.cancelled)
     }
     @Test fun interruptedDownloadResumesOnlyWithMatchingStrongEtag() = withDirectory { directory ->
         var request = 0

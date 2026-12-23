@@ -219,6 +219,9 @@ class RegionStore(internal val root: Path) {
         }
     }
 
+    /** Whether an installed pack lists [record] (so [reuseTerrain] will most likely find it), without reading it. */
+    fun holds(record: PackFile): Boolean = record.path.startsWith("terrain/") && installed().any { pack -> pack.files.any { it == record } }
+
     /** Reuse identical installed tiles without another download or a second physical copy. */
     fun reuseTerrain(record: PackFile, target: Path, checkpoint: () -> Unit): Boolean {
         require(record.path.startsWith("terrain/"))

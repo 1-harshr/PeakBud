@@ -14,7 +14,28 @@ data class PendingDownload(val address: String, val host: String, val receivedBy
 class RegionDownloader(
     private val directory: Path,
     private val http: HttpConnector = platformHttp(),
+    private val transfers: SystemTransfers? = systemTransfers(),
 ) {
+    /**
+     * Hands [addresses] to the system's background transfers (iOS), all at once, so they keep going while the app is
+     * suspended; [download] then takes each one when the install gets to it. Files already here are skipped. Does
+     * nothing where the app's own process keeps running in the background instead (Android).
+     */
+    fun prefetch(addresses: List<String>, maxBytes: Long = RegionStore.MAX_BYTES) {
+        val transfers = transfers ?: return
+        check(directory.isDirectory || directory.mkdirs())
+        for (address in addresses.distinct()) {
+            checkedUrl(address)
+            val key = key(address)
+            val complete = directory.resolve("$key.zip")
+            if (complete.isFile) continue
+            // Recorded like any transfer, so a cancelled or abandoned one is listed and cleared with the others.
+            val metadata = directory.resolve("$key.properties")
+            if (!metadata.isFile) metadata.writeText(PropertiesFormat.write(mapOf("address" to address, "url" to address), "PeakBud download resume metadata"))
+            transfers.enqueue(address, complete, maxBytes)
+        }
+    }
+
     fun pending(): List<PendingDownload> = directory.listFiles().orEmpty()
         .filter { it.extension == "properties" && it.length() <= 65_536 }
         .mapNotNull { file ->
@@ -40,6 +61,7 @@ class RegionDownloader(
             val file = directory.resolve("$key.$suffix")
             check(!file.exists || file.delete()) { "Couldn't remove the paused download." }
         }
+        transfers?.cancel(address)
     }
 
     fun download(address: String, checkpoint: () -> Unit = {}, maxBytes: Long = RegionStore.MAX_BYTES, progress: (Long, Long?) -> Unit = { _, _ -> }): Path {
@@ -50,6 +72,12 @@ class RegionDownloader(
         val metadata = directory.resolve("$key.properties")
         val complete = directory.resolve("$key.zip")
         if (complete.isFile) { require(complete.length() <= maxBytes); return complete }
+        // Queued with the system (prefetch): wait for it. If the system lost it, fetch it here as before.
+        if (transfers != null) when (val result = transfers.await(address, checkpoint, progress)) {
+            TransferResult.Done -> if (complete.isFile) { require(complete.length() <= maxBytes); return complete }
+            is TransferResult.Refused -> if (result.status !in 500..599) throw HttpStatusException(result.status)
+            TransferResult.Unknown -> {}
+        }
         val saved = if (metadata.isFile) PropertiesFormat.parse(metadata.readText()) else emptyMap()
         val savedEtag = saved["etag"]
         val resumable = part.isFile && part.length() > 0 && part.length() < maxBytes &&
