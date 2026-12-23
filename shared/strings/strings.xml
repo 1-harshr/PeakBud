@@ -6,6 +6,9 @@
     <string name="nudge_right">1° ›</string>
     <string name="enter_full_screen">Full screen</string>
     <string name="exit_full_screen">Exit full screen</string>
+    <string name="show_skyline_view">Show the skyline</string>
+    <string name="show_circle_view">Show peaks all around (circle)</string>
+    <string name="dial_description">Peaks all around you, by direction and distance, with the way you face at the top. Drag around the centre to turn it; tap a peak for details.</string>
     <string name="camera_last_known_location">Last known location</string>
     <string name="app_name">PeakBud</string>
     <string name="splash_made_by">Made with ❤️ by musa_fir</string>
@@ -301,7 +304,7 @@
     <string name="home_info_labels_title">Peak labels</string>
     <string name="home_info_labels">Name and height. An amber label on a dashed line means a nearer ridge might hide the peak. An outlined height is estimated from the map because no published height is known. Tap a label for details.</string>
     <string name="home_info_controls_title">Controls</string>
-    <string name="home_info_controls">Drag sideways to look around, drag up or down to move the view, and pinch to zoom in or out. The round buttons: locate puts you at your GPS position (tap it again to find yourself anew), and the compass turns the view as you turn your phone (and, held up, tilts it as you tilt the phone). A filled button is on. The ⋮ button holds Share, Choose spot to look from another spot in the area, and this guide. Tap your place at the top for location details.</string>
+    <string name="home_info_controls">Drag sideways to look around, drag up or down to move the view, and pinch to zoom in or out. The round buttons: locate puts you at your GPS position (tap it again to find yourself anew), and the compass turns the view as you turn your phone (and, held up, tilts it as you tilt the phone). A filled button is on. The icon left of ⋮ switches between the skyline and the circle (every peak around you, the way you face at the top). The ⋮ button holds Full screen, Share, Choose spot to look from another spot in the area, and this guide. Tap your place at the top for location details.</string>
     <string name="got_it">Got it</string>
     <string name="use_my_location_chip">Use my location</string>
     <string name="follow_phone">Follow phone</string>

@@ -6,6 +6,8 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.*
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -84,6 +86,13 @@ fun PeakBudApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, rea
     val cameraTab = tab == 0
     // Full screen hides navigation but keeps position metadata and an explicit exit control.
     var immersive by rememberSaveable { mutableStateOf(false) }
+    // Home's two views: the skyline (what is ahead) or the circle (every peak around you, the way you face at the top).
+    var circle by rememberSaveable { mutableStateOf(false) }
+    fun showCircle(on: Boolean) {
+        if (on == circle) return
+        circle = on
+        Telemetry.event("home_view", "view" to if (on) "circle" else "skyline")
+    }
     // Switching tab leaves full screen; rotating (which recreates the screen) keeps it.
     var fullScreenTabShown by rememberSaveable { mutableIntStateOf(tab) }
     LaunchedEffect(tab) {
@@ -185,7 +194,7 @@ fun PeakBudApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, rea
         if (cameraTab) CameraTab(state, model, cameraFov, barSpace, railSpace, compact, immersive, onImmersive = { immersive = it }, onFov = { cameraFov = it },
             onRegions = { tab = 3 }, onGps = ::gps, onSettings = { settings = true }, onPeak = { selectedPeak = it })
         else if (tab == 1 && fullScreen) PanoramaPanel(state, model, viewLayer, Modifier.fillMaxSize(), { tab = 3 }, ::gps, { manual = true },
-            onShare = ::shareView, onInfo = { homeInfo = true }, fullScreen = true, onFullScreen = { immersive = it }) { selectedPeak = it }
+            onShare = ::shareView, onInfo = { homeInfo = true }, fullScreen = true, onFullScreen = { immersive = it }, circle = circle, onCircle = ::showCircle) { selectedPeak = it }
         else {
         // Home: the skyline runs edge to edge and under the tab bar; only the header keeps the side margins.
         val home = tab == 1
@@ -199,12 +208,20 @@ fun PeakBudApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, rea
                 3 -> strings(Str.hiking_areas_download_once_works_offline)
                 else -> homeSubtitle
             }, onContext = if (home && !state.noRegion && !state.isDemo) ({ locationDetails = true }) else null, modifier = margins,
-                actions = { if (home && (state.scene != null || !state.isDemo && !state.noRegion)) HomeMenu(state, onShare = ::shareView, onViewpoint = { manual = true }, onInfo = { homeInfo = true }) }) { settings = true }
+                actions = {
+                    // Skyline or circle: one quiet icon showing the view it switches to.
+                    if (home && state.scene != null) IconButton(onClick = { showCircle(!circle) }) {
+                        Icon(painterResource(if (circle) Res.drawable.ic_landscape else Res.drawable.ic_circle_view),
+                            contentDescription = strings(if (circle) Str.show_skyline_view else Str.show_circle_view), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    if (home && (state.scene != null || !state.isDemo && !state.noRegion)) HomeMenu(state, onShare = ::shareView, onViewpoint = { manual = true },
+                        onInfo = { homeInfo = true }, onFullScreen = { immersive = true })
+                }) { settings = true }
             when (tab) {
                 // The bearing is on the skyline's compass ruler and location detail sits behind the header, so the skyline
                 // gets the whole height.
                 1 -> PanoramaPanel(state, model, viewLayer, Modifier.fillMaxWidth().weight(1f), { tab = 3 }, ::gps, { manual = true },
-                    onShare = ::shareView, onInfo = { homeInfo = true }, bottomInset = barSpace, onFullScreen = { immersive = it },
+                    onShare = ::shareView, onInfo = { homeInfo = true }, bottomInset = barSpace, onFullScreen = { immersive = it }, circle = circle, onCircle = ::showCircle,
                     notice = { NoticeSlot(appNotice(state, model, home = true, strings)) }) { selectedPeak = it }
                 2 -> PeakList(state, Modifier.weight(1f), barSpace) { selectedPeak = it }
                 3 -> {
@@ -555,21 +572,24 @@ private fun AppHeader(compact: Boolean, title: String, context: String?, onConte
     }
 }
 
-/** Home's occasional actions (share, choose a spot, what the view shows), kept out of the view itself. */
+/** Home's occasional actions (full screen, share, choose a spot, what the view shows), kept out of the view itself. */
 @Composable
-private fun HomeMenu(state: PanoramaState, onShare: () -> Unit, onViewpoint: () -> Unit, onInfo: () -> Unit) {
+private fun HomeMenu(state: PanoramaState, onShare: () -> Unit, onViewpoint: () -> Unit, onInfo: () -> Unit, onFullScreen: () -> Unit) {
     val strings = rememberTrailStrings()
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { open = true }) { Icon(painterResource(Res.drawable.ic_more_vert), contentDescription = strings(Str.more_view_options), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
-        ViewMenu(open, { open = false }, state, onShare, onViewpoint, onInfo)
+        ViewMenu(open, { open = false }, state, onShare, onViewpoint, onInfo, onFullScreen)
     }
 }
 
 @Composable
-private fun ViewMenu(open: Boolean, onClose: () -> Unit, state: PanoramaState, onShare: () -> Unit, onViewpoint: () -> Unit, onInfo: () -> Unit) {
+private fun ViewMenu(open: Boolean, onClose: () -> Unit, state: PanoramaState, onShare: () -> Unit, onViewpoint: () -> Unit, onInfo: () -> Unit,
+                     onFullScreen: (() -> Unit)? = null) {
     val strings = rememberTrailStrings()
     DropdownMenu(open, onClose, shape = MaterialTheme.shapes.medium, containerColor = MaterialTheme.colorScheme.surface) {
+        if (onFullScreen != null && state.scene != null) DropdownMenuItem(text = { Text(strings(Str.enter_full_screen)) },
+            leadingIcon = { Icon(painterResource(Res.drawable.ic_fullscreen), null) }, onClick = { onClose(); onFullScreen() })
         if (state.scene != null) DropdownMenuItem(text = { Text(strings(Str.share_view)) }, leadingIcon = { Icon(painterResource(Res.drawable.ic_share), null) },
             onClick = { onClose(); onShare() })
         if (!state.isDemo && !state.preferences.simpleMode) DropdownMenuItem(text = { Text(strings(Str.choose_spot)) }, leadingIcon = { Icon(painterResource(Res.drawable.ic_pin_drop), null) },
@@ -752,26 +772,60 @@ private fun LocationDetailsDialog(state: PanoramaState, onLocate: () -> Unit, on
 }
 
 /**
- * The drawn skyline, edge to edge. On Home it carries one clear "Full screen" button and the two modes people switch
- * often (follow the phone's direction, use my location); occasional actions live in the header menu. In full screen the
- * same view fills the display, with exit, the menu and the two modes stacked in the corner.
+ * The drawn skyline (or the circle view), edge to edge. On Home it carries only the two modes people switch often
+ * (follow the phone's direction, use my location); the view switch sits in the header and occasional actions (full
+ * screen, share, ...) in its menu. In full screen the same view fills the display, with exit, the view switch, the menu
+ * and the two modes stacked in the corner.
  */
 @Composable
 private fun PanoramaPanel(state: PanoramaState, model: PanoramaViewModel, layer: androidx.compose.ui.graphics.layer.GraphicsLayer, modifier: Modifier,
                           onRegions: () -> Unit, onGps: () -> Unit, onViewpoint: () -> Unit, onShare: () -> Unit, onInfo: () -> Unit,
                           fullScreen: Boolean = false, bottomInset: Dp = TrailSpace.none, onFullScreen: (Boolean) -> Unit = {},
+                          circle: Boolean = false, onCircle: (Boolean) -> Unit = {},
                           notice: @Composable () -> Unit = {}, onPeak: (PeakView) -> Unit) {
     val strings = rememberTrailStrings()
-    Box(modifier) {
-        // Drag turns the view, pinch zooms. Recorded into [layer] so Share saves exactly what is on screen.
-        PanoramaCanvas(state, Modifier.fillMaxSize().drawWithContent { layer.record { this@drawWithContent.drawContent() }; drawLayer(layer) }, model::pan, onPeak, onZoom = model::zoomBy,
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val window = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize
+    val wide = window.width > window.height
+    // Where the panel and its floating controls are (in root pixels), so the circle view can keep clear of them: below
+    // the switch and Full screen on Home (a tall screen), and no names or extra dots under any control.
+    var panel by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+    var buttonsZone by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+    var noticeZone by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+    Box(modifier.onGloballyPositioned { panel = it.boundsInRoot() }) {
+        // Recorded into [layer] so Share saves exactly what is on screen, whichever view it is.
+        val recorded = Modifier.fillMaxSize().drawWithContent { layer.record { this@drawWithContent.drawContent() }; drawLayer(layer) }
+        // Drag around the centre turns the circle; tap a peak for its card.
+        val frame = panel
+        if (circle && state.scene != null && frame != null) {
+            val margin = with(density) { TrailSpace.xs.toPx() }
+            val zones = listOfNotNull(buttonsZone, noticeZone).filter { it.height > 0f && it.width > 0f }
+                .map { it.translate(-frame.left, -frame.top).inflate(margin) }
+            val safe = WindowInsets.safeDrawing.asPaddingValues()
+            // On a tall Home screen the dial sits above the tab bar and any notice; the map buttons may sit beside it.
+            val firm = noticeZone?.takeIf { it.height > 0f }?.top
+            val bottomReserve = when {
+                fullScreen -> safe.calculateBottomPadding()
+                wide || firm == null -> bottomInset
+                else -> with(density) { (frame.bottom - firm).toDp() } + TrailSpace.sm
+            }
+            CompassDialView(state, recorded, model::pan, onPeak, bottomReserve = bottomReserve,
+                topReserve = if (fullScreen) safe.calculateTopPadding() else TrailSpace.none, avoid = zones,
+                // In full screen the button column sits over the view: the whole dial keeps clear of it.
+                keepClear = if (fullScreen) listOfNotNull(buttonsZone?.translate(-frame.left, -frame.top)?.inflate(margin)) else emptyList())
+        }
+        // Drag turns the view, pinch zooms.
+        else PanoramaCanvas(state, recorded, model::pan, onPeak, onZoom = model::zoomBy,
             dragHint = state.hintsSeen?.contains(com.harsh.peakbud.data.settings.Hint.DRAG_SKYLINE) == false,
             onDragged = { model.markHintSeen(com.harsh.peakbud.data.settings.Hint.DRAG_SKYLINE) })
         val controls = state.scene != null || !state.isDemo && !state.noRegion
-        if (controls && fullScreen) Column(Modifier.align(Alignment.BottomEnd).windowInsetsPadding(WindowInsets.safeDrawing)
-            .padding(end = TrailSpace.sm, bottom = TrailSpace.lg),
+        if (controls && fullScreen) Column(Modifier.align(Alignment.BottomEnd)
+            .windowInsetsPadding(WindowInsets.safeDrawing).padding(end = TrailSpace.sm, bottom = TrailSpace.lg)
+            .onGloballyPositioned { buttonsZone = it.boundsInRoot() },
             verticalArrangement = Arrangement.spacedBy(TrailSpace.sm), horizontalAlignment = Alignment.CenterHorizontally) {
             MapButton(Res.drawable.ic_fullscreen_exit, strings(Str.exit_full_screen), active = false, small = true) { onFullScreen(false) }
+            if (state.scene != null) MapButton(if (circle) Res.drawable.ic_landscape else Res.drawable.ic_circle_view,
+                strings(if (circle) Str.show_skyline_view else Str.show_circle_view), active = false, small = true) { onCircle(!circle) }
             var more by remember { mutableStateOf(false) }
             Box {
                 MapButton(Res.drawable.ic_more_vert, strings(Str.more_view_options), active = false, small = true) { more = true }
@@ -782,15 +836,14 @@ private fun PanoramaPanel(state: PanoramaState, model: PanoramaViewModel, layer:
             if (!state.isDemo) MapButton(Res.drawable.ic_my_location, strings(Str.use_my_location_chip), active = state.followingGps, onClick = onGps)
         }
         // Bottom of Home: at most one notice, then the controls. Nothing over the sky or under the header.
-        if (!fullScreen) Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = TrailSpace.lg).padding(bottom = bottomInset + TrailSpace.md),
+        if (!fullScreen) Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+            .padding(horizontal = TrailSpace.lg).padding(bottom = bottomInset + TrailSpace.md),
             verticalArrangement = Arrangement.spacedBy(TrailSpace.md), horizontalAlignment = Alignment.CenterHorizontally) {
-            notice()
-            if (controls) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-                if (state.scene != null) FullScreenButton { onFullScreen(true) }
+            Box(Modifier.onGloballyPositioned { noticeZone = it.boundsInRoot() }) { notice() }
+            if (controls && !state.isDemo) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
                 Spacer(Modifier.weight(1f))
-                Column(verticalArrangement = Arrangement.spacedBy(TrailSpace.sm), horizontalAlignment = Alignment.CenterHorizontally) {
-                    // Share is one tap away, not only in the menu: a labelled skyline is what people send.
-                    if (state.scene != null) MapButton(Res.drawable.ic_share, strings(Str.share_view), active = false, small = true, onClick = onShare)
+                Column(Modifier.onGloballyPositioned { buttonsZone = it.boundsInRoot() },
+                    verticalArrangement = Arrangement.spacedBy(TrailSpace.sm), horizontalAlignment = Alignment.CenterHorizontally) {
                     if (!state.isDemo) MapButton(Res.drawable.ic_explore, strings(Str.follow_phone), active = state.followingCompass, onClick = model::toggleCompass)
                     if (!state.isDemo) MapButton(Res.drawable.ic_my_location, strings(Str.use_my_location_chip), active = state.followingGps, onClick = onGps)
                 }
@@ -872,19 +925,6 @@ private fun NoticeCard(notice: AppNotice) {
             notice.onClose?.let { close ->
                 IconButton(onClick = close) { Icon(painterResource(Res.drawable.ic_close), strings(Str.dismiss), Modifier.size(TrailSize.iconMedium), tint = colors.onSurfaceVariant) }
             }
-        }
-    }
-}
-
-/** The one call to action on Home: open the view full screen. The screen's only filled (green) control. */
-@Composable
-private fun FullScreenButton(onClick: () -> Unit) {
-    val strings = rememberTrailStrings()
-    Surface(onClick = onClick, shape = CircleShape, color = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary,
-        shadowElevation = TrailSpace.xs, modifier = Modifier.heightIn(min = TrailSize.touchTarget)) {
-        Row(Modifier.padding(start = TrailSpace.md, end = TrailSpace.lg), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(TrailSpace.sm)) {
-            Icon(painterResource(Res.drawable.ic_fullscreen), null, Modifier.size(TrailSize.iconMedium))
-            Text(strings(Str.enter_full_screen), style = MaterialTheme.typography.labelLarge)
         }
     }
 }
