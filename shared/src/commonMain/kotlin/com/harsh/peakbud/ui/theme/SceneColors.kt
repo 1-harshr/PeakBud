@@ -11,13 +11,14 @@ data class TrailSceneColors(val skyTop: Color, val skyMiddle: Color, val skyBott
 internal val TrailDayScene = TrailSceneColors(Color(0xFFDCE5EA),Color(0xFFEDF0F0),Color(0xFFF4F4F1),
     Color(0xFF6E7B75),Color(0xFF2F3935),Color(0x1F3A4540),Color(0xFF59645F),
     Color(0xFFFFFFFF),Color(0xFF1C2320),Color(0xFF5B635F),Color(0xFF7A8580),Color(0xFFFFFFFF))
-internal val TrailNightScene = TrailSceneColors(Color(0xFF111619),Color(0xFF161C1E),Color(0xFF1C2224),
+/** Classic at night: a deep night-blue sky, lighter toward the horizon, never flat black. */
+internal val TrailNightScene = TrailSceneColors(Color(0xFF0E1A2B),Color(0xFF142338),Color(0xFF1B2D44),
     Color(0xFF3E4A45),Color(0xFF151B19),Color(0x2EB4BEB9),Color(0xFFB4BEB9),
     Color(0xFF242927),Color(0xFFE2E5E3),Color(0xFFAEB6B2),Color(0xFFA0AAA5),Color(0xFFE2E5E3))
 /** Classic ridges by distance: near ones dark stone with a little green, far ones fading into the haze of the sky. */
 internal object ClassicDepth {
     val Day = com.harsh.peakbud.ui.simple.theme.DepthColors(Color(0xFF52605A), Color(0xFF2D3733), Color(0xFFC3CDCD), Color(0xB3FFFFFF))
-    val Night = com.harsh.peakbud.ui.simple.theme.DepthColors(Color(0xFF161D1B), Color(0xFF0B0F0E), Color(0xFF2D3735), Color(0x8CB4C2BC))
+    val Night = com.harsh.peakbud.ui.simple.theme.DepthColors(Color(0xFF161D1B), Color(0xFF0B0F0E), Color(0xFF2A3A4D), Color(0x8CB4C2CC))
 }
 val LocalTrailSceneColors = staticCompositionLocalOf { TrailDayScene }
 object TrailCameraColors {

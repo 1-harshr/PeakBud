@@ -335,7 +335,8 @@ private fun CameraTab(state: PanoramaState, model: PanoramaViewModel, cameraFov:
             pose = pose, aligned = alignment.aligned, hiddenPeaks = alignment.hiddenByForeground,
             alignment = model.alignment, rawPose = { model.state.value.cameraPose }, capture = photos,
             safeTop = if (showControls) topBar else statusTop + TrailSize.touchTarget,
-            safeBottom = (if (showControls) barSpace + (if (landscape) TrailSize.cameraBarClearance else TrailSize.chip) else WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()) + TrailSize.cameraBarClearance,
+            safeBottom = (if (showControls) barSpace + (if (landscape) TrailSize.cameraBarClearance else TrailSize.chip)
+                else WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + (if (landscape || demo) TrailSpace.none else TrailSize.chip)) + TrailSize.cameraBarClearance,
             onBackgroundTap = { onImmersive(!immersive) },
             onDragNudge = { degrees ->
                 if (simple) return@CameraPanel
@@ -377,7 +378,6 @@ private fun CameraTab(state: PanoramaState, model: PanoramaViewModel, cameraFov:
                         Text(state.activePack?.name ?: if (state.isDemo) strings(Str.demo_landscape) else strings(Str.choose_a_hiking_area), style = MaterialTheme.typography.labelLarge, color = Color.White)
                         Icon(painterResource(Res.drawable.ic_expand_more), null, Modifier.size(TrailSize.iconSmall), tint = Color.White.copy(alpha = .8f))
                     }
-                    if (!demo) com.harsh.peakbud.feature.camera.CameraShutter(photos, state)
                 }
             }
         }
@@ -386,6 +386,11 @@ private fun CameraTab(state: PanoramaState, model: PanoramaViewModel, cameraFov:
             Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = TrailSpace.lg, bottom = barSpace)) { onImmersive(true) }
         if (immersive) GlassIconButton(Res.drawable.ic_fullscreen_exit, strings(Str.exit_full_screen),
             Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(TrailSpace.lg)) { onImmersive(false) }
+        // Photos are taken in full screen only, where the view is clear of controls: bottom centre, or the end edge in landscape.
+        if (immersive && !demo) com.harsh.peakbud.feature.camera.CameraShutter(photos, state,
+            (if (landscape) Modifier.align(Alignment.CenterEnd) else Modifier.align(Alignment.BottomCenter))
+                .windowInsetsPadding(WindowInsets.safeDrawing).padding(if (landscape) PaddingValues(end = TrailSpace.lg) else PaddingValues(bottom = TrailSpace.lg)),
+            vertical = landscape)
     }
     if (sheet) ModalBottomSheet(onDismissRequest = { sheet = false }, sheetState = rememberModalBottomSheetState(),
         containerColor = MaterialTheme.colorScheme.background) {
@@ -412,7 +417,7 @@ private fun CameraTab(state: PanoramaState, model: PanoramaViewModel, cameraFov:
                 }
             }
             SectionLabel(strings(Str.your_position))
-            SettingsGroup { Box(Modifier.padding(TrailSpace.lg)) { LocationDetails(state, cameraMode = true, cameraFov = cameraFov) } }
+            SettingsGroup { Box(Modifier.padding(TrailSpace.lg)) { LocationDetails(state, cameraMode = true) } }
         }
     }
 }
@@ -713,7 +718,7 @@ internal fun TrailSlider(value: Float, onValueChange: (Float) -> Unit, valueRang
  * is already on the compass ruler and the coordinates are only occasionally needed.
  */
 @Composable
-fun LocationDetails(state: PanoramaState, cameraMode: Boolean = false, cameraFov: Pair<Double, Double>? = null) {
+fun LocationDetails(state: PanoramaState, cameraMode: Boolean = false) {
     val strings = rememberTrailStrings()
     val platform = LocalPlatformServices.current
     val fix = state.gpsFix
@@ -723,7 +728,6 @@ fun LocationDetails(state: PanoramaState, cameraMode: Boolean = false, cameraFov
         if (state.isDemo) Text(strings(Str.demo_viewpoint), style = MaterialTheme.typography.bodyMedium)
         else Text(if (state.followingGps) state.gpsStatus ?: strings(Str.finding_your_location) else strings(Str.location_off), style = MaterialTheme.typography.bodyMedium)
         state.compassStatus?.let { Text(it, style = small, color = MaterialTheme.colorScheme.error) }
-        Text(if (state.followingCompass) strings(Str.direction_from_your , state.compassSource ?: strings(Str.compass_2)) else strings(Str.direction_compass_off_drag_to_turn), style = small, color = muted)
         if (fix != null && !state.isDemo) {
             Text(strings(Str.your_location , coordinate(fix.point.latitude), coordinate(fix.point.longitude)), style = small, color = muted)
             if (!state.followingGps || !state.gpsFresh) Text(strings(Str.camera_last_known_location), style = small, color = muted)
@@ -732,7 +736,6 @@ fun LocationDetails(state: PanoramaState, cameraMode: Boolean = false, cameraFov
         } else if (!state.isDemo) Text(strings(Str.your_location_finding), style = small, color = muted)
         if (!state.isDemo) state.scene?.observer?.let { Text(strings(Str.ground_height , height(it.groundHeightM, state, strings)), style = small, color = muted) }
         if (!cameraMode) Text(strings(Str.viewing_from , coordinate(state.point.latitude), coordinate(state.point.longitude), if (state.isDemo) strings(Str.demo_spot) else if (state.followingGps) strings(Str.your_location_2) else strings(Str.chosen_spot)), style = small, color = muted)
-        if (cameraMode) cameraFov?.let { Text(strings(Str.camera_view_wide_tall , it.first.toInt(), it.second.toInt()), style = small, color = muted) }
         if (state.gpsStatus == strings(Str.location_is_off_turn_it_on_in_android_settings)) TextButton(onClick = { platform.openLocationSettings() }, contentPadding = PaddingValues(TrailSpace.none)) { Text(strings(Str.open_location_settings)) }
     }
 }
@@ -774,6 +777,7 @@ private fun PanoramaPanel(state: PanoramaState, model: PanoramaViewModel, layer:
                 MapButton(Res.drawable.ic_more_vert, strings(Str.more_view_options), active = false, small = true) { more = true }
                 ViewMenu(more, { more = false }, state, onShare, onViewpoint, onInfo)
             }
+            if (state.scene != null) MapButton(Res.drawable.ic_share, strings(Str.share_view), active = false, small = true, onClick = onShare)
             if (!state.isDemo) MapButton(Res.drawable.ic_explore, strings(Str.follow_phone), active = state.followingCompass, onClick = model::toggleCompass)
             if (!state.isDemo) MapButton(Res.drawable.ic_my_location, strings(Str.use_my_location_chip), active = state.followingGps, onClick = onGps)
         }
@@ -784,7 +788,9 @@ private fun PanoramaPanel(state: PanoramaState, model: PanoramaViewModel, layer:
             if (controls) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
                 if (state.scene != null) FullScreenButton { onFullScreen(true) }
                 Spacer(Modifier.weight(1f))
-                Column(verticalArrangement = Arrangement.spacedBy(TrailSpace.sm)) {
+                Column(verticalArrangement = Arrangement.spacedBy(TrailSpace.sm), horizontalAlignment = Alignment.CenterHorizontally) {
+                    // Share is one tap away, not only in the menu: a labelled skyline is what people send.
+                    if (state.scene != null) MapButton(Res.drawable.ic_share, strings(Str.share_view), active = false, small = true, onClick = onShare)
                     if (!state.isDemo) MapButton(Res.drawable.ic_explore, strings(Str.follow_phone), active = state.followingCompass, onClick = model::toggleCompass)
                     if (!state.isDemo) MapButton(Res.drawable.ic_my_location, strings(Str.use_my_location_chip), active = state.followingGps, onClick = onGps)
                 }
@@ -1417,13 +1423,13 @@ internal fun currentPlace(state: PanoramaState, strings: TrailStrings): String {
     return ground?.let { strings(Str.place_with_height, where, height(it, state, strings)) } ?: where
 }
 /**
- * Home's header line: where you are ([currentPlace]) while location is fine; otherwise the location problem itself
- * (finding, old fix, poor accuracy, switched off), which the removed heading card used to show.
+ * Home's header line: where you are ([currentPlace]) while location is fine, also while a good fix is being refreshed
+ * (the place hardly changes in seconds); otherwise the location problem itself (finding, poor accuracy, switched off).
  */
 internal fun headerStatus(state: PanoramaState, strings: TrailStrings): String {
     if (state.isDemo || !state.followingGps) return currentPlace(state, strings)
     val fix = state.gpsFix
-    val fine = state.gpsFresh && fix != null && fix.accuracyM <= POOR_ACCURACY_M
+    val fine = fix != null && fix.accuracyM <= POOR_ACCURACY_M
     return if (fine) currentPlace(state, strings) else state.gpsStatus ?: currentPlace(state, strings)
 }
 /** Beyond this the location is too rough to line labels up (the camera's alignment uses the same limit). */

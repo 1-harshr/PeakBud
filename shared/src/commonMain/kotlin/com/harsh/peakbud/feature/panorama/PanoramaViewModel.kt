@@ -389,7 +389,7 @@ class PanoramaViewModel(
         val age = (monotonicMillis() - elapsed) / 1000
         if (age > 30) {
             alignment.reset()
-            mutable.update { it.copy(gpsFresh = false, gpsStatus = strings(Str.location_is_s_old_updating , age)) }
+            mutable.update { it.copy(gpsFresh = false, gpsStatus = strings(Str.location_is_out_of_date_updating)) }
         }
     }
     fun gps(status: LocationStatus) {

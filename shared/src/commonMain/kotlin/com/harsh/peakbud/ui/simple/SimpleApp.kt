@@ -221,7 +221,6 @@ private fun MainScreen(state: PanoramaState, model: PanoramaViewModel, view: Sim
             Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                 .padding(start = railInset, bottom = if (landscape) safe.calculateBottomPadding() else NavBarClearance + safe.calculateBottomPadding())
                 .padding(SimpleSpace.md), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(SimpleSpace.sm)) {
-                if (camera && !nothing && !state.isDemo && !landscape) com.harsh.peakbud.feature.camera.CameraShutter(photos, state)
                 if (!landscape && !nothing && (follow || !camera)) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     if (!camera) zoomChip()
                     Spacer(Modifier.weight(1f))
