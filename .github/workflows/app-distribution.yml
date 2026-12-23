@@ -123,7 +123,7 @@ jobs:
   ios:
     name: iOS → unsigned IPA for sideloading
     if: ${{ inputs.platform != 'android' }}
-    runs-on: macos-26
+    runs-on: macos-15
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
