@@ -123,7 +123,10 @@ class IosDeviceReadings : DeviceReadings {
         if (!CLLocationManager.locationServicesEnabled()) trySend(LocationStatus.Message(strings(Str.location_is_off_turn_it_on_in_android_settings)))
         else trySend(LocationStatus.Message(strings(Str.finding_your_location_open_sky_helps)))
         manager.startUpdatingLocation()
-        awaitClose { manager.stopUpdatingLocation(); manager.delegate = null }
+        // CLLocationManager holds its delegate weakly: without a strong reference here, Kotlin/Native's garbage
+        // collector frees it after the first fix and the position silently stops updating. Using it in the close
+        // block keeps it alive exactly as long as the flow is collected.
+        awaitClose { manager.stopUpdatingLocation(); if (manager.delegate === delegate) manager.delegate = null }
     }
 
     companion object {
