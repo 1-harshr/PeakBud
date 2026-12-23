@@ -122,6 +122,8 @@
     <string name="feet_and_miles">Feet and miles</string>
     <string name="show_heights_and_distances_in_imperial_units">Show heights and distances in imperial units</string>
     <string name="follow_phone_tilt">Follow phone tilt</string>
+    <string name="true_heights">True heights</string>
+    <string name="true_heights_detail">Draw mountains as tall as they look from here, without stretching the view to fill the screen. Gentle hills can look flat.</string>
     <string name="follow_phone_tilt_detail">While Home follows your phone, hold it up and tilt it to look higher or lower</string>
     <string name="show_maybe_visible_peaks">Show maybe-visible peaks</string>
     <string name="include_peaks_that_terrain_might_hide">Include peaks that terrain might hide</string>

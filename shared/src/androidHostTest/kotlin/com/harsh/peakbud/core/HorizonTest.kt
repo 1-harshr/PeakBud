@@ -56,4 +56,25 @@ class HorizonTest {
         assertEquals(150.0, 120 - (0 - 30) * scale, .0001)
         assertEquals(90.0, 120 - (60 - 30) * scale, .0001)
     }
+
+    @Test fun trueHeightsDrawAnglesAtTheScaleAcross() {
+        // A low skyline 2° high: fitted, it is stretched to fill the band; true, a degree up is as wide as a degree across.
+        val window = PanoramaProjector.VerticalWindow(0.0, 2.0)
+        val fitted = PanoramaProjector.homePxPerDeg(window, 900f, 1500f, 1000f, 100.0, trueScale = false)
+        val trueScale = PanoramaProjector.homePxPerDeg(window, 900f, 1500f, 1000f, 100.0, trueScale = true)
+        assertEquals(10.0, trueScale, .0001)
+        assertTrue(fitted > trueScale)
+        // Zooming in magnifies both the same way.
+        assertEquals(20.0, PanoramaProjector.homePxPerDeg(window, 900f, 1500f, 1000f, 50.0, trueScale = true), .0001)
+        assertEquals(fitted * 2, PanoramaProjector.homePxPerDeg(window, 900f, 1500f, 1000f, 50.0, trueScale = false), .0001)
+    }
+
+    @Test fun trueHeightsTooTallForTheScreenKeepTheSummitsInView() {
+        val window = PanoramaProjector.VerticalWindow(0.0, 30.0)
+        // Fits (30° at 10 px/° = 300 px in a 600 px band): centred, as before.
+        assertEquals(15.0, PanoramaProjector.homeCentreDeg(window, 900f, 1500f, 10.0), .0001)
+        // Too tall (30° at 30 px/° = 900 px in a 400 px band): the top of the window sits at the top of the band.
+        val centre = PanoramaProjector.homeCentreDeg(window, 300f, 700f, 30.0)
+        assertEquals(300.0, 500 - (30 - centre) * 30, .0001)
+    }
 }
