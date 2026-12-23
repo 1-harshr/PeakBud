@@ -17,10 +17,11 @@ struct iOSApp: App {
     }
 }
 
-/// Hosts the shared Compose Multiplatform UI (shared/src/iosMain/.../MainViewController.kt).
+/// Hosts the shared Compose Multiplatform UI (shared/src/iosMain/.../MainViewController.kt) under the system tab bar
+/// (TabBarHostController below).
 struct ComposeView: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> UIViewController {
-        MainViewControllerKt.MainViewController()
+        TabBarHostController()
     }
 
     func updateUIViewController(_ uiViewController: UIViewController, context: Context) {}
@@ -31,5 +32,102 @@ struct ComposeView: UIViewControllerRepresentable {
 final class AppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication, supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
         OrientationLock.shared.landscape ? .landscape : .allButUpsideDown
+    }
+}
+
+// MARK: - System tab bar
+
+/// Hosts the one shared Compose view controller full screen, with a system `UITabBar` floating over its bottom edge
+/// (Liquid Glass on iOS 26, the standard bar before). The Compose screens choose the tabs, the selection and whether
+/// the bar shows (NativeTabBar.kt); this controller draws them and reports taps and the bar's height back.
+final class TabBarHostController: UIViewController, UITabBarDelegate, NativeTabBarHost {
+    private let bridge = NativeTabBarBridge()
+    private let tabBar = UITabBar()
+    private var symbols: [(String, String)] = []
+    private var shown = false
+    private var styledDark: Bool?
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = .black
+        let compose = MainViewControllerKt.MainViewController(tabBar: bridge)
+        addChild(compose)
+        compose.view.frame = view.bounds
+        compose.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        view.addSubview(compose.view)
+        compose.didMove(toParent: self)
+
+        tabBar.delegate = self
+        tabBar.translatesAutoresizingMaskIntoConstraints = false
+        tabBar.isHidden = true
+        tabBar.alpha = 0
+        view.addSubview(tabBar)
+        NSLayoutConstraint.activate([
+            tabBar.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            tabBar.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            tabBar.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor),
+        ])
+        bridge.host = self
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        // Measured whether or not the bar shows, so content keeps the same insets when it hides (no jump).
+        bridge.heightChanged(points: Double(view.bounds.maxY - tabBar.frame.minY))
+    }
+
+    // MARK: NativeTabBarHost
+
+    func render(tabs: [NativeTab], selected: Int32, visible: Bool, accent: Int32, dark: Bool) {
+        // The glass keeps its first look when only the style changes, so new items are made then too.
+        let restyled = dark != styledDark
+        if restyled {
+            styledDark = dark
+            tabBar.traitOverrides.userInterfaceStyle = dark ? .dark : .light
+        }
+        let wanted = tabs.map { ($0.title, $0.symbol) }
+        if restyled || !wanted.elementsEqual(symbols, by: { $0 == $1 }) {
+            symbols = wanted
+            tabBar.setItems(tabs.enumerated().map { index, tab in
+                let item = UITabBarItem(title: tab.title, image: UIImage(systemName: tab.symbol), tag: index)
+                item.accessibilityIdentifier = "tab_\(index)"
+                return item
+            }, animated: false)
+        }
+        for (index, item) in (tabBar.items ?? []).enumerated() where index < tabs.count {
+            item.isEnabled = tabs[index].enabled
+        }
+        let items = tabBar.items ?? []
+        tabBar.selectedItem = items.indices.contains(Int(selected)) ? items[Int(selected)] : nil
+        tabBar.tintColor = UIColor(argb: UInt32(bitPattern: accent))
+        setShown(visible)
+    }
+
+    private func setShown(_ visible: Bool) {
+        guard visible != shown else { return }
+        shown = visible
+        tabBar.isUserInteractionEnabled = visible
+        if visible { tabBar.isHidden = false }
+        let offset = CGAffineTransform(translationX: 0, y: tabBar.bounds.height / 2)
+        if visible && tabBar.alpha == 0 { tabBar.transform = offset }
+        UIView.animate(withDuration: 0.25, delay: 0, options: [.beginFromCurrentState, .curveEaseInOut]) {
+            self.tabBar.alpha = visible ? 1 : 0
+            self.tabBar.transform = visible ? .identity : offset
+        } completion: { _ in
+            if !self.shown { self.tabBar.isHidden = true }
+        }
+    }
+
+    // MARK: UITabBarDelegate
+
+    func tabBar(_ tabBar: UITabBar, didSelect item: UITabBarItem) {
+        bridge.tabTapped(index: Int32(item.tag))
+    }
+}
+
+private extension UIColor {
+    convenience init(argb: UInt32) {
+        self.init(red: CGFloat((argb >> 16) & 0xFF) / 255, green: CGFloat((argb >> 8) & 0xFF) / 255,
+                  blue: CGFloat(argb & 0xFF) / 255, alpha: CGFloat((argb >> 24) & 0xFF) / 255)
     }
 }
