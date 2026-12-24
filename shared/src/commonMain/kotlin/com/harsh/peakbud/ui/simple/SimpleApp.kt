@@ -391,6 +391,7 @@ private fun PeakSheet(peak: PeakView, state: PanoramaState, view: SimpleView, si
         }
         return
     }
+    NativeCover(whole = true)
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surface) {
         PeakDetails(peak, state, view, Modifier.padding(horizontal = SimpleSpace.section).padding(bottom = SimpleSpace.section), onCamera)
     }

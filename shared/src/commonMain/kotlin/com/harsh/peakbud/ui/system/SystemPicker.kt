@@ -31,7 +31,8 @@ internal fun NativePicker(title: String, search: NativeSearch, options: List<Pic
     NativePageSheet(title, onBack, search = search) {
         section {
             options.forEach { option ->
-                item(option.key, option.title, option.detail, button = option.showInView?.let { strings(Str.spot_show_in_view) }, onButton = { option.showInView?.invoke() },
+                item(option.key, option.title, option.detail, button = option.showInView?.let { strings(Str.spot_show_in_view) },
+                    buttonLabel = strings(Str.spot_show_in_view_description, option.title), onButton = { option.showInView?.invoke() },
                     onTap = { tapped = true; onPick(option.key) })
             }
             if (results.searching) progress("searching", "", null)

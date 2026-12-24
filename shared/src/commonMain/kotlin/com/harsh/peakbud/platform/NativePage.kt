@@ -33,7 +33,8 @@ data class NativeRow(
     val id: String, val kind: NativeRowKind, val title: String, val detail: String? = null, val value: String? = null, val symbol: String? = null,
     val options: List<String> = emptyList(), /** Index into [options]. */ val selected: Int = 0, val on: Boolean = false, val progress: Float? = null, val busy: Boolean = false,
     val enabled: Boolean = true, /** Typed with digits. */ val numeric: Boolean = false, val destructive: Boolean = false, val strong: Boolean = false,
-    /** A small button at the end of the row. */ val button: String? = null, /** Adds a delete button, which a screen reader calls this. */ val delete: String? = null,
+    /** A small button at the end of the row. */ val button: String? = null, /** What a screen reader calls it, where its words alone don't say what it is for. */ val buttonLabel: String? = null,
+    /** Adds a delete button, which a screen reader calls this. */ val delete: String? = null,
 )
 
 /** What a row does; only the ones its kind has are ever called. */
@@ -78,9 +79,9 @@ class NativeRows internal constructor(private val actions: MutableMap<String, Na
         row(NativeRow(id, NativeRowKind.SLIDER, title, options = steps.map { it.second }, selected = selected.coerceIn(steps.indices)),
             NativeRowActions(onChoose = { index -> steps.getOrNull(index)?.let { onSelect(it.first) } }))
     /** Only [onButton] does anything when [onTap] is null. */
-    fun item(id: String, title: String, detail: String?, on: Boolean = false, button: String? = null, enabled: Boolean = true, busy: Boolean = false, delete: String? = null,
+    fun item(id: String, title: String, detail: String?, on: Boolean = false, button: String? = null, buttonLabel: String? = null, enabled: Boolean = true, busy: Boolean = false, delete: String? = null,
              onTap: (() -> Unit)? = null, onButton: () -> Unit = {}, onDelete: () -> Unit = {}) =
-        row(NativeRow(id, if (onTap != null) NativeRowKind.ITEM else NativeRowKind.TEXT, title, detail, on = on, button = button, enabled = enabled, busy = busy, delete = delete),
+        row(NativeRow(id, if (onTap != null) NativeRowKind.ITEM else NativeRowKind.TEXT, title, detail, on = on, button = button, buttonLabel = buttonLabel, enabled = enabled, busy = busy, delete = delete),
             NativeRowActions(onTap = onTap ?: {}, onButton = onButton, onDelete = onDelete))
     fun field(id: String, prompt: String, text: String, detail: String? = null, numeric: Boolean = false, onText: (String) -> Unit) =
         row(NativeRow(id, NativeRowKind.FIELD, prompt, detail, text, numeric = numeric), NativeRowActions(onText = onText))

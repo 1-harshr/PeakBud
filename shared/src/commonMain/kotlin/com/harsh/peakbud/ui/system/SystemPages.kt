@@ -149,12 +149,13 @@ internal fun NativeAreas(state: PanoramaState, regions: List<CatalogRegion>, ins
                 val pack = installed(region)
                 val detail = if (region.trek != null) trekSubtitle(region, strings) else listOf(region.country, storageSize(region.downloadBytes, strings)).joinToString(" · ")
                 val downloading = state.downloadingRegionId == region.id
+                val button = when {
+                    downloading -> null
+                    pack != null -> strings(if (pack.key == state.activePack?.key) Str.in_use else Str.use)
+                    else -> strings(if (state.isPaused(region)) Str.resume else Str.download_action)
+                }
                 item(region.id, region.name, detail, busy = downloading, enabled = pack != null || state.importing == null,
-                    button = when {
-                        downloading -> null
-                        pack != null -> strings(if (pack.key == state.activePack?.key) Str.in_use else Str.use)
-                        else -> strings(if (state.isPaused(region)) Str.resume else Str.download_action)
-                    }, onButton = { if (pack != null) onUse(pack) else onDownload(region) })
+                    button = button, buttonLabel = button?.let { "$it, ${region.name}" }, onButton = { if (pack != null) onUse(pack) else onDownload(region) })
             }
         }
     }
@@ -224,7 +225,7 @@ internal fun NativeTrek(region: CatalogRegion, state: PanoramaState, working: Bo
             if (working) progress("far", strings(Str.trek_far_working), null)
             else if (far != null) switch("far", strings(Str.trek_far_title), withFar, onChange = onFar)
         }
-        section { action("download", download, enabled = state.importing == null, strong = true, onTap = onDownload) }
+        section { action("download", download, enabled = state.importing == null && !working, strong = true, onTap = onDownload) }
     }
 }
 

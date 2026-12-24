@@ -183,7 +183,7 @@ fun PeakBudApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, rea
     // Photo, after the last tab, is a feature of its own: it opens the photo picker over whichever tab is showing.
     // Passed on as a lambda, not ::selectTab: two references to a local function are equal even when what it captured
     // (regionsTab) has changed, so remembered callbacks would keep the first one.
-    val selectTab = { index: Int -> classicTab(index, regionsTab)?.let { tab = it } ?: openPhoto() }
+    val selectTab = { index: Int -> classicTab(index, regionsTab)?.let { selectedPeak = null; tab = it } ?: openPhoto() }
     // Light status-bar icons over the camera, dark ones over the paper background.
     val lightChrome = !cameraTab && MaterialTheme.colorScheme.background.luminance() > .5f
     // Camera and Home both have a full-screen mode: system bars, header and tab bar give way to the view.

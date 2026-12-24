@@ -349,6 +349,7 @@ private struct RowView: View {
                 .buttonStyle(.bordered)
                 .buttonBorderShape(.capsule)
                 .disabled(!row.enabled)
+                .accessibilityLabel(row.buttonLabel ?? title)
         }
     }
 }
@@ -364,10 +365,14 @@ private struct Words: View {
     }
 }
 
+/// Compose may clean what is typed (letters in a number). The field shows the result once typing pauses, so a late answer
+/// never undoes newer typing.
 private struct FieldRow: View {
     let row: NativeRow
     let typed: (String) -> Void
     @State private var text = ""
+    @State private var accepted = ""
+    @State private var pause: Task<Void, Never>?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -377,9 +382,22 @@ private struct FieldRow: View {
                 .keyboardType(row.numeric ? .numbersAndPunctuation : .default)
             if let problem = row.detail { Text(problem).font(.footnote).foregroundStyle(.red) }
         }
-            .onAppear { text = row.value ?? "" }
-            .onChange(of: text) { _, new in if new != row.value { typed(new) } }
-            .onChange(of: row.value) { _, new in if let new, new != text { text = new } }
+            .onAppear { accepted = row.value ?? ""; text = accepted }
+            .onChange(of: text) { _, new in
+                guard new != accepted || pause != nil else { return }
+                typed(new)
+                pause?.cancel()
+                pause = Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(400))
+                    guard !Task.isCancelled else { return }
+                    pause = nil
+                    text = accepted
+                }
+            }
+            .onChange(of: row.value) { _, new in
+                accepted = new ?? ""
+                if pause == nil { text = accepted }
+            }
     }
 }
 
