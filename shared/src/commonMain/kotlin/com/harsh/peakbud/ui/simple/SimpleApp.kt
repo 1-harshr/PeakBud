@@ -285,6 +285,7 @@ private fun MainScreen(state: PanoramaState, model: PanoramaViewModel, view: Sim
                 .padding(start = railInset, bottom = if (rail) safe.calculateBottomPadding() else barClearance + safe.calculateBottomPadding())
                 // Landscape without the rail (iOS): keep the row clear of the Dynamic Island and the rounded corners.
                 .then(if (landscape && !rail) Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)) else Modifier)
+                .padding(top = safe.calculateTopPadding())
                 .padding(SimpleSpace.md), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(SimpleSpace.sm)) {
                 val looking = if (!camera && waiting == null) locating(state, strings) else null
                 if (looking != null) {
@@ -332,7 +333,7 @@ private fun MainScreen(state: PanoramaState, model: PanoramaViewModel, view: Sim
                     SimpleNotice.LOCATION -> Notice(strings(Str.peakbud_needs_precise_location_to_line_up_peaks_turn_it_on_in_android_settin), strings(Str.open_settings),
                         platform::openAppSettings, notice, onClose = model::dismissLocationNotice)
                     // Nothing to show: look online now, or download first (AreaRecommendation).
-                    SimpleNotice.EMPTY -> EmptyViewCard(recommendationView(state, strings), state, model, onAreas, notice)
+                    SimpleNotice.EMPTY -> EmptyViewCard(recommendationView(state, strings), state, model, onAreas, notice, scrolls = true)
                     SimpleNotice.SWITCHED -> state.switchedFrom?.let { from ->
                         LaunchedEffect(from.key) { delay(Toast.UNDO_SHOWN_MS); model.dismissAutoSwitch() }
                         Notice(strings(Str.switched_area, state.activePack?.name.orEmpty()), strings(Str.undo), model::undoAutoSwitch, notice, onClose = model::dismissAutoSwitch)
