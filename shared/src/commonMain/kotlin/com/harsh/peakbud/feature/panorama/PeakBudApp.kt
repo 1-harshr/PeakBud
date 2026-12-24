@@ -77,7 +77,6 @@ import com.harsh.peakbud.data.regions.CatalogRegion
 import com.harsh.peakbud.data.regions.PackKind
 import com.harsh.peakbud.data.regions.CoverageInstall
 import com.harsh.peakbud.feature.map.CoverageMap
-import com.harsh.peakbud.feature.map.ImportProgress
 import com.harsh.peakbud.device.*
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
@@ -145,12 +144,6 @@ fun PeakBudApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, rea
             device.poses(rotation).collect(model::pose)
         }
     }
-    // Leaving Demo mode brings the real location back.
-    var wasDemo by remember { mutableStateOf(state.isDemo) }
-    LaunchedEffect(state.isDemo) {
-        if (wasDemo && !state.isDemo && hasLocation()) model.startGps()
-        wasDemo = state.isDemo
-    }
     LaunchedEffect(tab, state.activePack?.key, state.initialized, state.isDemo) {
         if (cameraTab && state.initialized && !state.isDemo) {
             model.startCameraTracking()
@@ -197,7 +190,8 @@ fun PeakBudApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, rea
     val homeSky = LocalTrailSceneColors.current.skyTop
     // iOS: the system tab bar (Liquid Glass) replaces the floating bar and the rail, at the bottom in both orientations.
     val nativeBar = nativeTabBar(listOf(NativeTab(strings(Str.camera), "camera"), NativeTab(strings(Str.home), "house"),
-        NativeTab(strings(Str.peaks), "mountain.2"), NativeTab(strings(Str.regions), "map")).take(if (regionsTab) 4 else 3), tab.coerceAtMost(if (regionsTab) 3 else 2), visible = !fullScreen, onSelect = { tab = it },
+        NativeTab(strings(Str.peaks), "mountain.2"), NativeTab(strings(Str.regions), "map")).take(if (regionsTab) 4 else 3), tab.coerceAtMost(if (regionsTab) 3 else 2), visible = !fullScreen,
+        accent = TrailLightColors.primary, darkAccent = TrailDarkColors.primary, onSelect = { tab = it },
         dark = cameraTab || MaterialTheme.colorScheme.background.luminance() < .5f)
     val rail = compact && nativeBar == null
     Box(Modifier.fillMaxSize().background(if (cameraTab) Color.Black else if (tab == 1 && !state.noRegion) homeSky else MaterialTheme.colorScheme.background)) {
@@ -220,6 +214,8 @@ fun PeakBudApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, rea
             .padding(horizontal = if (home) TrailSpace.none else TrailSpace.lg)
             .padding(bottom = if (!home && rail) barSpace else TrailSpace.none),
             verticalArrangement = Arrangement.spacedBy(if (compact) TrailSpace.sm else TrailSpace.md)) {
+            Column {
+            com.harsh.peakbud.ui.DownloadBar(state, model, onOpen = { tab = 3 }.takeIf { regionsTab && tab != 3 }, modifier = margins)
             AppHeader(compact, when (tab) { 1 -> headerStatus(state, strings); 2 -> strings(Str.peaks); else -> strings(Str.regions) }, when (tab) {
                 2 -> if (state.noRegion) strings(Str.peaks_pick_a_hiking_area_to_start) else if (state.isDemo) strings(Str.peaks_demo_landscape)
                     else if (state.preferences.simpleMode) strings(Str.peaks_in_view_from_here) else strings(Str.peaks_within_km_of_this_spot , roundedDistance(viewRange(state) ?: 0.0, state, strings))
@@ -235,18 +231,19 @@ fun PeakBudApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, rea
                     if (home && (state.scene != null || !state.isDemo && !state.noRegion)) HomeMenu(state, onShare = ::shareView, onViewpoint = { manual = true },
                         onInfo = { homeInfo = true }, onFullScreen = { immersive = true }, onFarther = model::seeFarther, onPhoto = openPhoto)
                 }) { settings = true }
+            }
             when (tab) {
                 // The bearing is on the skyline's compass ruler and location detail sits behind the header, so the skyline
                 // gets the whole height.
                 1 -> PanoramaPanel(state, model, viewLayer, Modifier.fillMaxWidth().weight(1f), { tab = 3 }, ::gps, { manual = true },
                     onShare = ::shareView, onInfo = { homeInfo = true }, bottomInset = barSpace, onFullScreen = { immersive = it }, circle = circle, onCircle = ::showCircle,
-                    notice = { NoticeStack(state, model, home = true, onDownloads = { tab = 3 }.takeIf { regionsTab }) }) { selectedPeak = it }
-                2 -> PeakList(state, Modifier.weight(1f), barSpace) { selectedPeak = it }
+                    notice = { NoticeStack(state, model, home = true) }) { selectedPeak = it }
+                2 -> PeakList(state, Modifier.weight(1f), barSpace, onOnline = model::goOnline) { selectedPeak = it }
                 3 -> {
                     val cell = state.gpsFix?.point?.let { (it.latitude * 100).toInt() to (it.longitude * 100).toInt() }
                     LaunchedEffect(cell, state.catalog.size, state.placeName) { model.planNearby() }
                     Regions(state, Modifier.weight(1f), barSpace, model::downloadRegion,
-                    { model.selectRegion(it); tab = 1 }, { deletePack = it }, { pack -> scope.launch { attribution = runCatching { model.attribution(pack) }.getOrDefault(strings(Str.credits_couldn_t_be_loaded)) } }, model::cancelImport,
+                    { model.selectRegion(it); tab = 1 }, { deletePack = it }, { pack -> scope.launch { attribution = runCatching { model.attribution(pack) }.getOrDefault(strings(Str.credits_couldn_t_be_loaded)) } },
                     model::discardDownload, { downloadArea = true }, { coverageMap = true }, simple = state.preferences.simpleMode, onTrek = { trekDialog = it }) { extendPack = it }
                 }
             }
@@ -254,7 +251,7 @@ fun PeakBudApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, rea
         }
         // Peaks and Regions: the same single notice, floating just above the tab bar.
         if (!cameraTab && tab != 1) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = railSpace).padding(horizontal = TrailSpace.lg)
-            .padding(bottom = barSpace + TrailSpace.sm), contentAlignment = Alignment.BottomCenter) { NoticeStack(state, model, home = false, onDownloads = { tab = 3 }.takeIf { regionsTab && tab != 3 }) }
+            .padding(bottom = barSpace + TrailSpace.sm), contentAlignment = Alignment.BottomCenter) { NoticeStack(state, model, home = false) }
         if (rail) AnimatedVisibility(!fullScreen, Modifier.align(Alignment.CenterStart),
             enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.slideInHorizontally { -it / 2 },
             exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.slideOutHorizontally { -it / 2 }) {
@@ -271,8 +268,9 @@ fun PeakBudApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, rea
     // A place another app sent opens "Choose a spot" with it filled in, once the first-launch walkthrough is out of the way.
     var sent by rememberSaveable { mutableStateOf<String?>(null) }
     val incoming by com.harsh.peakbud.platform.IncomingLinks.pending.collectAsStateWithLifecycle()
-    LaunchedEffect(incoming, state.initialized, state.tutorialSeen) {
-        if (incoming != null && state.initialized && state.tutorialSeen == true) {
+    val photoAsks by com.harsh.peakbud.platform.IncomingLinks.photoAsks.collectAsStateWithLifecycle()
+    LaunchedEffect(incoming, photoAsks, state.initialized, state.tutorialSeen) {
+        if (incoming != null && !photoAsks && state.initialized && state.tutorialSeen == true) {
             sent = incoming; com.harsh.peakbud.platform.IncomingLinks.taken()
             selectedPeak = null; tab = 1; manual = true
         }
@@ -406,6 +404,7 @@ private fun CameraTab(state: PanoramaState, model: PanoramaViewModel, cameraFov:
                 if (kotlin.math.floor(state.labelTrim + degrees) != before) haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.SegmentTick)
             },
             onDragEnd = { dragStart?.let { shifted = it }; dragStart = null },
+            onOnline = model::goOnline,
             onPeak = { haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.ContextClick); onPeak(it) })
         AnimatedVisibility(showControls, enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut()) {
             Box(Modifier.fillMaxSize()) {
@@ -919,6 +918,7 @@ private fun PanoramaPanel(state: PanoramaState, model: PanoramaViewModel, layer:
                 Text(waiting, style = MaterialTheme.typography.bodySmall)
             }
         }
+        if (needsSpot(state)) ChooseSpotHint(onViewpoint, Modifier.align(Alignment.Center))
         // The only place a spot problem is explained (no banner as well), with both ways out.
         val problem = state.spotProblem
         val stuck = !state.calculating && state.scene == null && (state.noRegion || problem != null)
@@ -947,6 +947,8 @@ private fun PanoramaPanel(state: PanoramaState, model: PanoramaViewModel, layer:
                 if (!state.noRegion) OutlinedButton(onClick = onViewpoint) { Text(strings(Str.choose_spot)) }
                 else OutlinedButton(onClick = model::goOnline) { Text(strings(Str.online_open)) }
             }
+            if (state.noRegion) Text(strings(Str.online_shares), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         }
     }
 }
@@ -961,18 +963,14 @@ private data class AppNotice(val key: String, val title: String, val detail: Str
  * then (Home only) the offer to see farther. One at a time keeps the screen calm; the next appears when it closes.
  */
 private fun appNotice(state: PanoramaState, model: PanoramaViewModel, home: Boolean, strings: TrailStrings, openSettings: () -> Unit): AppNotice? {
-    state.message?.let { return AppNotice("message:$it", it, error = true, icon = Res.drawable.ic_info, onClose = model::clearMessage) }
+    state.message?.let { return AppNotice("message:$it", it, error = it != strings(Str.far_view_nothing_more), icon = Res.drawable.ic_info, onClose = model::clearMessage) }
     if (home) onlineProblem(state, strings)?.let { return AppNotice("online:${it.text}", it.text, error = true, icon = Res.drawable.ic_info,
         action = strings(Str.retry), onAction = model::retryOnline, secondAction = (strings(Str.online_leave) to model::goOffline).takeIf { _ -> it.canLeave }) }
-    if (!state.isOnline) state.interrupted?.let { return AppNotice("interrupted:${it.download.name}",
-        strings(if (it.closed) Str.download_interrupted_closed else Str.download_interrupted_background, it.download.name), error = true,
-        icon = Res.drawable.ic_info, action = strings(Str.retry), actionEnabled = state.importing == null, onAction = model::retryInterrupted,
-        onClose = model::dismissInterrupted) }
     if (state.locationBlocked) return AppNotice("location", strings(Str.peakbud_needs_precise_location_to_line_up_peaks_turn_it_on_in_android_settin), error = true,
         icon = Res.drawable.ic_info, action = strings(Str.open_settings), onAction = openSettings, onClose = model::dismissLocationNotice)
     if (state.switchedFrom != null) return AppNotice("switched", strings(Str.switched_area, state.activePack?.name.orEmpty()), icon = Res.drawable.ic_landscape,
         action = strings(Str.undo), onAction = model::undoAutoSwitch, onClose = model::dismissAutoSwitch)
-    // A running download is the small pill above this notice (StatusPill), with progress and Cancel under Regions.
+    // Downloads have their own bar at the top (DownloadBar).
     // Only with a view to extend: outside the open area, Home recommends a download for where you are instead.
     // Not while a download runs: its button can't be used then, and the running one may be this very offer.
     if (home && state.scene != null && state.importing == null) state.farOffer?.let { offer -> return AppNotice("far", strings(Str.far_offer_title, wholeDistance(offer.reachM, state, strings)),
@@ -982,19 +980,15 @@ private fun appNotice(state: PanoramaState, model: PanoramaViewModel, home: Bool
 }
 
 /**
- * The bottom of the screen: passing news and the "downloading" pill ([com.harsh.peakbud.ui.StatusPill]) over the one
- * notice worth showing. Messages and "Switched to …" clear themselves after a while, like toasts.
+ * The bottom of the screen: the one notice worth showing. Downloads are at the top ([com.harsh.peakbud.ui.DownloadBar]). Messages and "Switched to …" clear themselves after a while, like toasts.
  */
 @Composable
-private fun NoticeStack(state: PanoramaState, model: PanoramaViewModel, home: Boolean, onDownloads: (() -> Unit)?) {
+private fun NoticeStack(state: PanoramaState, model: PanoramaViewModel, home: Boolean) {
     val strings = rememberTrailStrings()
     val platform = LocalPlatformServices.current
     LaunchedEffect(state.message) { if (state.message != null) { delay(Toast.MESSAGE_SHOWN_MS); model.clearMessage() } }
     LaunchedEffect(state.switchedFrom?.key) { if (state.switchedFrom != null) { delay(Toast.UNDO_SHOWN_MS); model.dismissAutoSwitch() } }
-    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(TrailSpace.sm)) {
-        com.harsh.peakbud.ui.StatusPill(state, model, onDownloads, fromTop = false)
-        NoticeSlot(appNotice(state, model, home, strings, platform::openAppSettings))
-    }
+    NoticeSlot(appNotice(state, model, home, strings, platform::openAppSettings))
 }
 
 /** Shows [notice], easing in and out as it comes and goes, and crossfading when the next one takes its place. */
@@ -1104,7 +1098,7 @@ private fun homeSubtitle(state: PanoramaState): String? {
 }
 
 @Composable
-private fun PeakList(state: PanoramaState, modifier: Modifier, bottomSpace: Dp, onPeak: (PeakView) -> Unit) {
+private fun PeakList(state: PanoramaState, modifier: Modifier, bottomSpace: Dp, onOnline: () -> Unit, onPeak: (PeakView) -> Unit) {
     val strings = rememberTrailStrings()
     val simple = state.preferences.simpleMode
     val peaks = if (simple) state.scene?.peaks.orEmpty().simplePeakList()
@@ -1119,7 +1113,9 @@ private fun PeakList(state: PanoramaState, modifier: Modifier, bottomSpace: Dp, 
                 // Same reason Home gives when the view can't be worked out from here.
                 else if (state.spotProblem == SpotProblem.OUTSIDE_AREA) strings(Str.outside_area, state.activePack?.name.orEmpty())
                 else if (state.spotProblem != null) strings(Str.there_s_no_map_data_for_this_spot_choose_a_spot_inside_the_hiking_area)
-                else strings(if (simple) Str.no_peaks_in_view_from_this_spot else Str.no_peaks_found_from_this_spot))
+                else strings(if (simple) Str.no_peaks_in_view_from_this_spot else Str.no_peaks_found_from_this_spot),
+                // Outside every downloaded area, the same list without a download.
+                (strings(Str.online_open) to onOnline).takeIf { state.noRegion || state.spotProblem != null && !state.calculating })
         }
         itemsIndexed(peaks, key = { _, it -> it.peak.id }) { index, peak ->
             val tone = when (peak.visibility) {
@@ -1164,10 +1160,16 @@ private fun StatusPill(text: String, tone: Color) {
 }
 
 @Composable
-private fun EmptyState(text: String) {
+private fun EmptyState(text: String, action: Pair<String, () -> Unit>? = null) {
     val strings = rememberTrailStrings()
     Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surface) {
-        Text(text, Modifier.padding(TrailSpace.xl), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Column(Modifier.padding(TrailSpace.xl), verticalArrangement = Arrangement.spacedBy(TrailSpace.sm)) {
+            Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            action?.let { (label, go) ->
+                OutlinedButton(onClick = go) { Text(label) }
+                Text(strings(Str.online_shares), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
     }
 }
 
@@ -1179,7 +1181,7 @@ private fun SectionLabel(text: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun Regions(state: PanoramaState, modifier: Modifier, bottomSpace: Dp, onDownload: (CatalogRegion) -> Unit, onSelect: (RegionPack?) -> Unit, onDelete: (RegionPack) -> Unit, onAttribution: (RegionPack) -> Unit, onCancel: () -> Unit,
+private fun Regions(state: PanoramaState, modifier: Modifier, bottomSpace: Dp, onDownload: (CatalogRegion) -> Unit, onSelect: (RegionPack?) -> Unit, onDelete: (RegionPack) -> Unit, onAttribution: (RegionPack) -> Unit,
                     onDiscard: (CatalogRegion) -> Unit, onFindArea: () -> Unit, onMap: () -> Unit, simple: Boolean, onTrek: (CatalogRegion) -> Unit, onExtend: (RegionPack) -> Unit) {
     val strings = rememberTrailStrings()
     var query by rememberSaveable { mutableStateOf("") }
@@ -1236,14 +1238,13 @@ private fun Regions(state: PanoramaState, modifier: Modifier, bottomSpace: Dp, o
             }
         }
         LazyColumn(Modifier.weight(1f), state = listState, verticalArrangement = Arrangement.spacedBy(TrailSpace.sm), contentPadding = PaddingValues(bottom = maxOf(bottomSpace, keyboardSpace) + TrailSpace.sm)) {
-            state.importing?.let { item { ImportProgress(it, onCancel) } }
             if (catalog.isEmpty() && legacy.isEmpty()) item { EmptyState(strings(Str.no_hiking_areas_match , query)) }
             val nearbyUnavailable = here != null && words.isEmpty() && nearby == null && !covered && !flat && state.packs.none { it.id.startsWith("nearby-") }
             if (nearby != null || nearbyUnavailable) item { SectionLabel(strings(Str.near_you)) }
             nearby?.let { plan ->
                 item(key = "nearby") {
                     val downloading = state.downloadingRegionId == plan.id
-                    val saved = state.pendingDownloads.any { transfer -> plan.tiles.any { it.url == transfer.address } }
+                    val saved = state.isPaused(plan)
                     RegionCard(plan.name, listOf(strings(Str.nearby_area_subtitle), storageSize(plan.downloadBytes, strings)).joinToString(" · "),
                         if (downloading) strings(Str.downloading) else if (saved) strings(Str.paused) else strings(Str.you_are_here), MaterialTheme.colorScheme.primary, highlighted = true) {
                         when {
@@ -1295,7 +1296,7 @@ private fun Regions(state: PanoramaState, modifier: Modifier, bottomSpace: Dp, o
             }
             if (treks.isNotEmpty()) item { SectionLabel(strings(Str.treks_section)) }
             items(treks, key = { it.id }) { region ->
-                val saved = state.pendingDownloads.any { transfer -> region.tiles.any { it.url == transfer.address } }
+                val saved = state.isPaused(region)
                 val downloading = state.downloadingRegionId == region.id
                 val away = distances[region.id]?.let { if (it < 1.0) strings(Str.you_are_here) else strings(Str.distance_away, roundedDistance(it, state, strings)) }
                 RegionCard(region.name, listOfNotNull(away, trekSubtitle(region, strings)).joinToString(" · "),
@@ -1315,7 +1316,7 @@ private fun Regions(state: PanoramaState, modifier: Modifier, bottomSpace: Dp, o
                 else if (distances.isNotEmpty()) strings.quantity(Plurals.explore_area_count, available.size, available.size) + " · " + strings(Str.closest_first)
                 else strings.quantity(Plurals.explore_area_count, available.size, available.size)) }
             items(available, key = { it.id }) { region ->
-                val saved = state.pendingDownloads.any { transfer -> region.tiles.any { it.url == transfer.address } }
+                val saved = state.isPaused(region)
                 val downloading = state.downloadingRegionId == region.id
                 // Two lines: name, then distance · country · download size. The description is still searched.
                 val away = distances[region.id]?.let { if (it < 1.0) strings(Str.you_are_here) else strings(Str.distance_away, roundedDistance(it, state, strings)) }
@@ -1425,7 +1426,7 @@ private fun SettingsDialog(state: PanoramaState, model: PanoramaViewModel, onTut
                     }
                 }
             }
-            SettingsGroup { OnlineChoice(prefs.onlineMode, { model.updatePreferences(prefs.copy(onlineMode = it)) }, Modifier.padding(TrailSpace.card)) }
+            SettingsGroup { OnlineChoice(prefs.onlineMode && !prefs.demoMode, { if (it) model.goOnline() else model.goOffline() }, Modifier.padding(TrailSpace.card)) }
             SectionLabel(strings(Str.display))
             SettingsGroup {
                 Column(Modifier.padding(TrailSpace.card), verticalArrangement = Arrangement.spacedBy(TrailSpace.sm)) {
@@ -1556,7 +1557,9 @@ internal fun currentPlace(state: PanoramaState, strings: TrailStrings): String {
     // Not following the phone's location: the view is from the area's own spot (or one picked on the map), so name that
     // area, not where the phone last was.
     if (!state.followingGps) {
-        val area = state.activePack?.name ?: if (state.isOnline) state.spotName ?: strings(Str.online_view) else return strings(Str.location_off)
+        // Bare coordinates fill the line on their own.
+        if (state.isOnline && state.spotName == null) return chosenPlace(state, strings) ?: strings(Str.online_view)
+        val area = state.activePack?.name ?: state.spotName ?: return strings(Str.location_off)
         return state.scene?.observer?.groundHeightM?.let { strings(Str.place_with_height, area, height(it, state, strings)) } ?: area
     }
     val fix = state.gpsFix ?: return strings(Str.finding_your_location)
@@ -1572,7 +1575,7 @@ internal fun currentPlace(state: PanoramaState, strings: TrailStrings): String {
  */
 internal fun shareDetails(state: PanoramaState, strings: TrailStrings, second: String): Pair<String, String> {
     val located = state.isDemo || state.followingGps && state.gpsFix != null
-    val place = if (located) currentPlace(state, strings) else state.activePack?.let { currentPlace(state.copy(followingGps = false), strings) }
+    val place = if (located) currentPlace(state, strings) else if (state.activePack != null || chosenPlace(state, strings) != null) currentPlace(state.copy(followingGps = false), strings) else null
     return if (place != null) place to second else second to ""
 }
 /**

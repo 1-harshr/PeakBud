@@ -48,6 +48,9 @@ fun handleBackgroundTransferEvents(identifier: String, done: () -> Unit) {
 @OptIn(ExperimentalForeignApi::class, BetaInteropApi::class)
 private object BackgroundTransfers : SystemTransfers {
     const val IDENTIFIER = "com.harsh.peakbud.transfers"
+    private const val POLL_S = 0.2
+    /** As long as the app's own downloads wait for a server that doesn't answer. */
+    private const val STALLED_S = 30.0
 
     private class Entry(val target: Path, val maxBytes: Long) {
         @kotlin.concurrent.Volatile var result: TransferResult? = null
@@ -61,6 +64,8 @@ private object BackgroundTransfers : SystemTransfers {
     private val lock = Lock()
     private val entries = HashMap<String, Entry>()
     private var wakeDone: (() -> Unit)? = null
+    /** Bytes received by all transfers together: the system decides their order, so a waiting one isn't stuck while others move. */
+    @kotlin.concurrent.Volatile private var activity = 0L
 
     private val delegate = Delegate()
     private val session: NSURLSession by lazy {
@@ -125,6 +130,8 @@ private object BackgroundTransfers : SystemTransfers {
         session
         val entry = lock.withLock { entries[address] } ?: return TransferResult.Unknown
         var reported = -1L
+        // Counted in rounds, not by the clock, so time the app spent suspended isn't taken for a lost connection.
+        var idle = 0; var seen = activity
         while (true) {
             checkpoint()
             // Saved already (also by a transfer an earlier launch queued): done, whatever the bookkeeping says.
@@ -135,7 +142,9 @@ private object BackgroundTransfers : SystemTransfers {
                 return result
             }
             if (entry.received != reported) { reported = entry.received; progress(entry.received, entry.expected) }
-            NSThread.sleepForTimeInterval(0.2)
+            if (activity != seen) { seen = activity; idle = 0 }
+            else if (++idle * POLL_S >= STALLED_S) { cancel(address); return TransferResult.Stalled }
+            NSThread.sleepForTimeInterval(POLL_S)
         }
     }
 
@@ -148,8 +157,13 @@ private object BackgroundTransfers : SystemTransfers {
     private fun entryFor(task: NSURLSessionTask): Entry? {
         val (address, described) = describe(task) ?: return null
         return lock.withLock {
-            entries[address]?.takeIf { it.taskId == task.taskIdentifier }
-                ?: described.also { it.task = task; it.taskId = task.taskIdentifier; entries[address] = it }
+            val known = entries[address]
+            when {
+                known?.taskId == task.taskIdentifier -> known
+                // A late word from a cancelled transfer must not take the place of the one started since.
+                known != null -> described
+                else -> described.also { it.task = task; it.taskId = task.taskIdentifier; entries[address] = it }
+            }
         }
     }
 
@@ -158,6 +172,7 @@ private object BackgroundTransfers : SystemTransfers {
                                 totalBytesWritten: Long, totalBytesExpectedToWrite: Long) {
             val entry = entryFor(downloadTask) ?: return
             entry.received = totalBytesWritten
+            activity += didWriteData
             entry.expected = totalBytesExpectedToWrite.takeIf { it > 0 }
             if (totalBytesWritten > entry.maxBytes || totalBytesExpectedToWrite > entry.maxBytes) downloadTask.cancel()
         }

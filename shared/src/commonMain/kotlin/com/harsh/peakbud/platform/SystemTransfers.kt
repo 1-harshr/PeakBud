@@ -10,6 +10,8 @@ sealed interface TransferResult {
     data class Refused(val status: Int) : TransferResult
     /** Not handed to the system, or it failed on the way: download it directly instead. */
     data object Unknown : TransferResult
+    /** Nothing has arrived for a while: there is no usable connection. The system would wait for one for hours. */
+    data object Stalled : TransferResult
 }
 
 /**

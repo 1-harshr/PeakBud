@@ -5,6 +5,8 @@ import com.harsh.peakbud.core.model.GeoPoint
 import com.harsh.peakbud.core.model.Peak
 import com.harsh.peakbud.data.peaks.SAME_NAME_M
 import com.harsh.peakbud.data.peaks.SAME_SUMMIT_M
+import com.harsh.peakbud.data.peaks.SPELLING_MIN
+import com.harsh.peakbud.data.peaks.spellingKey
 import com.harsh.peakbud.data.regions.CatalogRegion
 import com.harsh.peakbud.data.regions.PackKind
 import com.harsh.peakbud.data.regions.RegionPack
@@ -51,6 +53,8 @@ object SpotSearch {
     const val MAX_SUGGESTIONS = 7
     /** Peaks are suggested from this many characters; one letter would match most of the world list. */
     const val PEAK_MIN_LENGTH = 2
+    /** Rank of a name found in another spelling: as good as one that contains the query somewhere. */
+    private const val RESPELLED = 3
 
     /**
      * Lower case, accents and marks removed ("Bandarpūnch" → "bandarpunch", "Großglockner" → "grossglockner"), and every run
@@ -106,6 +110,14 @@ object SpotSearch {
         val bare = if (bareQuery == query || bareName != name) rank(bareName, bareQuery) else if (bareName == bareQuery) 0 else null
         return listOfNotNull(rank(name, query), bare).minOrNull()
     }
+
+    /**
+     * Whether [name] is [query] (or starts with it) in another spelling ([spellingKey]): "Machapuchare" for "Machhapuchhre".
+     * For when nothing matches as typed; both as people write them.
+     */
+    fun spelledLike(name: String, query: String): Boolean = respelling(query)?.let { spellingKey(name).startsWith(it) } == true
+    /** What a name must start with to be [query] in another spelling; null when the query says too little. */
+    private fun respelling(query: String): String? = spellingKey(query).takeIf { key -> key.count { it.isLetter() } >= SPELLING_MIN }
 
     /** Coordinates a user typed, with an optional ground height in metres. */
     data class Coordinates(val point: GeoPoint, val groundM: Double? = null)
@@ -191,12 +203,14 @@ object SpotSearch {
 
     /**
      * Peaks whose names match [query], best first: closer matches, then peaks in a downloaded area, then higher ones,
-     * then nearer ones. The same summit listed by several packs or by the world list comes back once.
+     * then nearer ones. The same summit listed by several packs or by the world list comes back once. When no name
+     * matches as typed, other spellings of it do ([spelledLike]).
      */
     fun peaks(query: String, entries: List<Entry>, packs: List<RegionPack>, from: GeoPoint, limit: Int = MAX_PEAKS): List<PeakHit> {
         val q = fold(query)
         if (q.isEmpty()) return emptyList()
         val matches = entries.mapNotNull { entry -> peakRank(entry.folded, q, entry.bare)?.let { entry to it } }
+            .ifEmpty { respelling(query)?.let { key -> entries.filter { spellingKey(it.peak.name).startsWith(key) }.map { it to RESPELLED } }.orEmpty() }
         // Pack records before world records, so a local name and height win over the world list's.
         val ordered = matches.sortedWith(compareBy({ it.second }, { if (it.first.packKey == null) 1 else 0 }))
         val kept = ArrayList<Pair<Entry, Int>>()
@@ -239,6 +253,20 @@ object SpotSearch {
     }
 
     /**
+     * Treks (by name) and their stops from the app's catalogue as places to look from, closest matches first: map
+     * services know few of either ("Everest Base Camp", "Roopkund trek"). For online mode, which needs no download there.
+     */
+    fun trekPlaces(query: String, catalog: List<CatalogRegion>, limit: Int = 3): List<AreaPlace> {
+        val q = fold(query)
+        if (q.length < PLACE_MIN_LENGTH) return emptyList()
+        return catalog.flatMap { region ->
+            val trek = region.trek ?: return@flatMap emptyList()
+            val whole = rank(fold(region.name), q)?.let { it to AreaPlace(region.name, trek.area, region.viewpoint) }
+            listOfNotNull(whole) + trek.stops.mapNotNull { stop -> rank(fold(stop.name), q)?.let { it to AreaPlace(stop.name, region.name, stop.point) } }
+        }.filter { it.first <= 2 }.sortedBy { it.first }.map { it.second }.distinctBy { fold(it.name) }.take(limit)
+    }
+
+    /**
      * The downloaded area to stand at [point] in: [active] when it can, otherwise the first that can; null when none can.
      */
     fun standingArea(point: GeoPoint, packs: List<RegionPack>, active: RegionPack?): RegionPack? =
@@ -271,17 +299,21 @@ object SpotSearch {
     }
 
     /**
-     * The dropdown in online mode: coordinates, then [peaks] and [places] found online, mixed by how well their names match
-     * (a peak wins a tie). Peaks that only resemble the query are left out, and so are places repeating a listed peak.
+     * The dropdown in online mode: coordinates, then [peaks] and [places] found online with [treks] ([trekPlaces]), mixed by
+     * how well their names match (a peak wins a tie, then a trek). Peaks that only resemble the query are left out, unless
+     * they are it in another spelling, and so are places repeating a listed peak or trek stop.
      */
-    fun onlineSuggestions(query: String, coordinates: Coordinates?, peaks: List<AreaPlace>, places: List<AreaPlace>, limit: Int = MAX_SUGGESTIONS): List<Suggestion> {
+    fun onlineSuggestions(query: String, coordinates: Coordinates?, peaks: List<AreaPlace>, places: List<AreaPlace>, limit: Int = MAX_SUGGESTIONS,
+                          treks: List<AreaPlace> = emptyList()): List<Suggestion> {
         if (coordinates != null) return listOf(Suggestion.Spot(coordinates))
         val q = fold(query)
-        val summits = peaks.mapNotNull { peak -> peakRank(fold(peak.name), q)?.let { it to Suggestion.Place(peak, summit = true) } }.take(MAX_PEAKS)
-        val others = places.filter { place -> summits.none { (_, peak) ->
-            val d = Geography.distance(peak.place.point, place.point)
-            d <= SAME_SUMMIT_M || d <= SAME_NAME_M && fold(peak.place.name) == fold(place.name)
-        } }.map { (rank(fold(it.name), q) ?: 4) to Suggestion.Place(it) }
+        val summits = peaks.mapNotNull { peak -> (peakRank(fold(peak.name), q) ?: RESPELLED.takeIf { spelledLike(peak.name, query) })?.let { it to Suggestion.Place(peak, summit = true) } }.take(MAX_PEAKS)
+        fun repeats(known: AreaPlace, place: AreaPlace): Boolean {
+            val d = Geography.distance(known.point, place.point)
+            return d <= SAME_SUMMIT_M || d <= SAME_NAME_M && fold(known.name) == fold(place.name)
+        }
+        val routes = treks.filter { trek -> summits.none { (_, peak) -> fold(peak.place.name) == fold(trek.name) && repeats(peak.place, trek) } }
+        val others = (routes + places.filter { place -> summits.none { (_, peak) -> repeats(peak.place, place) } && routes.none { repeats(it, place) } }).map { (rank(fold(it.name), q) ?: 4) to Suggestion.Place(it) }
         // At least two places keep their rows, as in [suggestions].
         val kept = summits.take(maxOf(0, limit - minOf(2, others.size)))
         return (kept + others.take(limit - kept.size)).sortedBy { it.first }.map { it.second }

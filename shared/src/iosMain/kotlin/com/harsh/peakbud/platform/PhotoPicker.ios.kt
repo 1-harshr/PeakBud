@@ -71,7 +71,7 @@ actual fun rememberPhotoPicker(onPicked: (suspend () -> PickedPhoto?) -> Unit): 
 }
 
 @Composable
-actual fun rememberPhotoPlaceAccess(onResult: (Boolean) -> Unit): () -> Unit = { onResult(true) }
+actual fun rememberPhotoPlaceAccess(onResult: (PhotoPlaceAccess) -> Unit): () -> Unit = { onResult(PhotoPlaceAccess.ALLOWED) }
 
 private class PickerDelegate(private val onPicked: (suspend () -> PickedPhoto?) -> Unit) : NSObject(), PHPickerViewControllerDelegateProtocol {
     override fun picker(picker: PHPickerViewController, didFinishPicking: List<*>) {

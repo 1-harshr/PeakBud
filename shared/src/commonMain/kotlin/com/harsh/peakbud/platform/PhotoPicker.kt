@@ -25,12 +25,16 @@ class PickedPhoto(val image: ImageBitmap, val tags: PhotoTags, val placeHidden: 
 @Composable
 expect fun rememberPhotoPicker(onPicked: (suspend () -> PickedPhoto?) -> Unit): () -> Unit
 
+/** Whether the place saved in picked photos may be read. [BLOCKED]: refused, and only the app's system settings can change that. */
+enum class PhotoPlaceAccess { ALLOWED, REFUSED, BLOCKED }
+
 /**
- * Asks to be given the place saved in picked photos when the returned function is called; [onResult] receives the answer.
- * Android only: iOS hands it over with the photo, unless the person leaves it out in the picker.
+ * Asks to be given the place saved in picked photos when the returned function is called; [onResult] receives the answer,
+ * and once more if it is allowed in the system's settings later. Android only: iOS hands it over with the photo, unless
+ * the person leaves it out in the picker.
  */
 @Composable
-expect fun rememberPhotoPlaceAccess(onResult: (Boolean) -> Unit): () -> Unit
+expect fun rememberPhotoPlaceAccess(onResult: (PhotoPlaceAccess) -> Unit): () -> Unit
 
 /** Milliseconds since 1970 for this wall-clock time in the phone's own time zone, so formatting it shows the same time. */
 expect fun localEpochMs(year: Int, month: Int, day: Int, hour: Int, minute: Int): Long

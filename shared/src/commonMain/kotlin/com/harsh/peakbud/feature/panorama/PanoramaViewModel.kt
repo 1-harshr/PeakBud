@@ -16,6 +16,7 @@ import com.harsh.peakbud.data.regions.*
 import com.harsh.peakbud.data.settings.*
 import com.harsh.peakbud.data.terrain.*
 import com.harsh.peakbud.data.download.RegionDownloader
+import com.harsh.peakbud.data.download.PausedDownloads
 import com.harsh.peakbud.data.download.PendingDownload
 import com.harsh.peakbud.data.download.ActiveDownload
 import com.harsh.peakbud.data.download.ActiveDownloadRecord
@@ -46,6 +47,8 @@ data class PanoramaState(
     val catalog: List<CatalogRegion> = emptyList(),
     val downloadingRegionId: String? = null,
     val pendingDownloads: List<PendingDownload> = emptyList(),
+    /** Catalogue areas whose download stopped part-way ([PausedDownloads]). */
+    val pausedDownloads: Map<String, Boolean> = emptyMap(),
     val activePack: RegionPack? = null,
     val point: GeoPoint = DemoTerrain.VIEWPOINT,
     val groundOverrideM: Double? = null,
@@ -62,7 +65,12 @@ data class PanoramaState(
     val cameraPose: CameraPose? = null,
     val poseReliable: Boolean = false,
     val compassStatus: String? = null,
+    /** What the running download is doing, in words; null while none runs. */
     val importing: String? = null,
+    /** How much of it is here, in percent; null while that can't be said. */
+    val importPercent: Int? = null,
+    /** Cancel was tapped and the download is winding up. */
+    val cancelling: Boolean = false,
     val preferences: Preferences = Preferences(),
     /** Manual label offset in degrees, set with Nudge labels. */
     val labelTrim: Double = 0.0,
@@ -107,6 +115,8 @@ data class PanoramaState(
     /** Fictional terrain is shown only while demo mode is switched on in Settings. */
     val isDemo: Boolean get() = activePack == null && preferences.demoMode
     /** Terrain is streamed for wherever [point] is, instead of read from a downloaded area. */
+    /** Whether [region]'s own download stopped part-way and can be resumed. */
+    fun isPaused(region: CatalogRegion): Boolean = region.id in pausedDownloads && region.tiles.any { tile -> pendingDownloads.any { it.address == tile.url } }
     val isOnline: Boolean get() = activePack == null && preferences.onlineMode && !preferences.demoMode
     /** Nothing to show: no region selected, and neither demo nor online mode is on. */
     val noRegion: Boolean get() = activePack == null && !preferences.demoMode && !preferences.onlineMode
@@ -130,16 +140,17 @@ data class Toast(val text: String, val id: Long, /** Something finished (a check
     }
 }
 
-/** [download] stopped before it finished: in an earlier run of the app ([closed]), or while the app was in the background. */
-data class InterruptedDownload(val download: ActiveDownload, val closed: Boolean)
+/** [download] stopped before it finished; the bar at the top says why and offers to carry on. */
+data class InterruptedDownload(val download: ActiveDownload, val reason: StopReason)
+enum class StopReason { /** In an earlier run of the app. */ CLOSED, /** The system withdrew the app's time in the background. */ BACKGROUND, CONNECTION, OTHER }
 
 /** Downloads running in this process, across view models (a second window gets its own), so one never sees another's as interrupted. */
 private object RunningDownloads { var count = 0 }
 
 /** How long online mode waits before trying again after finding no connection. */
 private const val ONLINE_RETRY_MS = 15_000L
-/** Waits before asking for missing peak names again. */
-private val NAME_RETRIES_MS = listOf(20_000L, 60_000L, 180_000L)
+/** Waits before asking for missing peak names or terrain again. */
+private val MISSING_RETRIES_MS = listOf(20_000L, 60_000L, 180_000L)
 
 private class SpotException(val problem: SpotProblem) : IllegalArgumentException(problem.name)
 
@@ -175,6 +186,7 @@ class PanoramaViewModel(
     private var importJob: Job? = null
     /** What the running download is, on disk, so the next launch can offer it again if the app is killed mid-way. */
     private val activeRecord = ActiveDownloadRecord(platform.storageDir.resolve("active-download.json"))
+    private val pausedRecord = PausedDownloads(platform.storageDir.resolve("paused-downloads.json"))
     /** The running download's background allowance, which also shows its progress in a notification on Android. */
     private var work: BackgroundWork? = null
     /** Set by [cancelImport]: a download cancelled by the person is forgotten, one cancelled by the app closing is not. */
@@ -194,6 +206,9 @@ class PanoramaViewModel(
     @kotlin.concurrent.Volatile private var viewKeys = emptySet<String>()
     /** Starting location following on its own: once at launch and on a later grant, never per screen rebuild. */
     private val locationStart = LocationStart()
+    /** A spot to look at online once online mode is on ([lookOnline]). */
+    private class OnlineSpot(val point: GeoPoint, val groundM: Double?, val summit: Boolean, val name: String?)
+    private var onlineSpot: OnlineSpot? = null
     /** Keys of the areas opened this session, most recent last; deleting the open area falls back to these. */
     private val recentAreas = mutableListOf<String>()
     private fun rememberOpened(pack: RegionPack) { recentAreas.remove(pack.key); recentAreas.add(pack.key) }
@@ -218,16 +233,19 @@ class PanoramaViewModel(
                     if (!previous.demoMode && value.demoMode) {
                         (mutable.value.activePack ?: areaBeforeOnline)?.let { areaBeforeDemo = it }
                         areaBeforeOnline = null
+                        locationStart.spotChosen = false
                         calculation?.cancel()
                         alignment.reset()
-                        mutable.update { it.copy(activePack = null, point = DemoTerrain.VIEWPOINT, heading = 350.0, groundOverrideM = null, followingGps = false,
+                        mutable.update { it.copy(activePack = null, point = DemoTerrain.VIEWPOINT, heading = 350.0, groundOverrideM = null, followingGps = false, spotName = null,
                             followingCompass = false, cameraPose = null, gpsStatus = null, message = null, focusedPeakId = null, switchedFrom = null, farOffer = null) }
                     }
                     // At launch the first read arrives before the saved area is known; the launch block below handles that.
-                    if (!previous.onlineMode && value.onlineMode && mutable.value.initialized) enterOnline()
+                    // Online mode stays chosen under Demo mode, so leaving Demo mode comes back to it.
+                    val leftDemo = previous.demoMode && !value.demoMode
+                    if (value.onlineMode && !value.demoMode && (!previous.onlineMode || leftDemo) && mutable.value.initialized) enterOnline()
                     val restore = when {
                         value.onlineMode -> null
-                        previous.demoMode && !value.demoMode -> areaBeforeDemo.also { areaBeforeDemo = null }
+                        leftDemo -> areaBeforeDemo.also { areaBeforeDemo = null }
                         previous.onlineMode && !value.demoMode -> areaBeforeOnline.also { areaBeforeOnline = null }
                         else -> null
                     }
@@ -243,6 +261,8 @@ class PanoramaViewModel(
                         calculation?.cancel()
                         recalculateOnline(mutable.value, keepScene = true)
                     }
+                    if (leftDemo && !value.onlineMode && mutable.value.followAfterDemo(restore != null, locationStart.spotChosen) &&
+                        platform.hasPermission(AppPermission.LOCATION)) startGps()
                 }
         }
         viewModelScope.launch {
@@ -257,7 +277,9 @@ class PanoramaViewModel(
                 if (changed) mutable.update { it.copy(catalog = RegionCatalog.merge(bundled, published.regions())) }
             }
             refreshDownloads()
+            mutable.update { it.copy(pausedDownloads = pausedRecord.read()) }
             offerInterruptedDownload(packs)
+            clearLeftovers()
             val selected = runCatching { settings.selectedRegion.first() }.getOrNull()
             val saved = packs.firstOrNull { it.key == selected && it.kind == PackKind.AREA }
             // Opened in Demo mode: keep the saved area for when Demo mode is switched off.
@@ -277,16 +299,26 @@ class PanoramaViewModel(
         areaBeforeDemo = null
         calculation?.cancel()
         alignment.reset()
+        val chosen = onlineSpot
+        onlineSpot = null
+        if (chosen != null) {
+            mutable.update { it.copy(activePack = null, message = null, focusedPeakId = null, switchedFrom = null, farOffer = null) }
+            standAt(chosen.point, chosen.groundM, chosen.summit, chosen.name)
+            return
+        }
         val here = input.gpsFix?.point
         mutable.update { it.copy(activePack = null, point = if (it.followingGps && here != null) here else it.point,
-            spotName = input.activePack?.name.takeIf { !input.followingGps }, message = null, focusedPeakId = null, switchedFrom = null, farOffer = null) }
+            spotName = (input.spotName ?: input.activePack?.name).takeIf { !input.followingGps }, message = null, focusedPeakId = null, switchedFrom = null, farOffer = null) }
         if (!input.followingGps && input.point == DemoTerrain.VIEWPOINT) {
             if (platform.hasPermission(AppPermission.LOCATION)) startGps() else locationDenied()
         }
     }
 
-    /** The view in online mode: each stage of [OnlineView.load] is worked out and shown, replacing the coarser one before. */
-    private fun recalculateOnline(input: PanoramaState, keepScene: Boolean = false) {
+    /**
+     * The view in online mode: each stage of [OnlineView.load] is worked out and shown, replacing the coarser one before.
+     * [again]: only what was missing from the view on screen is asked for.
+     */
+    private fun recalculateOnline(input: PanoramaState, keepScene: Boolean = false, again: Boolean = false) {
         // No spot yet (the state starts at the demo viewpoint): wait for a fix or a chosen spot rather than load Nepal.
         if (input.point == DemoTerrain.VIEWPOINT) {
             mutable.update { it.copy(calculating = false, scene = null, message = null, spotProblem = null, viewTiles = emptySet(), viewRangeM = null, onlineProgress = null,
@@ -297,26 +329,25 @@ class PanoramaViewModel(
             mutable.update { it.copy(calculating = true, scene = it.scene.takeIf { keepScene }, message = null, spotProblem = null, viewTiles = emptySet(),
                 viewRangeM = it.viewRangeM.takeIf { keepScene }, onlineProgress = null, onlineNames = null, onlineUnreachable = false) }
             val load = currentCoroutineContext()
-            var lastNames: OnlineView.Names? = null
-            var nameRetries = 0
+            var retries = 0
             while (true) try {
-                online.load(input.point, input.preferences.phoneHeightM, input.groundOverrideM,
+                val complete = online.load(input.point, input.preferences.phoneHeightM, input.groundOverrideM,
                     progress = { value -> viewModelScope.launch { if (load.isActive) mutable.update { it.copy(onlineProgress = value) } } },
-                    naming = { value -> lastNames = value; viewModelScope.launch { if (load.isActive) mutable.update { it.copy(onlineNames = value) } } },
-                    maxM = input.preferences.onlineRangeKm.takeIf { it > 0 }?.let { it * 1_000.0 } ?: Double.POSITIVE_INFINITY) { stage ->
+                    naming = { value -> viewModelScope.launch { if (load.isActive) mutable.update { it.copy(onlineNames = value) } } },
+                    maxM = input.preferences.onlineRangeKm.takeIf { it > 0 }?.let { it * 1_000.0 } ?: Double.POSITIVE_INFINITY,
+                    again = again || retries > 0) { stage ->
                     val context = currentCoroutineContext()
                     val scene = onlineScene(stage, input.point, input.preferences.phoneHeightM, if (input.followingGps) gpsAccuracyM else 0.0)
                     withContext(Dispatchers.Main) {
                         context.ensureActive()
                         mutable.update { it.copy(scene = scene, viewRangeM = stage.settings.radiusM, onlineUnreachable = false,
-                            message = if (stage.final && stage.missingTiles > 0) strings(Str.online_partial) else it.message) }
+                            message = if (stage.final && stage.missingTiles > 0 && retries == 0) strings(Str.online_partial) else it.message) }
                     }
                 }
                 mutable.update { it.copy(calculating = false, onlineProgress = null) }
-                // Names still missing: ask again now and then, with growing waits, behind the Retry button.
-                val names = lastNames
-                if (names != OnlineView.Names.MISSING && names != OnlineView.Names.SOME_MISSING || nameRetries >= NAME_RETRIES_MS.size) break
-                delay(NAME_RETRIES_MS[nameRetries++])
+                // Names or terrain still missing: ask again now and then, with growing waits, behind the Retry button.
+                if (complete || retries >= MISSING_RETRIES_MS.size) break
+                delay(MISSING_RETRIES_MS[retries++])
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (error: Exception) {
                 ensureActive()
@@ -337,12 +368,18 @@ class PanoramaViewModel(
         if (!input.isOnline) return
         if (input.scene == null) { recalculate(); return }
         calculation?.cancel()
-        recalculateOnline(input, keepScene = true)
+        recalculateOnline(input, keepScene = true, again = true)
     }
 
     /** Leaves online mode; the area that was open before comes back. */
     fun goOffline() = updatePreferences(mutable.value.preferences.copy(onlineMode = false))
-    fun goOnline() = updatePreferences(mutable.value.preferences.copy(onlineMode = true))
+    fun goOnline() = updatePreferences(mutable.value.preferences.copy(onlineMode = true, demoMode = false))
+    /** Looks from [point] online, switching to online mode first: the way in for a spot no download covers. */
+    fun lookOnline(point: GeoPoint, groundHeight: Double?, summit: Boolean, name: String?) {
+        if (mutable.value.isOnline) { standAt(point, groundHeight, summit, name); return }
+        onlineSpot = OnlineSpot(point, groundHeight, summit, name)
+        goOnline()
+    }
 
     fun recalculate() {
         alignment.reset()
@@ -424,7 +461,7 @@ class PanoramaViewModel(
                 val world = worldPeaks?.within(box).orEmpty().filter { peak ->
                     HgtTerrain.tileName(kotlin.math.floor(peak.point.latitude).toInt(), kotlin.math.floor(peak.point.longitude).toInt()) in view.tiles
                 }
-                mergePeaks(local, world)
+                mergePeaks(withoutRespelled(local), world)
             }
             // The area's own radius is fully covered; borrowed terrain extends the view only where it reaches.
             val radius = view?.radiusM ?: 50_000.0
@@ -446,17 +483,22 @@ class PanoramaViewModel(
      * else, and always in online mode, the view comes from the internet and nothing has to be downloaded first.
      */
     val photos = PhotoLabeler(viewModelScope, object : PhotoTerrain {
-        override suspend fun view(point: GeoPoint, ground: (Double) -> Double?, naming: (OnlineView.Names) -> Unit, show: suspend (PhotoView) -> Unit) {
+        private fun area(point: GeoPoint) = mutable.value.let { SpotSearch.standingArea(point, it.packs, it.activePack) }
+        override fun online(point: GeoPoint) = mutable.value.isOnline || area(point) == null
+        override suspend fun placeName(point: GeoPoint) = platform.placeName(point)
+        override suspend fun view(point: GeoPoint, again: Boolean, ground: (Double) -> Double?, naming: (OnlineView.Names) -> Unit, show: suspend (PhotoView) -> Unit) {
             val input = mutable.value
-            val pack = SpotSearch.standingArea(point, input.packs, input.activePack)
+            val pack = area(point)
             if (pack != null && !input.isOnline) { downloaded(pack, point, input, ground, show); return }
+            var retries = 0
             try {
-                online.load(point, input.preferences.phoneHeightM, null, progress = {}, naming = naming, raise = ground) { stage ->
-                    val scene = onlineScene(stage, point, input.preferences.phoneHeightM, 0.0)
-                    show(PhotoView(scene) { heading, halfWidth, checkpoint ->
-                        AlignmentHorizon.sector(scene.observer, stage.terrain, heading, halfWidth, stage.settings.radiusM, .2, checkpoint = checkpoint)
-                    })
-                }
+                // As on Home, what is missing is asked for again now and then.
+                while (!online.load(point, input.preferences.phoneHeightM, null, progress = {}, naming = naming, raise = ground, again = again || retries > 0) { stage ->
+                        val scene = onlineScene(stage, point, input.preferences.phoneHeightM, 0.0)
+                        show(PhotoView(scene, final = stage.final) { heading, halfWidth, checkpoint ->
+                            AlignmentHorizon.sector(scene.observer, stage.terrain, heading, halfWidth, stage.settings.radiusM, .2, checkpoint = checkpoint)
+                        })
+                    } && retries < MISSING_RETRIES_MS.size) delay(MISSING_RETRIES_MS[retries++])
             } catch (unavailable: OnlineUnavailableException) {
                 if (pack == null) throw unavailable
                 naming(OnlineView.Names.LOADED)
@@ -465,7 +507,8 @@ class PanoramaViewModel(
         }
         private suspend fun downloaded(pack: RegionPack, point: GeoPoint, input: PanoramaState, ground: (Double) -> Double?, show: suspend (PhotoView) -> Unit) {
             val scene = withContext(Dispatchers.IO) { calculateScene(pack, point, input, ground, 0.0) }
-            show(PhotoView(scene, pack.name) { heading, halfWidth, checkpoint ->
+            // The area's name says where the photo was taken only around the spots it is named for, not everywhere it has terrain.
+            show(PhotoView(scene, pack.name.takeIf { pack.observerBounds.contains(point) }) { heading, halfWidth, checkpoint ->
                 terrainSector(CameraAlignmentController.Target(pack, point, scene.observer.groundHeightM, scene.observer.phoneHeightM, 60.0), heading, halfWidth, checkpoint)
             })
         }
@@ -579,14 +622,14 @@ class PanoramaViewModel(
         catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { null }
     }
 
-    /** Towns, villages and trailheads from the platform geocoder (Google on Android, Apple on iOS); empty offline or on any failure. */
-    suspend fun searchPlaces(query: String): List<AreaPlace> = try { platform.searchPlaces(query) }
-        catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { emptyList() }
+    /** Towns, villages and trailheads from the platform geocoder (Google on Android, Apple on iOS); null offline or on any failure. */
+    suspend fun searchPlaces(query: String): List<AreaPlace>? = try { platform.searchPlaces(query) }
+        catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { null }
 
-    /** OpenStreetMap peaks by name, for "Choose spot" in online mode; empty on any failure. */
-    suspend fun searchOnlinePeaks(query: String): List<AreaPlace> = try {
+    /** OpenStreetMap peaks by name, for "Choose spot" in online mode; null offline or on any failure. */
+    suspend fun searchOnlinePeaks(query: String): List<AreaPlace>? = try {
         withContext(Dispatchers.IO) { val context = currentCoroutineContext(); onlinePeakSearch.find(query) { context.ensureActive() } }
-    } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { emptyList() }
+    } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { null }
 
     /**
      * Stand at [point] from "Choose spot": in the active area when it covers the spot, otherwise in a downloaded area that
@@ -604,7 +647,7 @@ class PanoramaViewModel(
         }
         val pack = SpotSearch.standingArea(point, input.packs, input.activePack) ?: return false
         if (pack.key != input.activePack?.key || input.isDemo) selectRegion(pack)
-        manualViewpoint(point, groundHeight)
+        manualViewpoint(point, groundHeight, name)
         // A peak's listed point can sit on a slope below its top: move up to the high point nearby, unless the
         // spot changed meanwhile.
         if (summit) viewModelScope.launch {
@@ -613,8 +656,26 @@ class PanoramaViewModel(
                     store.viewTerrain(pack, point, mutable.value.packs, maxRadiusM = SpotSearch.SUMMIT_SEARCH_M * 2).terrain.use { SpotSearch.summitNear(it, point) }
                 }
             } catch (cancelled: CancellationException) { throw cancelled } catch (error: Exception) { Telemetry.error("summit search", error); return@launch }
-            if (top != point && mutable.value.point == point && !mutable.value.followingGps && pack.canStand(top)) manualViewpoint(top, null)
+            if (top != point && mutable.value.point == point && !mutable.value.followingGps && pack.canStand(top)) manualViewpoint(top, null, name)
         }
+        return true
+    }
+
+    /**
+     * "My current location" from "Choose spot": the view moves to the last fix at once and follows from there, in either
+     * mode. False when no downloaded area covers it, and nothing changes.
+     */
+    fun standAtMyLocation(): Boolean {
+        val input = mutable.value
+        val here = input.gpsFix?.point ?: return false
+        if (!input.isOnline) {
+            val pack = SpotSearch.standingArea(here, input.packs, input.activePack) ?: return false
+            if (pack.key != input.activePack?.key) openArea(pack, follow = true)
+        }
+        startGps()
+        lastGpsPoint = here
+        mutable.update { it.copy(point = here, groundOverrideM = null) }
+        recalculate()
         return true
     }
 
@@ -643,13 +704,10 @@ class PanoramaViewModel(
      */
     private fun openArea(pack: RegionPack?, follow: Boolean) {
         // Choosing a real area is choosing to leave the made-up one.
-        if (pack != null && mutable.value.preferences.demoMode) {
-            areaBeforeDemo = null
-            updatePreferences(mutable.value.preferences.copy(demoMode = false))
-        }
-        if (pack != null && mutable.value.preferences.onlineMode) {
-            areaBeforeOnline = null
-            updatePreferences(mutable.value.preferences.copy(onlineMode = false))
+        if (pack != null && mutable.value.preferences.let { it.demoMode || it.onlineMode }) {
+            if (mutable.value.preferences.demoMode) areaBeforeDemo = null
+            if (mutable.value.preferences.onlineMode) areaBeforeOnline = null
+            updatePreferences(mutable.value.preferences.copy(demoMode = false, onlineMode = false))
         }
         calculation?.cancel()
         alignment.reset()
@@ -821,9 +879,8 @@ class PanoramaViewModel(
     }
     fun updatePreferences(requested: Preferences) {
         val old = mutable.value.preferences
-        // Demo and online mode exclude each other: switching one on switches the other off.
-        val value = if (requested.onlineMode && !old.onlineMode) requested.copy(demoMode = false)
-            else if (requested.demoMode && !old.demoMode) requested.copy(onlineMode = false) else requested
+        // Going online leaves Demo mode; Demo mode only covers online mode, which is back when it is switched off.
+        val value = if (requested.onlineMode && !old.onlineMode) requested.copy(demoMode = false) else requested
         if (old.onlineMode != value.onlineMode) Telemetry.event("online_mode", "enabled" to value.onlineMode)
         if (old.demoMode != value.demoMode) Telemetry.event("demo_mode", "enabled" to value.demoMode)
         if (old.useFeet != value.useFeet) Telemetry.event("units", "imperial" to value.useFeet)
@@ -839,14 +896,10 @@ class PanoramaViewModel(
     /** Clears the toast [id] once it has been shown; a newer one stays. */
     fun clearToast(id: Long) { mutable.update { if (it.toast?.id == id) it.copy(toast = null) else it } }
 
-    private fun progressText(value: InstallProgress): String = when (value.stage) {
-        InstallStage.DOWNLOAD -> if (value.downloadBytes > 0) strings(Str.progress_download, value.name, value.receivedBytes / 1_048_576, value.downloadBytes / 1_048_576)
-            else strings(Str.progress_download_unknown, value.name, value.receivedBytes / 1_048_576)
-        InstallStage.REUSE_TERRAIN -> strings(Str.progress_reuse_terrain, value.current, value.total)
-        InstallStage.CHECK_TERRAIN -> strings(Str.progress_check_terrain, value.current, value.total)
-        InstallStage.PREPARE -> strings(Str.progress_prepare, value.name)
-        InstallStage.SAVE -> strings(Str.progress_save)
-        InstallStage.CHECK_FILES -> strings(Str.progress_check_files, value.current, value.total)
+    /** What [name]'s download is doing, in words: fetching, or putting together what came. */
+    private fun progressText(name: String, value: InstallProgress): String = when (value.stage) {
+        InstallStage.DOWNLOAD, InstallStage.REUSE_TERRAIN, InstallStage.CHECK_TERRAIN -> strings(Str.download_notification_title, name)
+        InstallStage.PREPARE, InstallStage.SAVE, InstallStage.CHECK_FILES -> strings(Str.progress_prepare, name)
     }
     /** Whether a download is running here or in another window of this process. */
     private val downloadBusy: Boolean get() = importJob?.isCompleted == false || RunningDownloads.count > 0
@@ -854,49 +907,55 @@ class PanoramaViewModel(
     private fun beginWork(name: String): BackgroundWork = platform.beginBackgroundWork(
         BackgroundWorkText(strings(Str.download_notification_title, name), strings(Str.download_notification_channel)))
 
-    /** The progress line, on screen and in the download notification. */
-    private fun showProgress(text: String) {
-        mutable.update { it.copy(importing = text) }
-        work?.update(text)
+    /** Progress of [name]'s download, on screen and in the download notification. Never goes back, whichever file is looked at. */
+    private fun showProgress(name: String, value: InstallProgress) {
+        if (userCancelled) return
+        val text = progressText(name, value)
+        val shown = mutable.value
+        val percent = value.fraction?.let { maxOf((it * 100).toInt(), shown.importPercent ?: 0) }
+        if (text == shown.importing && percent == shown.importPercent) return
+        mutable.update { it.copy(importing = text, importPercent = percent) }
+        work?.update(if (percent == null) text else strings(Str.progress_percent, text, percent))
     }
 
     /**
      * Runs a user-started download as [importJob], with background protection ([BackgroundWork]) and [record] kept on
      * disk until it ends, so a kill mid-way is offered again on the next launch. [block] returns on success and throws on
-     * failure; [failed] reports the failure and gives its message. A failure after the system withdrew the background
-     * protection is shown as an interruption with Retry instead, since the connection was not the problem.
+     * failure, which [failed] reports. [shownAs] is its name inside a sentence. One that stops stays in the bar at the top with its reason and Resume, and what
+     * already arrived is kept.
      */
-    private fun startDownload(record: ActiveDownload, failed: (Exception) -> String, block: suspend () -> Unit) {
+    private fun startDownload(record: ActiveDownload, shownAs: String = record.name, failed: (Exception) -> Unit, block: suspend () -> Unit) {
         userCancelled = false
         retrying = null
-        val handle = beginWork(record.name)
+        val handle = beginWork(shownAs)
         work = handle
         RunningDownloads.count++
         // Atomic start: the finally below always runs, so the count and the background protection are always released.
         importJob = viewModelScope.launch(start = CoroutineStart.ATOMIC) {
             try {
-                showProgress(strings(Str.starting_download_of, record.name))
-                mutable.update { it.copy(message = null, interrupted = null) }
-                toast(strings(Str.download_started_toast, record.name))
-                val startedToast = toastCount
+                mutable.update { it.copy(importing = strings(Str.download_notification_title, shownAs), importPercent = null, cancelling = false, message = null, interrupted = null, toast = null) }
+                val toasts = toastCount
                 withContext(Dispatchers.IO) { runCatching { activeRecord.write(record) }.onFailure { Telemetry.error("record download", it) } }
                 block()
                 withContext(Dispatchers.IO) { activeRecord.clear() }
+                setPaused(record, false)
                 // A note from the download itself (no peak names, or how far the view now reaches) says more than "ready".
-                if (mutable.value.message == null && toastCount == startedToast) toast(strings(Str.download_ready_toast, record.name), done = true)
+                if (mutable.value.message == null && toastCount == toasts) toast(strings(Str.download_ready_toast, record.name), done = true)
             } catch (cancelled: CancellationException) {
-                // Cancelled by the person: forget it. Cancelled because the screen closed for good: keep it for the next launch.
-                if (userCancelled) withContext(NonCancellable + Dispatchers.IO) { activeRecord.clear() }
+                // Cancelled by the person: stop the transfers too. Cancelled because the screen closed for good: keep it for the next launch.
+                if (userCancelled) withContext(NonCancellable) {
+                    withContext(Dispatchers.IO) { downloader.stopQueued(); activeRecord.clear() }
+                    setPaused(record, true)
+                }
                 throw cancelled
             } catch (error: Exception) {
-                val message = failed(error)
-                if (handle.interrupted) {
-                    Telemetry.event("download_interrupted", "when" to "background")
-                    mutable.update { it.copy(importing = null, downloadingRegionId = null, interrupted = InterruptedDownload(record, closed = false)) }
-                } else {
-                    withContext(Dispatchers.IO) { activeRecord.clear() }
-                    mutable.update { it.copy(importing = null, downloadingRegionId = null, message = message) }
-                }
+                failed(error)
+                val reason = when { handle.interrupted -> StopReason.BACKGROUND; error is IOException -> StopReason.CONNECTION; else -> StopReason.OTHER }
+                Telemetry.event("download_interrupted", "when" to reason.name.lowercase())
+                // Nothing goes on arriving behind a bar that says it stopped.
+                if (!handle.interrupted) withContext(Dispatchers.IO) { downloader.stopQueued() }
+                setPaused(record, true)
+                mutable.update { it.copy(importing = null, importPercent = null, downloadingRegionId = null, interrupted = InterruptedDownload(record, reason)) }
                 refreshDownloads()
             } finally {
                 RunningDownloads.count--
@@ -904,6 +963,18 @@ class PanoramaViewModel(
                 if (work === handle) work = null
             }
         }
+    }
+
+    /** Remembers whether [download], a catalogue area, stopped part-way: its row then offers Resume, and no other area's does. */
+    private suspend fun setPaused(download: ActiveDownload, paused: Boolean) {
+        if (download is ActiveDownload.Region) setPaused(download.id, download.withFar.takeIf { paused })
+    }
+    private suspend fun setPaused(id: String, withFar: Boolean?) {
+        val before = mutable.value.pausedDownloads
+        val now = if (withFar == null) before - id else before + (id to withFar)
+        if (now == before) return
+        mutable.update { it.copy(pausedDownloads = now) }
+        withContext(Dispatchers.IO) { runCatching { pausedRecord.write(now) }.onFailure { Telemetry.error("record paused downloads", it) } }
     }
 
     /** At launch: a download recorded as running but not running in this process was cut short; offer it again. */
@@ -915,7 +986,22 @@ class PanoramaViewModel(
             activeRecord.read().also { if (it == null || it.isInstalled(packs)) activeRecord.clear() }
         }?.takeUnless { it.isInstalled(packs) } ?: return
         Telemetry.event("download_interrupted", "when" to "closed")
-        mutable.update { it.copy(interrupted = InterruptedDownload(left, closed = true)) }
+        setPaused(left, true)
+        mutable.update { it.copy(interrupted = InterruptedDownload(left, StopReason.CLOSED)) }
+    }
+
+    /** At launch: files of downloads nobody can resume any more (a cancelled far view, say) only take up space. */
+    private suspend fun clearLeftovers() {
+        val state = mutable.value
+        // Not while something may still want them: a download running, a far view to resume, or an area the catalogue doesn't list.
+        if (RunningDownloads.count > 0 || state.interrupted?.download is ActiveDownload.FarView) return
+        val paused = state.pausedDownloads.keys.map { id -> state.catalog.firstOrNull { it.id == id } ?: return }
+        val wanted = paused.flatMapTo(HashSet()) { region -> region.tiles.map { it.url } } + state.interrupted?.download?.partialAddresses().orEmpty()
+        val left = state.pendingDownloads.map { it.address }.filter { it !in wanted }
+        if (left.isEmpty()) return
+        withContext(Dispatchers.IO) { left.forEach { runCatching { downloader.discard(it) } } }
+        Telemetry.log("cleared ${left.size} files of abandoned downloads")
+        refreshDownloads()
     }
 
     /** Retry on the interrupted notice: start it again; finished transfers are reused and partial ones resume. */
@@ -927,7 +1013,7 @@ class PanoramaViewModel(
         when (val download = gone.download) {
             is ActiveDownload.Region -> {
                 val region = mutable.value.catalog.firstOrNull { it.id == download.id } ?: mutable.value.nearby?.takeIf { it.id == download.id }
-                if (region != null) downloadRegion(region) else forgetInterrupted(download, strings(Str.download_retry_unavailable, download.name))
+                if (region != null) downloadRegion(region, download.withFar) else forgetInterrupted(download, strings(Str.download_retry_unavailable, download.name))
             }
             is ActiveDownload.Area -> downloadArea(download.area)
             is ActiveDownload.FarView -> {
@@ -952,7 +1038,7 @@ class PanoramaViewModel(
         if (message != null) mutable.update { it.copy(message = message) }
         viewModelScope.launch {
             withContext(Dispatchers.IO) {
-                if (!downloadBusy) activeRecord.clear()
+                if (!downloadBusy) { activeRecord.clear(); downloader.stopQueued() }
                 download.partialAddresses().forEach { address -> runCatching { downloader.discard(address) } }
             }
             refreshDownloads()
@@ -960,26 +1046,27 @@ class PanoramaViewModel(
     }
 
     /**
-     * Transfers that were already paused before this download began and that another catalogue area ([except] aside)
+     * Transfers that were already here before this download began and that another paused area ([except] aside)
      * downloads too. Areas share 1° tiles, so finishing one must leave these in place: removing them would drop the
      * other area's paused download. Call on the IO dispatcher, before installing.
      */
     private fun sharedTransfers(except: String?, own: List<String>): (String) -> Boolean {
         // Retrying a download: the transfers it left paused itself are its own to clear.
         val paused = downloader.pending().mapTo(HashSet()) { it.address } - own.toSet()
-        val others = mutable.value.catalog.filter { it.id != except }.flatMapTo(HashSet()) { region -> region.tiles.map { it.url } }
+        val others = mutable.value.let { state -> state.catalog.filter { it.id != except && it.id in state.pausedDownloads } }.flatMapTo(HashSet()) { region -> region.tiles.map { it.url } }
         return { address -> address in paused && address in others }
     }
 
-    fun downloadRegion(region: CatalogRegion) {
+    /** Downloads [region], then, [withFar], the distant mountains in view from it. One that was paused carries on as it was asked for. */
+    fun downloadRegion(region: CatalogRegion, withFar: Boolean = mutable.value.pausedDownloads[region.id] == true) {
         if (downloadBusy) return
         val trusted = mutable.value.catalog.firstOrNull { it.id == region.id } ?: mutable.value.nearby?.takeIf { it.id == region.id } ?: return
-        val record = ActiveDownload.Region(trusted.id, trusted.name)
+        val record = ActiveDownload.Region(trusted.id, trusted.name, withFar)
+        val from = mutable.value.gpsFix?.point
         startDownload(record, failed = { error ->
             Telemetry.event("region_download_failed", "region" to trusted.id, "reason" to error::class.simpleName)
             // Network drops and full storage are normal on the trail; only unexpected failures become non-fatal reports.
             if (error !is IOException) Telemetry.error("download ${trusted.id}", error)
-            strings(Str.region_download_failed, trusted.name)
         }) {
             mutable.update { it.copy(downloadingRegionId = trusted.id) }
             Telemetry.event("region_download_start", "region" to trusted.id, "size_mb" to trusted.downloadBytes / 1_048_576)
@@ -988,27 +1075,28 @@ class PanoramaViewModel(
                 // This area's own tiles are installed with it (another area that shares one reuses the installed copy), so its
                 // leftovers are always cleared; only other areas' paused transfers are kept.
                 val keep = sharedTransfers(trusted.id, trusted.tiles.map { it.url })
-                CatalogInstaller(platform.storageDir.resolve("preparing"), store, downloader, ::catalogAsset).install(trusted, { context.ensureActive() }, keep) { progress -> showProgress(progressText(progress)) }
+                CatalogInstaller(platform.storageDir.resolve("preparing"), store, downloader, ::catalogAsset).install(trusted, { context.ensureActive() }, keep) { progress -> showProgress(trusted.name, progress) }
             }
             Telemetry.event("region_download_complete", "region" to trusted.id)
-            mutable.update { it.copy(packs = (it.packs + pack).sortedBy { p -> p.name }, importing = null, downloadingRegionId = null) }
+            mutable.update { it.copy(packs = (it.packs + pack).sortedBy { p -> p.name }, importing = null, importPercent = null, downloadingRegionId = null) }
             refreshDownloads()
             openDownloaded(pack)
         }
+        if (withFar) thenExtend(trusted.id, trusted.name) { pack -> trusted.trek?.let { planTrekFarView(pack, it) } ?: planFarView(pack, from) }
     }
     private var nearbyJob: Job? = null
     fun downloadArea(area: DownloadArea) {
         if (downloadBusy) return
         val record = ActiveDownload.Area(area)
-        startDownload(record, failed = { strings(Str.area_download_failed) }) {
+        startDownload(record, failed = { if (it !is IOException) Telemetry.error("download area", it) }) {
             val result = withContext(Dispatchers.IO) {
                 val context = currentCoroutineContext()
                 val keep = sharedTransfers(null, area.tiles.map(DownloadArea::tileUrl))
                 AreaInstaller(platform.storageDir.resolve("preparing"), store, downloader)
-                    .install(area, { context.ensureActive() }, keep) { progress -> showProgress(progressText(progress)) }
+                    .install(area, { context.ensureActive() }, keep) { progress -> showProgress(area.name, progress) }
             }
             val pack = result.pack
-            mutable.update { it.copy(packs = (it.packs + pack).sortedBy { p -> p.name }, importing = null) }
+            mutable.update { it.copy(packs = (it.packs + pack).sortedBy { p -> p.name }, importing = null, importPercent = null) }
             refreshDownloads()
             openDownloaded(pack)
             val empty = withContext(Dispatchers.IO) { store.peaks(pack).isEmpty() }
@@ -1080,8 +1168,11 @@ class PanoramaViewModel(
                         catch (cancelled: CancellationException) { throw cancelled }
                         catch (error: Exception) { Telemetry.error("peak names ${pack.id}", error); continue }
                     if (!answered) continue
-                    store.saveExtraPeaks(pack, peaks.toString())
-                    cachePeaks(pack, again = true)
+                    // The area may have been deleted while the service took its time, or the phone may be full.
+                    if (!pack.directory.isDirectory) { Telemetry.log("peak names came after ${pack.id} was deleted"); return@withContext false }
+                    try { store.saveExtraPeaks(pack, peaks.toString()); cachePeaks(pack, again = true) }
+                    catch (cancelled: CancellationException) { throw cancelled }
+                    catch (error: Exception) { if (pack.directory.isDirectory) Telemetry.error("save peak names ${pack.id}", error); return@withContext false }
                     Telemetry.log("added ${peaks.size} OpenStreetMap peak names to ${pack.id}")
                     return@withContext true
                 }
@@ -1151,20 +1242,19 @@ class PanoramaViewModel(
     /** "Extend view distance": a separate far-view pack that the active area's view borrows terrain and peaks from. */
     fun extendView(plan: FarViewPlan) {
         if (downloadBusy) return
-        val name = strings(Str.far_view_name, plan.name)
-        startDownload(ActiveDownload.FarView(plan.area.key, name), failed = { error ->
+        val name = strings(Str.far_download_inline)
+        startDownload(ActiveDownload.FarView(plan.area.key, strings(Str.far_download)), name, failed = { error ->
             Telemetry.event("far_view_failed", "reason" to error::class.simpleName)
             if (error !is IOException) Telemetry.error("far view", error)
-            strings(Str.far_view_failed)
         }) {
             Telemetry.event("far_view_start", "tiles" to plan.tiles.size)
             val result = withContext(Dispatchers.IO) {
                 val context = currentCoroutineContext()
                 AreaInstaller(platform.storageDir.resolve("preparing"), store, downloader)
-                    .installFarView(plan, { context.ensureActive() }) { progress -> showProgress(progressText(progress)) }
+                    .installFarView(plan, { context.ensureActive() }) { progress -> showProgress(name, progress) }
             }
             Telemetry.event("far_view_complete", "tiles" to plan.tiles.size)
-            mutable.update { it.copy(packs = (it.packs + result.pack).sortedBy { p -> p.name }, importing = null, farOffer = null,
+            mutable.update { it.copy(packs = (it.packs + result.pack).sortedBy { p -> p.name }, importing = null, importPercent = null, farOffer = null,
                 message = if (result.peakNamesAvailable) null else strings(Str.far_view_names_unavailable)) }
             if (result.peakNamesAvailable) toast(strings(Str.far_view_ready, wholeDistance(plan.reachM, mutable.value, strings)), done = true)
             refreshDownloads()
@@ -1207,9 +1297,7 @@ class PanoramaViewModel(
      */
     fun downloadView(view: AreaRecommendation.Result.DistantView) {
         if (downloadBusy) return
-        val point = mutable.value.gpsFix?.point
-        downloadRegion(view.plan)
-        thenExtend(view.plan.id, view.plan.name) { pack -> planFarView(pack, point) }
+        downloadRegion(view.plan, withFar = true)
     }
     /**
      * After the area download now running, its far view, planned by [plan] from the installed area. The background
@@ -1276,18 +1364,17 @@ class PanoramaViewModel(
      * stops as a far view of it (planned again from the downloaded ground, see [planTrekFarView]).
      */
     fun downloadTrek(region: CatalogRegion, withFar: Boolean) {
-        val trek = region.trek ?: return
+        if (region.trek == null) return
         if (downloadBusy) return
         Telemetry.event("trek_download_start", "region" to region.id, "far" to withFar)
-        downloadRegion(region)
-        if (withFar) thenExtend(region.id, region.name) { pack -> planTrekFarView(pack, trek) }
+        downloadRegion(region, withFar)
     }
     fun cancelImport() {
         val job = importJob ?: return
         userCancelled = true
-        mutable.update { it.copy(importing = strings(Str.cancelling)) }
+        mutable.update { it.copy(importing = strings(Str.cancelling), importPercent = null, cancelling = true) }
         job.invokeOnCompletion {
-            mutable.update { it.copy(importing = null, downloadingRegionId = null) }
+            mutable.update { it.copy(importing = null, cancelling = false, downloadingRegionId = null) }
             viewModelScope.launch { refreshDownloads() }
         }
         job.cancel()
@@ -1307,6 +1394,7 @@ class PanoramaViewModel(
             openArea(next.pack, next.follow)
         }
         recentAreas.remove(pack.key)
+        namesTried -= pack.key  // downloaded again, its names are asked for again
         if (areaBeforeDemo?.key == pack.key) areaBeforeDemo = null
         if (areaBeforeOnline?.key == pack.key) areaBeforeOnline = null
         // Deleting a far view is a clear "not now": don't offer it straight back on Home.
@@ -1334,7 +1422,11 @@ class PanoramaViewModel(
         importJob = viewModelScope.launch {
             mutable.update { it.copy(importing = strings(Str.removing_paused_download)) }
             try {
-                withContext(Dispatchers.IO) { region.tiles.forEach { downloader.discard(it.url) } }
+                // A tile another paused area shares stays for that one.
+                val shared = mutable.value.let { state -> state.catalog.filter { it.id != region.id && it.id in state.pausedDownloads } }.flatMapTo(HashSet()) { other -> other.tiles.map { it.url } }
+                withContext(Dispatchers.IO) { region.tiles.filter { it.url !in shared }.forEach { downloader.discard(it.url) } }
+                setPaused(region.id, null)
+                mutable.update { state -> state.copy(interrupted = state.interrupted?.takeUnless { (it.download as? ActiveDownload.Region)?.id == region.id }) }
                 refreshDownloads()
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (error: Exception) { Telemetry.error("discard ${region.id}", error); mutable.update { it.copy(message = strings(Str.download_discard_failed)) } }
@@ -1350,6 +1442,13 @@ class PanoramaViewModel(
  */
 internal fun standingPoint(pack: RegionPack?, state: PanoramaState): GeoPoint? =
     state.gpsFix?.point?.takeIf { pack != null && state.followingGps && pack.canStand(it) }
+
+/**
+ * Whether the real location comes back when Demo mode ends: it does when Demo mode was switched off, and not when it was
+ * left for somewhere else, a chosen spot (a map link's) or an area opened from it that doesn't hold the last fix.
+ */
+internal fun PanoramaState.followAfterDemo(areaRestored: Boolean, spotChosen: Boolean): Boolean =
+    !spotChosen && (areaRestored || activePack == null || gpsFix?.point?.let(activePack::canStand) == true)
 
 /** The camera screen and the matcher must refer to a current, tracked observer and pose. */
 internal fun PanoramaState.alignmentBlocker(hfovDeg: Double?): AlignmentProblem? = when {

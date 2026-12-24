@@ -61,16 +61,21 @@ private object SharedSessionConnector : HttpConnector {
             result.complete(Triple(bytes, response as? NSHTTPURLResponse, error?.localizedDescription))
         }
         task.resume()
-        val (bytes, response, error) = try {
-            runBlocking { withTimeout(connectTimeoutMs.toLong() + readTimeoutMs) { result.await() } }
-        } catch (_: kotlinx.coroutines.TimeoutCancellationException) { task.cancel(); throw IOException("Connection timed out") }
-        if (error != null || response == null) throw IOException(error ?: "Not an HTTP response")
         return object : HttpConnection {
-            override val responseCode: Int = response.statusCode.toInt()
-            override fun header(name: String): String? = response.allHeaderFields.entries
+            // Waited for here rather than in open(), so abort() has a connection to end.
+            private val answer: Pair<ByteArray?, NSHTTPURLResponse> by lazy {
+                val (bytes, response, error) = try {
+                    runBlocking { withTimeout(connectTimeoutMs.toLong() + readTimeoutMs) { result.await() } }
+                } catch (_: kotlinx.coroutines.TimeoutCancellationException) { abort(); throw IOException("Connection timed out") }
+                if (error != null || response == null) throw IOException(error ?: "Not an HTTP response")
+                bytes to response
+            }
+            override val responseCode: Int get() = answer.second.statusCode.toInt()
+            override fun header(name: String): String? = answer.second.allHeaderFields.entries
                 .firstOrNull { (key, _) -> (key as? String)?.equals(name, ignoreCase = true) == true }?.value as? String
-            override val body: BufferedSource = Buffer().write(bytes ?: ByteArray(0))
-            override fun close() {}
+            override val body: BufferedSource by lazy { Buffer().write(answer.first ?: ByteArray(0)) }
+            override fun abort() { task.cancel(); result.complete(Triple(null, null, "Cancelled")) }
+            override fun close() { if (!result.isCompleted) abort() }
         }
     }
 }

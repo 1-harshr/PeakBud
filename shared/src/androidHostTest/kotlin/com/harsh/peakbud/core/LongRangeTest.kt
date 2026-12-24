@@ -7,6 +7,8 @@ import com.harsh.peakbud.core.model.*
 import com.harsh.peakbud.data.peaks.SAME_NAME_M
 import com.harsh.peakbud.data.peaks.WorldPeaks
 import com.harsh.peakbud.data.peaks.mergePeaks
+import com.harsh.peakbud.data.peaks.spellingKey
+import com.harsh.peakbud.data.peaks.withoutRespelled
 import com.harsh.peakbud.data.peaks.normalizedName
 import com.harsh.peakbud.data.regions.*
 import com.harsh.peakbud.data.terrain.HgtTerrain
@@ -379,5 +381,22 @@ class LongRangeTest {
         CalculationSettings(corners)
         CalculationSettings(Horizon.limitM(Horizon.HIGHEST_GROUND_M))
         assertThrows(IllegalArgumentException::class.java) { CalculationSettings(Horizon.limitM(Horizon.HIGHEST_GROUND_M) + 1) }
+    }
+
+    @Test fun aSummitSpelledTwoWaysIsListedOnce() {
+        val fourth = peak("geonames:7302359", "Dhaulagiri IV", 28.73575, 83.31478, 7661.0)
+        val again = peak("geonames:12739451", "Dhawalāgiri\u0307\u0304 Four", 28.73539, 83.31245)
+        val fifth = peak("geonames:7302368", "Dhaulagiri V", 28.73402, 83.36207, 7618.0)
+        assertEquals("dlgr4", spellingKey(again.name))
+        // The record with a height stays, whichever comes first.
+        assertEquals(listOf(fourth, fifth), withoutRespelled(listOf(again, fourth, fifth)))
+        // Neighbours whose names only differ by number, or whose heights say they are two hills, both stay.
+        val twins = listOf(peak("a", "Annapurna II", 28.535, 84.122, 7937.0), peak("b", "Annapurna III", 28.54, 84.13, 7555.0),
+            peak("c", "Galihorn", 46.24, 8.0, 2577.0), peak("d", "Guggilihorn", 46.25, 8.01, 2351.0))
+        assertSame(twins, withoutRespelled(twins))
+        // Between the area's list and the world's, a kilometre apart.
+        val merged = mergePeaks(listOf(peak("osm", "Mīsappuli Malai", 10.045, 77.2)), listOf(peak("wikidata-Q1", "Meesapulimala", 10.055, 77.2, 2640.0)))
+        assertEquals(listOf("osm"), merged.map { it.id })
+        assertEquals(2640.0, merged.single().publishedHeightM!!, 0.0)
     }
 }

@@ -2,6 +2,7 @@ package com.harsh.peakbud.data.download
 
 import com.harsh.peakbud.data.regions.RegionStore
 import com.harsh.peakbud.platform.*
+import okio.IOException
 import okio.Path
 import okio.use
 
@@ -16,6 +17,16 @@ class RegionDownloader(
     private val http: HttpConnector = platformHttp(),
     private val transfers: SystemTransfers? = systemTransfers(),
 ) {
+    /** Handed to the system by [prefetch] in this run of the app. */
+    private val queued = mutableSetOf<String>()
+
+    /** Stops what [prefetch] queued and the system hasn't finished; files already here stay, for Resume. */
+    fun stopQueued() {
+        val transfers = transfers ?: return
+        queued.forEach { address -> if (!directory.resolve("${key(address)}.zip").isFile) transfers.cancel(address) }
+        queued.clear()
+    }
+
     /**
      * Hands [addresses] to the system's background transfers (iOS), all at once, so they keep going while the app is
      * suspended; [download] then takes each one when the install gets to it. Files already here are skipped. Does
@@ -32,6 +43,7 @@ class RegionDownloader(
             // Recorded like any transfer, so a cancelled or abandoned one is listed and cleared with the others.
             val metadata = directory.resolve("$key.properties")
             if (!metadata.isFile) metadata.writeText(PropertiesFormat.write(mapOf("address" to address, "url" to address), "PeakBud download resume metadata"))
+            queued += address
             transfers.enqueue(address, complete, maxBytes)
         }
     }
@@ -76,6 +88,7 @@ class RegionDownloader(
         if (transfers != null) when (val result = transfers.await(address, checkpoint, progress)) {
             TransferResult.Done -> if (complete.isFile) { require(complete.length() <= maxBytes); return complete }
             is TransferResult.Refused -> if (result.status !in 500..599) throw HttpStatusException(result.status)
+            TransferResult.Stalled -> throw IOException("No connection")
             TransferResult.Unknown -> {}
         }
         val saved = if (metadata.isFile) PropertiesFormat.parse(metadata.readText()) else emptyMap()
