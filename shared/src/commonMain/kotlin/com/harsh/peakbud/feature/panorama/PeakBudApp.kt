@@ -91,6 +91,9 @@ fun PeakBudApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, rea
     var tab by rememberSaveable { mutableIntStateOf(1) }  // open on Home
     // Tabs: 0 Camera (always full screen), 1 Home (landing: the drawn skyline), 2 Peaks, 3 Regions.
     val cameraTab = tab == 0
+    // Regions is for downloading: online mode has no use for it.
+    val regionsTab = !state.isOnline
+    LaunchedEffect(regionsTab) { if (!regionsTab && tab == 3) tab = 1 }
     // Full screen hides navigation but keeps position metadata and an explicit exit control.
     var immersive by rememberSaveable { mutableStateOf(false) }
     // Home's two views: the skyline (what is ahead) or the circle (every peak around you, the way you face at the top).
@@ -192,7 +195,7 @@ fun PeakBudApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, rea
     val homeSky = LocalTrailSceneColors.current.skyTop
     // iOS: the system tab bar (Liquid Glass) replaces the floating bar and the rail, at the bottom in both orientations.
     val nativeBar = nativeTabBar(listOf(NativeTab(strings(Str.camera), "camera"), NativeTab(strings(Str.home), "house"),
-        NativeTab(strings(Str.peaks), "mountain.2"), NativeTab(strings(Str.regions), "map")), tab, visible = !fullScreen, onSelect = { tab = it },
+        NativeTab(strings(Str.peaks), "mountain.2"), NativeTab(strings(Str.regions), "map")).take(if (regionsTab) 4 else 3), tab.coerceAtMost(if (regionsTab) 3 else 2), visible = !fullScreen, onSelect = { tab = it },
         dark = cameraTab || MaterialTheme.colorScheme.background.luminance() < .5f)
     val rail = compact && nativeBar == null
     Box(Modifier.fillMaxSize().background(if (cameraTab) Color.Black else if (tab == 1 && !state.noRegion) homeSky else MaterialTheme.colorScheme.background)) {
@@ -235,7 +238,7 @@ fun PeakBudApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, rea
                 // gets the whole height.
                 1 -> PanoramaPanel(state, model, viewLayer, Modifier.fillMaxWidth().weight(1f), { tab = 3 }, ::gps, { manual = true },
                     onShare = ::shareView, onInfo = { homeInfo = true }, bottomInset = barSpace, onFullScreen = { immersive = it }, circle = circle, onCircle = ::showCircle,
-                    notice = { NoticeStack(state, model, home = true, onDownloads = { tab = 3 }) }) { selectedPeak = it }
+                    notice = { NoticeStack(state, model, home = true, onDownloads = { tab = 3 }.takeIf { regionsTab }) }) { selectedPeak = it }
                 2 -> PeakList(state, Modifier.weight(1f), barSpace) { selectedPeak = it }
                 3 -> {
                     val cell = state.gpsFix?.point?.let { (it.latitude * 100).toInt() to (it.longitude * 100).toInt() }
@@ -249,15 +252,15 @@ fun PeakBudApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, rea
         }
         // Peaks and Regions: the same single notice, floating just above the tab bar.
         if (!cameraTab && tab != 1) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = railSpace).padding(horizontal = TrailSpace.lg)
-            .padding(bottom = barSpace + TrailSpace.sm), contentAlignment = Alignment.BottomCenter) { NoticeStack(state, model, home = false, onDownloads = { tab = 3 }.takeIf { tab != 3 }) }
+            .padding(bottom = barSpace + TrailSpace.sm), contentAlignment = Alignment.BottomCenter) { NoticeStack(state, model, home = false, onDownloads = { tab = 3 }.takeIf { regionsTab && tab != 3 }) }
         if (rail) AnimatedVisibility(!fullScreen, Modifier.align(Alignment.CenterStart),
             enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.slideInHorizontally { -it / 2 },
             exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.slideOutHorizontally { -it / 2 }) {
-            TabRail(tab, cameraTab, { tab = it }, Modifier.displayCutoutPadding().padding(start = TrailSpace.sm))
+            TabRail(tab, cameraTab, regionsTab, { tab = it }, Modifier.displayCutoutPadding().padding(start = TrailSpace.sm))
         } else if (nativeBar == null) AnimatedVisibility(!fullScreen, Modifier.align(Alignment.BottomCenter),
             enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.slideInVertically { it / 2 },
             exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.slideOutVertically { it / 2 }) {
-            FloatingTabBar(tab, cameraTab, { tab = it }, Modifier.navigationBarsPadding().padding(bottom = TrailSpace.md))
+            FloatingTabBar(tab, cameraTab, regionsTab, { tab = it }, Modifier.navigationBarsPadding().padding(bottom = TrailSpace.md))
         }
     }
     if (homeInfo) HomeInfoDialog(state.preferences.simpleMode) { homeInfo = false }
@@ -431,8 +434,12 @@ private fun CameraTab(state: PanoramaState, model: PanoramaViewModel, cameraFov:
                             TextButton(onClick = { model.trimCompass(start - state.labelTrim); shifted = null }, colors = ButtonDefaults.textButtonColors(contentColor = Color.White)) { Text(strings(Str.undo)) }
                         }
                     }
-                    AlignControl(alignment, showHiddenCount = !simple, onAlign = startAlign, onReset = resetAlign)
-                    Row(Modifier.clip(CircleShape).clickable(onClick = onRegions).padding(horizontal = TrailSpace.md, vertical = TrailSpace.sm), verticalAlignment = Alignment.CenterVertically) {
+                    // Aligning by the skyline needs a downloaded area's terrain.
+                    if (state.isOnline) MaterialTheme(colorScheme = com.harsh.peakbud.ui.simple.theme.SlateDarkColors) {
+                        OnlineControls(state, model::goOffline, color = MaterialTheme.colorScheme.surface.copy(alpha = .6f))
+                    }
+                    else AlignControl(alignment, showHiddenCount = !simple, onAlign = startAlign, onReset = resetAlign)
+                    if (!state.isOnline) Row(Modifier.clip(CircleShape).clickable(onClick = onRegions).padding(horizontal = TrailSpace.md, vertical = TrailSpace.sm), verticalAlignment = Alignment.CenterVertically) {
                         Text(state.activePack?.name ?: if (state.isDemo) strings(Str.demo_landscape) else strings(Str.choose_a_hiking_area), style = MaterialTheme.typography.labelLarge, color = Color.White)
                         Icon(painterResource(Res.drawable.ic_expand_more), null, Modifier.size(TrailSize.iconSmall), tint = Color.White.copy(alpha = .8f))
                     }
@@ -654,9 +661,9 @@ private fun ViewMenu(open: Boolean, onClose: () -> Unit, state: PanoramaState, o
  */
 /** Landscape navigation: the same pill style as the bottom bar, stacked vertically on the left edge. */
 @Composable
-private fun TabRail(selected: Int, overCamera: Boolean, onSelect: (Int) -> Unit, modifier: Modifier) {
+private fun TabRail(selected: Int, overCamera: Boolean, regions: Boolean, onSelect: (Int) -> Unit, modifier: Modifier) {
     val strings = rememberTrailStrings()
-    val tabs = listOf(strings(Str.camera) to Res.drawable.ic_photo_camera, strings(Str.home) to Res.drawable.ic_home, strings(Str.peaks) to Res.drawable.ic_landscape, strings(Str.regions) to Res.drawable.ic_map)
+    val tabs = listOf(strings(Str.camera) to Res.drawable.ic_photo_camera, strings(Str.home) to Res.drawable.ic_home, strings(Str.peaks) to Res.drawable.ic_landscape, strings(Str.regions) to Res.drawable.ic_map).take(if (regions) 4 else 3)
     val pill = if (overCamera) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer
     val onPill = if (overCamera) Color.White else MaterialTheme.colorScheme.onPrimaryContainer
     // The rail is the theme's inverse surface (dark in light theme, light in dark theme), so its labels take the
@@ -681,9 +688,9 @@ private fun TabRail(selected: Int, overCamera: Boolean, onSelect: (Int) -> Unit,
 }
 
 @Composable
-private fun FloatingTabBar(selected: Int, overCamera: Boolean, onSelect: (Int) -> Unit, modifier: Modifier) {
+private fun FloatingTabBar(selected: Int, overCamera: Boolean, regions: Boolean, onSelect: (Int) -> Unit, modifier: Modifier) {
     val strings = rememberTrailStrings()
-    val tabs = listOf(strings(Str.camera) to Res.drawable.ic_photo_camera, strings(Str.home) to Res.drawable.ic_home, strings(Str.peaks) to Res.drawable.ic_landscape, strings(Str.regions) to Res.drawable.ic_map)
+    val tabs = listOf(strings(Str.camera) to Res.drawable.ic_photo_camera, strings(Str.home) to Res.drawable.ic_home, strings(Str.peaks) to Res.drawable.ic_landscape, strings(Str.regions) to Res.drawable.ic_map).take(if (regions) 4 else 3)
     val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     val density = androidx.compose.ui.platform.LocalDensity.current
     val windowWidth = with(density) { androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width.toDp() }
@@ -707,7 +714,7 @@ private fun FloatingTabBar(selected: Int, overCamera: Boolean, onSelect: (Int) -
     // Over the camera the bar turns translucent so the scene shows through; elsewhere it is solid forest green.
     Surface(modifier, shape = CircleShape, color = if (overCamera) TrailCameraColors.scrim else MaterialTheme.colorScheme.surfaceContainerHigh, contentColor = if (overCamera) Color.White else MaterialTheme.colorScheme.onSurface, shadowElevation = if (overCamera) TrailElevation.none else TrailElevation.floating) {
         Box(Modifier.padding(TrailSpace.sm).size(itemWidth * tabs.size, itemHeight)
-            .pointerInput(itemPx) {
+            .pointerInput(itemPx, tabs.size) {
                 fun indexAt(x: Float) = (x / itemPx).toInt().coerceIn(0, tabs.size - 1)
                 detectHorizontalDragGestures(
                     onDragStart = { start ->
@@ -890,7 +897,9 @@ private fun PanoramaPanel(state: PanoramaState, model: PanoramaViewModel, layer:
             verticalArrangement = Arrangement.spacedBy(TrailSpace.md), horizontalAlignment = Alignment.CenterHorizontally) {
             Box(Modifier.onGloballyPositioned { noticeZone = it.boundsInRoot() }) { notice() }
             if (controls && !state.isDemo) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-                Spacer(Modifier.weight(1f))
+                Box(Modifier.weight(1f)) {
+                    if (state.isOnline) OnlineControls(state, model::goOffline, onSearch = onViewpoint)
+                }
                 Column(Modifier.onGloballyPositioned { buttonsZone = it.boundsInRoot() },
                     verticalArrangement = Arrangement.spacedBy(TrailSpace.sm), horizontalAlignment = Alignment.CenterHorizontally) {
                     if (!state.isDemo) MapButton(Res.drawable.ic_explore, strings(Str.follow_phone), active = state.followingCompass, onClick = model::toggleCompass)
@@ -898,10 +907,11 @@ private fun PanoramaPanel(state: PanoramaState, model: PanoramaViewModel, layer:
                 }
             }
         }
-        if (state.calculating && state.scene == null) Surface(Modifier.align(Alignment.Center), shape = MaterialTheme.shapes.medium) {
+        val waiting = if (state.isOnline) onlineWaiting(state, strings) else strings(Str.tracing_the_ridgelines).takeIf { state.calculating && state.scene == null }
+        if (waiting != null) Surface(Modifier.align(Alignment.Center), shape = MaterialTheme.shapes.medium) {
             Row(Modifier.padding(TrailSpace.lg), horizontalArrangement = Arrangement.spacedBy(TrailSpace.md), verticalAlignment = Alignment.CenterVertically) {
                 CircularProgressIndicator(Modifier.size(TrailSize.icon), strokeWidth = TrailStroke.normal)
-                Text(strings(Str.tracing_the_ridgelines), style = MaterialTheme.typography.bodySmall)
+                Text(waiting, style = MaterialTheme.typography.bodySmall)
             }
         }
         // The only place a spot problem is explained (no banner as well), with both ways out.
@@ -915,7 +925,7 @@ private fun PanoramaPanel(state: PanoramaState, model: PanoramaViewModel, layer:
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(TrailSpace.md)) {
             Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surface, shadowElevation = 2.dp) {
                 com.harsh.peakbud.ui.simple.RecommendationContent(recommended, state, model, onRegions,
-                    Modifier.padding(start = TrailSpace.lg, end = TrailSpace.lg, top = TrailSpace.md))
+                    Modifier.padding(start = TrailSpace.lg, end = TrailSpace.lg, top = TrailSpace.md), onOnline = model::goOnline)
             }
             if (!state.noRegion) OutlinedButton(onClick = onViewpoint) { Text(strings(Str.choose_spot)) }
         }
@@ -930,6 +940,7 @@ private fun PanoramaPanel(state: PanoramaState, model: PanoramaViewModel, layer:
             Row(horizontalArrangement = Arrangement.spacedBy(TrailSpace.sm)) {
                 Button(onClick = onRegions) { Text(strings(Str.choose_region)) }
                 if (!state.noRegion) OutlinedButton(onClick = onViewpoint) { Text(strings(Str.choose_spot)) }
+                else OutlinedButton(onClick = model::goOnline) { Text(strings(Str.online_open)) }
             }
         }
     }
@@ -938,7 +949,7 @@ private fun PanoramaPanel(state: PanoramaState, model: PanoramaViewModel, layer:
 /** A short message for the person: what happened or what they could do, with at most one action. */
 private data class AppNotice(val key: String, val title: String, val detail: String? = null, val error: Boolean = false,
                              val icon: org.jetbrains.compose.resources.DrawableResource, val action: String? = null,
-                             val actionEnabled: Boolean = true, val onAction: () -> Unit = {}, val onClose: (() -> Unit)? = null)
+                             val actionEnabled: Boolean = true, val onAction: () -> Unit = {}, val secondAction: Pair<String, () -> Unit>? = null, val onClose: (() -> Unit)? = null)
 
 /**
  * The one notice worth showing now, most important first: something went wrong, then Home switched areas on its own,
@@ -946,7 +957,9 @@ private data class AppNotice(val key: String, val title: String, val detail: Str
  */
 private fun appNotice(state: PanoramaState, model: PanoramaViewModel, home: Boolean, strings: TrailStrings, openSettings: () -> Unit): AppNotice? {
     state.message?.let { return AppNotice("message:$it", it, error = true, icon = Res.drawable.ic_info, onClose = model::clearMessage) }
-    state.interrupted?.let { return AppNotice("interrupted:${it.download.name}",
+    if (home) onlineProblem(state, strings)?.let { return AppNotice("online:${it.text}", it.text, error = true, icon = Res.drawable.ic_info,
+        action = strings(Str.retry), onAction = model::retryOnline, secondAction = (strings(Str.online_leave) to model::goOffline).takeIf { _ -> it.canLeave }) }
+    if (!state.isOnline) state.interrupted?.let { return AppNotice("interrupted:${it.download.name}",
         strings(if (it.closed) Str.download_interrupted_closed else Str.download_interrupted_background, it.download.name), error = true,
         icon = Res.drawable.ic_info, action = strings(Str.retry), actionEnabled = state.importing == null, onAction = model::retryInterrupted,
         onClose = model::dismissInterrupted) }
@@ -1008,6 +1021,7 @@ private fun NoticeCard(notice: AppNotice) {
                 Text(notice.title, style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 notice.detail?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant) }
             }
+            notice.secondAction?.let { (label, go) -> TextButton(onClick = go) { Text(label) } }
             notice.action?.let { TextButton(onClick = notice.onAction, enabled = notice.actionEnabled) { Text(it) } }
             notice.onClose?.let { close ->
                 IconButton(onClick = close) { Icon(painterResource(Res.drawable.ic_close), strings(Str.dismiss), Modifier.size(TrailSize.iconMedium), tint = colors.onSurfaceVariant) }
@@ -1094,7 +1108,9 @@ private fun PeakList(state: PanoramaState, modifier: Modifier, bottomSpace: Dp, 
     } }.thenBy { it.distanceM })
     LazyColumn(modifier, contentPadding = PaddingValues(top = TrailSpace.xs, bottom = bottomSpace + TrailSpace.sm), verticalArrangement = Arrangement.spacedBy(TrailSpace.xxs)) {
         if (peaks.isEmpty()) item {
-            EmptyState(if (state.calculating && state.scene == null) strings(Str.finding_nearby_peaks) else if (state.noRegion) strings(Str.choose_a_hiking_area_in_regions_to_list_its_peaks)
+            EmptyState(if (state.isOnline && (state.scene == null || state.onlineNames != com.harsh.peakbud.data.online.OnlineView.Names.LOADED))
+                onlineWaiting(state, strings) ?: onlineProblem(state, strings)?.text ?: onlineTitle(state, strings)
+                else if (state.calculating && state.scene == null) strings(Str.finding_nearby_peaks) else if (state.noRegion) strings(Str.choose_a_hiking_area_in_regions_to_list_its_peaks)
                 // Same reason Home gives when the view can't be worked out from here.
                 else if (state.spotProblem == SpotProblem.OUTSIDE_AREA) strings(Str.outside_area, state.activePack?.name.orEmpty())
                 else if (state.spotProblem != null) strings(Str.there_s_no_map_data_for_this_spot_choose_a_spot_inside_the_hiking_area)
@@ -1404,6 +1420,7 @@ private fun SettingsDialog(state: PanoramaState, model: PanoramaViewModel, onTut
                     }
                 }
             }
+            SettingsGroup { OnlineChoice(prefs.onlineMode, { model.updatePreferences(prefs.copy(onlineMode = it)) }, Modifier.padding(TrailSpace.card)) }
             SectionLabel(strings(Str.display))
             SettingsGroup {
                 Column(Modifier.padding(TrailSpace.card), verticalArrangement = Arrangement.spacedBy(TrailSpace.sm)) {
@@ -1534,7 +1551,7 @@ internal fun currentPlace(state: PanoramaState, strings: TrailStrings): String {
     // Not following the phone's location: the view is from the area's own spot (or one picked on the map), so name that
     // area, not where the phone last was.
     if (!state.followingGps) {
-        val area = state.activePack?.name ?: return strings(Str.location_off)
+        val area = state.activePack?.name ?: if (state.isOnline) state.spotName ?: strings(Str.online_view) else return strings(Str.location_off)
         return state.scene?.observer?.groundHeightM?.let { strings(Str.place_with_height, area, height(it, state, strings)) } ?: area
     }
     val fix = state.gpsFix ?: return strings(Str.finding_your_location)

@@ -232,7 +232,8 @@ object SpotSearch {
         data class Spot(val coordinates: Coordinates) : Suggestion
         data class Summit(val hit: PeakHit) : Suggestion
         data class Area(val hit: AreaHit) : Suggestion
-        data class Place(val place: AreaPlace) : Suggestion
+        /** A place found online; with [summit], a peak whose top to stand on. */
+        data class Place(val place: AreaPlace, val summit: Boolean = false) : Suggestion
     }
 
     /**
@@ -250,6 +251,23 @@ object SpotSearch {
         out += local.take(maxOf(0, limit - out.size - minOf(2, placeRows.size)))
         out += placeRows
         return out.take(limit)
+    }
+
+    /**
+     * The dropdown in online mode: coordinates, then [peaks] and [places] found online, mixed by how well their names match
+     * (a peak wins a tie). Peaks that only resemble the query are left out, and so are places repeating a listed peak.
+     */
+    fun onlineSuggestions(query: String, coordinates: Coordinates?, peaks: List<AreaPlace>, places: List<AreaPlace>, limit: Int = MAX_SUGGESTIONS): List<Suggestion> {
+        if (coordinates != null) return listOf(Suggestion.Spot(coordinates))
+        val q = fold(query)
+        val summits = peaks.mapNotNull { peak -> rank(fold(peak.name), q)?.let { it to Suggestion.Place(peak, summit = true) } }.take(MAX_PEAKS)
+        val others = places.filter { place -> summits.none { (_, peak) ->
+            val d = Geography.distance(peak.place.point, place.point)
+            d <= SAME_SUMMIT_M || d <= SAME_NAME_M && fold(peak.place.name) == fold(place.name)
+        } }.map { (rank(fold(it.name), q) ?: 4) to Suggestion.Place(it) }
+        // At least two places keep their rows, as in [suggestions].
+        val kept = summits.take(maxOf(0, limit - minOf(2, others.size)))
+        return (kept + others.take(limit - kept.size)).sortedBy { it.first }.map { it.second }
     }
 
     /** Places from the geocoder, without ones that repeat a peak already listed (geocoders know big summits too). */

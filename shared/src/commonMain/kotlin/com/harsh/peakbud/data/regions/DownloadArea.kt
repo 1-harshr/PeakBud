@@ -241,7 +241,8 @@ class AreaInstaller(
         /** A 256 × 256 RGB PNG stored without compression is about 197 kB; anything far larger is not a terrain tile. */
         private const val MAX_SOURCE_BYTES = 1_048_576L
 
-        fun parsePeaks(text: String, box: GeoBounds): JsonArray {
+        /** [preferEnglish]: name each peak by its `name:en` tag where it has one (Tibetan-side peaks are often named in Chinese). */
+        fun parsePeaks(text: String, box: GeoBounds, preferEnglish: Boolean = false): JsonArray {
             val response = parseJsonObject(text)
             require(!response.has("remark")) { "Peak data service could not finish the request" }
             val rows = response.getJsonArray("elements")
@@ -251,7 +252,7 @@ class AreaInstaller(
                 val row = rows.getJsonObject(i)
                 if (row.optString("type") != "node") continue
                 val tags = row.optJsonObject("tags") ?: continue
-                val name = tags.optString("name").trim().take(200)
+                val name = (tags.optString("name:en").trim().takeIf { preferEnglish && it.isNotEmpty() } ?: tags.optString("name").trim()).take(200)
                 if (tags.optString("natural") != "peak" || name.isBlank()) continue
                 val point = GeoPoint(row.getDouble("lat"), row.getDouble("lon"))
                 val id = row.getLong("id")
