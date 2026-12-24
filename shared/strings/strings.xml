@@ -291,17 +291,6 @@
     <string name="tutorial_example_area_detail">12 km away · 18 MB · peaks up to 25 km away</string>
     <string name="standing_height_detail">How high your phone is above the ground. Raise it if you\'re on a viewing tower or rooftop; it can change which nearby peaks count as in view.</string>
     <!-- Home explainer -->
-    <string name="home_info_title">What you\'re seeing</string>
-    <string name="home_info_intro">A drawing of the mountains around you, made from map data. It is not a photo, so it works indoors and without the camera.</string>
-    <string name="home_info_strip_title">Strip along the top</string>
-    <string name="home_info_strip">The direction you\'re looking. N is north and the numbers are compass bearings; the small mark in the middle is straight ahead.</string>
-    <string name="home_info_lines_title">Lines on the left</string>
-    <string name="home_info_lines">How high above level something appears. 0° is eye level; 10° is about a fist held at arm\'s length. On gentle terrain heights are stretched so hills stay visible; the angle lines always show true angles.</string>
-    <string name="home_info_labels_title">Peak labels</string>
-    <string name="home_info_labels">Name and height. An amber label on a dashed line means a nearer ridge might hide the peak. An outlined height is estimated from the map because no published height is known. Tap a label for details.</string>
-    <string name="home_info_controls_title">Controls</string>
-    <string name="home_info_controls">Drag to look around and pinch to zoom. After a drag, the compass button turns the view with your phone again. The icon left of ⋮ switches between the skyline and every peak around you in a circle, where hollow dots are peaks a nearer ridge hides. Tap your place at the top for location details.</string>
-    <string name="got_it">Got it</string>
     <string name="use_my_location_chip">Use my location</string>
     <string name="follow_phone">Follow phone</string>
     <string name="demo_viewpoint">Demo viewpoint · your real location isn\'t used</string>
@@ -323,8 +312,6 @@
     <string name="extend_view_action">Download</string>
     <!-- Home notice offering distant terrain: title, then the download size on its own line. -->
     <string name="far_offer_title">See mountains up to %1$s away</string>
-    <string name="see_farther">See farther</string>
-    <string name="far_view_nothing_more">Everything that may be in view from here is already on this phone.</string>
     <string name="far_view_not_needed">From %1$s, nearer ridges hide everything beyond the area, so no distant terrain was needed.</string>
     <string name="far_offer_detail">%1$s of distant terrain</string>
     <string name="far_view_name">Far view · %1$s</string>
@@ -370,7 +357,6 @@
         <item quantity="other">%1$d tiles selected</item>
     </plurals>
     <string name="location_details">Location details</string>
-    <string name="more_view_options">More view options</string>
     <string name="outside_area">This spot is outside %1$s. Choose an area that covers it, or a spot inside this one.</string>
     <string name="peaks_up_to">Peaks up to %1$s</string>
     <!-- Tapping a ridge in the drawn landscape: how far away its crest is, e.g. "18 km away". -->
@@ -385,8 +371,6 @@
     <string name="mode_classic">Classic</string>
     <string name="peaks_in_view_from_here">Main peaks you can see</string>
     <string name="no_peaks_in_view_from_this_spot">No peaks in view from this spot.</string>
-    <string name="home_info_labels_simple">Name and height of the main peaks you can see: those that rise above eye level. An outlined height is estimated from the map because no published height is known. Tap a label for details.</string>
-    <string name="home_info_controls_simple">Drag to look around and pinch to zoom. After a drag, the compass button turns the view with your phone again. Tap your place at the top for location details.</string>
     <!-- The Simple tutorial: only what Simple has (Skyline, Camera, Settings › Hiking areas). -->
     <string name="tutorial_skyline_title_simple">See the skyline</string>
     <string name="tutorial_skyline_body_simple">Cloudy, or indoors? Skyline draws the mountains around you. Drag to look around, pinch to zoom.</string>

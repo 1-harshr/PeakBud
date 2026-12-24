@@ -123,6 +123,8 @@ buttons have a 2 dp shadow.
   ("0.8×", "1.5×", "2×"), and a tap goes back to 1×. Camera has none: its preview does not zoom.
 - **Search:** a magnifier at the top of the skyline in both modes, online or not (Basic: beside Settings, or first on the
   Android rail; Classic: in Home's header). It opens "Choose a spot". Not on the camera, in Demo mode or in full screen.
+- **Classic Home** has no ⋮ menu: Full screen and Share this view are buttons above the compass at the bottom right
+  (two rows in landscape). The "What you're seeing" guide is gone.
 - **Online:** after choosing a place, a pill with its name at the bottom left, clear of the names, whose
   ✕ goes back to where you are. Turning online off and the view distance are in Settings.
 - **Notices:** one at a time, most important first; the next shows when it goes.
@@ -149,7 +151,7 @@ Name, "12 km away", "4,545 m · 1,436 m above you" ("… below you", "About your
 
 ### Photo
 *Photo* is the last tab in Classic. It opens the photo picker over the current view and names the peaks in the photo
-chosen. Basic has no Photo. It is not in the ⋮ menu or beside the shutter.
+chosen. Basic has no Photo. It is not beside the shutter.
 
 ### 3. Settings (page)
 - **Mode**: *Basic* / *Classic*, first and in the same place in both modes. Mode, Peaks to show and Appearance are

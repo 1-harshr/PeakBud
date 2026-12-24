@@ -53,11 +53,11 @@ class PanoramaNavigationTest {
         compose.onNodeWithContentDescription(Str.home.value).assertIsDisplayed()
         // Already following your location: the way back to it shows only after choosing another spot.
         compose.onNodeWithContentDescription(Str.use_my_location_chip.value).assertDoesNotExist()
-        compose.onNodeWithContentDescription(Str.more_view_options.value).assertIsDisplayed()
+        compose.onNodeWithContentDescription(Str.enter_full_screen.value).assertIsDisplayed()
         tab(Str.camera)
         compose.onNodeWithContentDescription(Str.camera_take_photo_mode.value).assertIsDisplayed()
         tab(Str.home)
-        compose.onNodeWithContentDescription(Str.more_view_options.value).assertIsDisplayed()
+        compose.onNodeWithContentDescription(Str.enter_full_screen.value).assertIsDisplayed()
     }
 
     @Test fun regionsOfferAnAreaDownloadBeyondTheCuratedList() {
@@ -85,7 +85,7 @@ class PanoramaNavigationTest {
         compose.onNodeWithText("Import region ZIP").assertDoesNotExist()
         compose.onNodeWithText("Download from URL").assertDoesNotExist()
         Espresso.pressBack()
-        compose.onNodeWithContentDescription(Str.more_view_options.value).assertIsDisplayed()
+        compose.onNodeWithContentDescription(Str.enter_full_screen.value).assertIsDisplayed()
         compose.onNodeWithContentDescription("Settings").performClick()
         compose.onNodeWithText("Appearance").assertIsDisplayed()
     }
