@@ -34,6 +34,7 @@ import com.harsh.peakbud.feature.panorama.*
 import com.harsh.peakbud.platform.*
 import com.harsh.peakbud.resources.*
 import com.harsh.peakbud.telemetry.Telemetry
+import com.harsh.peakbud.ui.platform.*
 import com.harsh.peakbud.ui.simple.theme.SimpleRadius
 import com.harsh.peakbud.ui.simple.theme.SimpleSize
 import com.harsh.peakbud.ui.simple.theme.SimpleSpace
@@ -186,7 +187,7 @@ private fun MainScreen(state: PanoramaState, model: PanoramaViewModel, view: Sim
         dark = camera || scheme.background.luminance() < .5f)
     val rail = landscape && nativeBar == null
     // Space the bottom bar covers above the safe area (the Material bar, or the system tab bar on iOS).
-    val barClearance = nativeBar?.let { (it - safe.calculateBottomPadding()).coerceAtLeast(0.dp) } ?: NavBarClearance
+    val barClearance = nativeBar?.let { (it - safe.calculateBottomPadding()).coerceAtLeast(0.dp) } ?: TabSize.basicBar
     val railInset = if (rail) safe.calculateLeftPadding(androidx.compose.ui.unit.LayoutDirection.Ltr) + RailWidth else 0.dp
     val photos = com.harsh.peakbud.feature.camera.rememberPhotoCapture()
     Box(Modifier.fillMaxSize().background(if (camera) Color.Black else scheme.background)) {
@@ -201,7 +202,8 @@ private fun MainScreen(state: PanoramaState, model: PanoramaViewModel, view: Sim
         // content colour too, which the translucent containers below can't pass on.
         MaterialTheme(colorScheme = if (camera) com.harsh.peakbud.ui.simple.theme.SlateDarkColors else scheme) { CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
             val veil = MaterialTheme.colorScheme.surface.copy(alpha = .6f)
-            val destinations = listOf(Triple(SimpleView.SKYLINE, Str.simple_skyline, Res.drawable.ic_landscape), Triple(SimpleView.CAMERA, Str.simple_camera, Res.drawable.ic_photo_camera))
+            val destinations = listOf(NavItem(strings(Str.simple_skyline), Res.drawable.ic_landscape, Res.drawable.ic_landscape_filled, !camera) { onView(SimpleView.SKYLINE) },
+                NavItem(strings(Str.simple_camera), Res.drawable.ic_photo_camera, Res.drawable.ic_photo_camera_filled, camera) { onView(SimpleView.CAMERA) })
             val followButton = @Composable {
                 FilledTonalIconButton(onClick = model::startCameraTracking,
                     colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = veil, contentColor = MaterialTheme.colorScheme.onSurface)) {
@@ -219,29 +221,14 @@ private fun MainScreen(state: PanoramaState, model: PanoramaViewModel, view: Sim
             }
             // Look from another place. The camera always looks from where you are.
             val searchable = !camera && !state.isDemo
-            if (rail) NavigationRail(Modifier.fillMaxHeight(), containerColor = veil, contentColor = MaterialTheme.colorScheme.onSurface,
-                windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Start + WindowInsetsSides.Vertical)) {
-                if (searchable) SearchButton(onClick = onSearch)
-                Spacer(Modifier.weight(1f))
-                destinations.forEach { (value, label, icon) ->
-                    NavigationRailItem(selected = view == value, onClick = { onView(value) },
-                        icon = { Icon(painterResource(icon), contentDescription = null) }, label = { Text(strings(label)) })
-                }
-                Spacer(Modifier.weight(1f))
-                settingsButton()
-                Spacer(Modifier.height(SimpleSpace.sm))
-            } else {
+            if (rail) NavRail(destinations, Modifier, top = { if (searchable) SearchButton(onClick = onSearch) }, bottom = settingsButton)
+            else {
                 Row(Modifier.align(Alignment.TopEnd).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.End))
                     .padding(SimpleSpace.xs)) {
                     if (searchable) SearchButton(onClick = onSearch)
                     settingsButton()
                 }
-                if (nativeBar == null) NavigationBar(Modifier.align(Alignment.BottomCenter), containerColor = veil) {
-                    destinations.forEach { (value, label, icon) ->
-                        NavigationBarItem(selected = view == value, onClick = { onView(value) },
-                            icon = { Icon(painterResource(icon), contentDescription = null) }, label = { Text(strings(label)) })
-                    }
-                }
+                if (nativeBar == null) NavBar(destinations, Modifier.align(Alignment.BottomCenter))
             }
 
             // A download, from start to "ready", clear of the search and settings buttons; the bottom keeps the notices that ask for something.
@@ -357,7 +344,6 @@ private fun MainScreen(state: PanoramaState, model: PanoramaViewModel, view: Sim
 
 private val RailWidth = 80.dp           // Material 3 NavigationRail
 private val TopClearance = 56.dp        // portrait: one button at the top (settings)
-private val NavBarClearance = 80.dp     // portrait: Material 3 NavigationBar
 
 /** A stock Material 3 snackbar: one line, one action, optionally a second action or a close button. */
 @Composable
