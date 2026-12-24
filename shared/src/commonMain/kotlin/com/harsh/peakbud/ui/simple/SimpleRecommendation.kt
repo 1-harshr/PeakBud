@@ -69,9 +69,12 @@ internal fun EmptyViewCard(view: RecommendationView?, state: PanoramaState, mode
     val flat = view?.flat == true
     val area = view?.areas?.firstOrNull()
     Surface(modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surface, shadowElevation = 2.dp) {
-        Column((if (scrolls) Modifier.verticalScroll(rememberScrollState()) else Modifier).padding(SimpleSpace.lg), verticalArrangement = Arrangement.spacedBy(SimpleSpace.xs)) {
-            Text(strings(if (flat) Str.recommend_nearest_title else Str.simple_no_area_title), style = MaterialTheme.typography.titleMedium)
-            Text(strings(if (flat) Str.empty_flat_body else Str.empty_online_body), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Column(Modifier.padding(SimpleSpace.lg), verticalArrangement = Arrangement.spacedBy(SimpleSpace.xs)) {
+            // The words scroll, the buttons always show.
+            Column(if (scrolls) Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()) else Modifier, verticalArrangement = Arrangement.spacedBy(SimpleSpace.xs)) {
+                Text(strings(if (flat) Str.recommend_nearest_title else Str.simple_no_area_title), style = MaterialTheme.typography.titleMedium)
+                Text(strings(if (flat) Str.empty_flat_body else Str.empty_online_body), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             Spacer(Modifier.height(SimpleSpace.xs))
             val first = @Composable { place: Modifier -> Button(onClick = if (flat) onAreas else model::goOnline, place) { Text(strings(if (flat) Str.simple_browse_areas else Str.empty_see_now)) } }
             val second = @Composable { place: Modifier -> TextButton(enabled = flat || state.importing == null, onClick = { if (flat) model.goOnline() else if (area != null) area.download(model) else onAreas() }, modifier = place) {
