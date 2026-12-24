@@ -3,8 +3,6 @@ package com.harsh.peakbud.ui.platform
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderState
 import androidx.compose.runtime.*
@@ -32,10 +30,8 @@ internal actual fun StopSlider(index: Int, count: Int, onIndex: (Int) -> Unit, o
 @Composable
 internal actual fun ValueSlider(value: Float, onValueChange: (Float) -> Unit, valueRange: ClosedFloatingPointRange<Float>, modifier: Modifier,
                                 onValueChangeFinished: (() -> Unit)?) {
-    val interaction = remember { MutableInteractionSource() }
-    val held by interaction.collectIsDraggedAsState()
     val state = remember(valueRange) { SliderState(value, 0, valueRange) }
-    // Follow the caller's value while the handle is not being dragged.
-    SideEffect { if (!held && state.value != value) state.value = value }
-    Slider(state = state, onValueChange = onValueChange, modifier = modifier, onValueChangeFinished = onValueChangeFinished, interactionSource = interaction)
+    // The caller holds the value: the handle follows what it makes of each change.
+    SideEffect { state.value = value }
+    Slider(state = state, onValueChange = onValueChange, modifier = modifier, onValueChangeFinished = onValueChangeFinished)
 }
