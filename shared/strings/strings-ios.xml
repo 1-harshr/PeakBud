@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- iOS wording for strings in strings.xml that mention Android. Same names; anything not listed here uses strings.xml. -->
 <resources>
-    <string name="couldn_t_start_the_camera_check_camera_access_in_android_settings_or_use_hom">Couldn\'t start the camera. Check camera access in Settings, or use Home.</string>
+    <string name="couldn_t_start_the_camera_check_camera_access_in_android_settings_or_use_hom">Couldn\'t start the camera. Check camera access in Settings, or use the skyline view.</string>
     <string name="location_is_off_turn_it_on_in_android_settings">Location Services is off. Turn it on in Settings › Privacy &amp; Security.</string>
     <string name="peakbud_needs_precise_location_to_line_up_peaks_turn_it_on_in_android_settin">PeakBud needs Precise Location to line up peaks.</string>
 </resources>

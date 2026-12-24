@@ -34,6 +34,7 @@ import com.harsh.peakbud.feature.panorama.PanoramaViewModel
 import com.harsh.peakbud.feature.panorama.SpotPicker
 import com.harsh.peakbud.feature.panorama.height
 import com.harsh.peakbud.feature.share.ShareBrand
+import com.harsh.peakbud.platform.IncomingLinks
 import com.harsh.peakbud.platform.LocalPlatformServices
 import com.harsh.peakbud.platform.fullScreenDialogProperties
 import com.harsh.peakbud.platform.rememberPhotoPicker
@@ -73,6 +74,12 @@ private fun PhotoLabelScreen(session: PhotoLabelState, state: PanoramaState, mod
     val pick = rememberPhotoPicker(model.photos::open)
     val latest by rememberUpdatedState(session)
     var choosing by remember { mutableStateOf(false) }
+    // A place sent from another app while the photo needs one is where it was taken: it fills "Where was it taken?".
+    var sent by remember { mutableStateOf<String?>(null) }
+    val asking = choosing || session.step == PhotoStep.NEEDS_SPOT
+    val incoming by IncomingLinks.pending.collectAsStateWithLifecycle()
+    DisposableEffect(asking) { IncomingLinks.photoAsks.value = asking; onDispose { IncomingLinks.photoAsks.value = false } }
+    LaunchedEffect(incoming, asking) { if (asking) incoming?.let { sent = it; choosing = true; IncomingLinks.taken() } }
     var busy by remember { mutableStateOf(false) }
     var note by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(note) { if (note != null) { delay(3_000); note = null } }
@@ -145,7 +152,7 @@ private fun PhotoLabelScreen(session: PhotoLabelState, state: PanoramaState, mod
                 Footer(session, model, note, onPick = pick, onChoose = { choosing = true })
             }
         }
-        if (choosing) SpotPicker(state, model, onDismiss = { choosing = false }, onShowPeak = null, onPick = { choosing = false; model.photos.place(it) })
+        if (choosing) SpotPicker(state, model, sent = sent, onDismiss = { choosing = false; sent = null }, onShowPeak = null, onPick = { choosing = false; sent = null; model.photos.place(it) })
     }
 }
 

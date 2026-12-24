@@ -67,4 +67,10 @@ class CompassDialTest {
         assertEquals(listOf("next", "far"), CompassDial.aroundYou(peaks, focusedId = null).map { it.peak.id })
         assertEquals(listOf("summit", "next", "far"), CompassDial.aroundYou(peaks, focusedId = "summit").map { it.peak.id })
     }
+
+    @Test fun farHiddenPeaksDoNotStretchTheDial() {
+        fun hidden(id: String, distanceM: Double) = view(id, distanceM).copy(visibility = Visibility.OCCLUDED)
+        val peaks = listOf(view("seen", 12_000.0), hidden("behind the ridge", 25_000.0), hidden("Dhaulagiri", 480_000.0))
+        assertEquals(listOf("behind the ridge"), CompassDial.hiddenAround(peaks, focusedId = null, limit = 8, withinM = 30_000.0).map { it.peak.id })
+    }
 }

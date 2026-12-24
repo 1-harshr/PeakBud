@@ -54,6 +54,7 @@ final class TabBarHostController: UIViewController, UITabBarDelegate, NativeTabB
     private var symbols: [(String, String)] = []
     private var shown = false
     private var styledDark: Bool?
+    private var tint: (light: UIColor, dark: UIColor)?
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -87,7 +88,7 @@ final class TabBarHostController: UIViewController, UITabBarDelegate, NativeTabB
 
     // MARK: NativeTabBarHost
 
-    func render(tabs: [NativeTab], selected: Int32, visible: Bool, accent: Int32, dark: Bool) {
+    func render(tabs: [NativeTab], selected: Int32, visible: Bool, accent: Int32, darkAccent: Int32, dark: Bool) {
         // The glass keeps its first look when only the style changes, so new items are made then too.
         let restyled = dark != styledDark
         if restyled {
@@ -108,7 +109,13 @@ final class TabBarHostController: UIViewController, UITabBarDelegate, NativeTabB
         }
         let items = tabBar.items ?? []
         tabBar.selectedItem = items.indices.contains(Int(selected)) ? items[Int(selected)] : nil
-        tabBar.tintColor = UIColor(argb: UInt32(bitPattern: accent))
+        // Liquid Glass also goes dark or light on its own with what is under it (dark ridges in light theme), so the colour
+        // follows the look the bar really has.
+        let (light, darker) = (UIColor(argb: UInt32(bitPattern: accent)), UIColor(argb: UInt32(bitPattern: darkAccent)))
+        if tint?.light != light || tint?.dark != darker {
+            tint = (light, darker)
+            tabBar.tintColor = UIColor { $0.userInterfaceStyle == .dark ? darker : light }
+        }
         setShown(visible)
     }
 
