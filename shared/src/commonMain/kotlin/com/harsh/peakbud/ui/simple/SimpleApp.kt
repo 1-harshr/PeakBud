@@ -225,11 +225,10 @@ private fun MainScreen(state: PanoramaState, model: PanoramaViewModel, view: Sim
                 }
             }
 
-            // Passing news (a download started or finished) and, while one runs, a small "downloading" pill: top centre,
-            // clear of the settings button, so the bottom keeps only notices that ask for something.
-            com.harsh.peakbud.ui.StatusPill(state, model, onDownloads = onAreas.takeUnless { state.isOnline }, modifier = Modifier.align(Alignment.TopCenter)
-                .padding(start = railInset).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
-                .padding(horizontal = if (rail) SimpleSpace.md else TopClearance, vertical = SimpleSpace.sm))
+            // A download, from start to "ready", clear of the settings button; the bottom keeps the notices that ask for something.
+            com.harsh.peakbud.ui.DownloadBar(state, model, onOpen = onAreas.takeUnless { state.isOnline }, modifier = Modifier.align(Alignment.TopCenter)
+                .padding(start = railInset).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.End))
+                .padding(horizontal = if (rail) SimpleSpace.md else TopClearance, vertical = SimpleSpace.sm).widthIn(max = 420.dp))
 
             // Landscape camera: the shutter on the end edge, like a camera app, clear of the peak names.
             if (landscape && camera && !nothing && !state.isDemo) com.harsh.peakbud.feature.camera.CameraShutter(photos, state,
@@ -264,7 +263,7 @@ private fun MainScreen(state: PanoramaState, model: PanoramaViewModel, view: Sim
                 val notice = Modifier.widthIn(max = 480.dp)
                 // Nothing to show: recommend what to download from here (AreaRecommendation), else offer the list.
                 val recommended = if (nothing) recommendationView(state, strings) else null
-                // A running download is the small pill at the top (StatusPill), not a notice here.
+                // Downloads are in the bar at the top (DownloadBar), not a notice here.
                 when {
                     state.isOnline -> onlineProblem(state, strings)?.let { problem ->
                         Notice(problem.text, strings(Str.retry), model::retryOnline, notice,
@@ -281,10 +280,6 @@ private fun MainScreen(state: PanoramaState, model: PanoramaViewModel, view: Sim
                 state.message?.let { text ->
                     LaunchedEffect(text) { kotlinx.coroutines.delay(com.harsh.peakbud.feature.panorama.Toast.MESSAGE_SHOWN_MS); model.clearMessage() }
                     Notice(text, strings(Str.dismiss), model::clearMessage, notice)
-                }
-                if (!state.isOnline) state.interrupted?.let {
-                    Notice(strings(if (it.closed) Str.download_interrupted_closed else Str.download_interrupted_background, it.download.name),
-                        strings(Str.retry), model::retryInterrupted, notice, onClose = model::dismissInterrupted)
                 }
                 if (state.locationBlocked) Notice(strings(Str.peakbud_needs_precise_location_to_line_up_peaks_turn_it_on_in_android_settin), strings(Str.open_settings),
                     LocalPlatformServices.current::openAppSettings, notice, onClose = model::dismissLocationNotice)

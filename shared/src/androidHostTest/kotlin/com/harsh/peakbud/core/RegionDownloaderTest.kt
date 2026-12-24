@@ -36,6 +36,20 @@ class RegionDownloaderTest {
         }
         override fun cancel(address: String) { cancelled += address }
     }
+    @Test fun stoppingEndsWhatTheSystemHasNotFinishedAndKeepsTheRest() = withDirectory { directory ->
+        val transfers = FakeTransfers { if (it.endsWith("a.zip")) TransferResult.Done else TransferResult.Stalled }
+        val downloader = RegionDownloader(directory.toOkioPath(), JvmHttpConnector { error("not asked directly") }, transfers)
+        val addresses = listOf("https://example.test/a.zip", "https://example.test/b.zip", "https://example.test/c.zip")
+        downloader.prefetch(addresses)
+        val done = downloader.download(addresses[0])
+        // No connection: an error the screen can explain, not a wait of hours.
+        assertTrue(runCatching { downloader.download(addresses[1]) }.exceptionOrNull() is okio.IOException)
+        downloader.stopQueued()
+        assertEquals(addresses.drop(1), transfers.cancelled)
+        assertEquals("from the system", done.readText())
+        downloader.stopQueued()
+        assertEquals("once is enough", 2, transfers.cancelled.size)
+    }
     @Test fun prefetchedFilesComeFromTheSystemAndFailuresFallBackToTheApp() = withDirectory { directory ->
         var requests = 0
         val transfers = FakeTransfers { if (it.endsWith("a.zip")) TransferResult.Done else if (it.endsWith("b.zip")) TransferResult.Refused(404) else TransferResult.Unknown }

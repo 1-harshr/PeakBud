@@ -1,7 +1,6 @@
 <resources>
     <string name="storage_gb">%1$.1f GB</string>
     <string name="storage_mb">%1$d MB</string>
-    <string name="progress_reuse_terrain">Using saved terrain (%1$d of %2$d)…</string>
     <string name="nudge_left">‹ 1°</string>
     <string name="nudge_right">1° ›</string>
     <string name="enter_full_screen">Full screen</string>
@@ -222,7 +221,6 @@
     <string name="location_is_out_of_date_updating">Updating your location…</string>
     <string name="location_accurate_to_m">Location accurate to %1$s m</string>
     <string name="location_accurate_to_ft">Location accurate to %1$s ft</string>
-    <string name="starting_download_of">Starting download of %1$s…</string>
     <string name="cancelling">Cancelling…</string>
     <string name="removing_paused_download">Removing paused download…</string>
     <string name="appearance">Appearance</string>
@@ -249,16 +247,11 @@
         <item quantity="one">Explore %1$d area</item>
         <item quantity="other">Explore %1$d areas</item>
     </plurals>
-    <string name="progress_download">Downloading %1$s · %2$d of %3$d MB</string>
-    <string name="progress_check_terrain">Checking terrain (%1$d of %2$d)…</string>
-    <string name="progress_prepare">Getting %1$s ready to use offline…</string>
-    <string name="progress_save">Saving offline maps…</string>
-    <string name="progress_check_files">Checking files (%1$d of %2$d)…</string>
+    <string name="progress_prepare">Getting %1$s ready…</string>
     <string name="settings_read_failed">Couldn\'t load your settings, so the defaults are in use.</string>
     <string name="settings_write_failed">Couldn\'t save your settings. Please try again.</string>
     <string name="region_delete_failed">Couldn\'t delete this hiking area. Please try again.</string>
     <string name="download_discard_failed">Couldn\'t remove the paused download. Please try again.</string>
-    <string name="region_download_failed">Couldn\'t download %1$s. Check your connection and free storage, then tap Resume on it in Regions.</string>
     <string name="approximate_height">About %1$s</string>
     <!-- Camera alignment -->
     <string name="align_with_camera">Align with camera</string>
@@ -336,14 +329,10 @@
     <string name="demo_viewpoint">Demo viewpoint · your real location isn\'t used</string>
     <string name="download_an_area">Download an area</string>
     <string name="area_search_failed">Place search is unavailable. Check your connection, or enter latitude, longitude.</string>
-    <string name="area_download_failed">Couldn\'t download this area. Check your connection and free space, then try again. What already downloaded is kept.</string>
-    <string name="download_interrupted_closed">Downloading %1$s stopped when PeakBud closed. Retry to carry on; what already downloaded is kept.</string>
-    <string name="download_interrupted_background">Downloading %1$s stopped while PeakBud was in the background. Retry to carry on; what already downloaded is kept.</string>
     <string name="download_retry_unavailable">Couldn\'t start %1$s again from here. Find it in Regions to download it.</string>
     <string name="download_notification_title">Downloading %1$s</string>
     <string name="download_notification_channel">Downloads</string>
     <string name="area_no_named_peaks">Your terrain is ready, but this area has no named peaks yet. You can still explore its skyline.</string>
-    <string name="progress_download_unknown">Downloading %1$s · %2$d MB</string>
     <string name="area_names_unavailable">Your terrain is saved, but the peak-name service was busy. You can explore the skyline now; PeakBud will add the peak names by itself once it answers.</string>
     <string name="extend_view">Extend view distance</string>
     <string name="extend_view_intro">From %1$s you may see mountains up to %2$s away. Download them to add them to your view. You can delete them on their own later.</string>
@@ -362,8 +351,7 @@
     <string name="far_offer_detail">%1$s of distant terrain</string>
     <string name="far_view_name">Far view · %1$s</string>
     <string name="far_view_subtitle">Distant terrain and peaks for the view from %1$s</string>
-    <string name="far_view_ready">Distant terrain is ready. Home now shows mountains up to %1$s away where it reaches.</string>
-    <string name="far_view_failed">Couldn\'t download the distant terrain. Check your connection and free space, then try again.</string>
+    <string name="far_view_ready">You can now see mountains up to %1$s away</string>
     <string name="far_view_names_unavailable">Distant terrain is saved, but the peak-name service was busy. PeakBud will add the far peak names by itself once it answers.</string>
     <string name="switched_area">You\'re in %1$s now, so Home switched to it</string>
     <string name="coverage_map">Coverage map</string>
@@ -514,10 +502,18 @@
     <string name="photo_adjust_description">Your photo with peak names. Drag to move the names, pinch to spread them.</string>
     <string name="photo_when">%1$s · %2$s</string>
     <!-- Toasts: short confirmations that clear themselves. -->
-    <string name="download_started_toast">Downloading %1$s</string>
+    <string name="progress_percent">%1$s · %2$s%%</string>
+    <string name="far_download">Distant mountains</string>
+    <string name="far_download_inline">distant mountains</string>
+    <string name="percent">%1$s%%</string>
+    <string name="download_cancel">Cancel download</string>
+    <string name="download_open">Show downloads</string>
+    <string name="download_stopped">%1$s · paused</string>
+    <string name="download_stopped_closed">PeakBud was closed</string>
+    <string name="download_stopped_background">Stopped in the background</string>
+    <string name="download_stopped_connection">No connection</string>
+    <string name="download_stopped_other">Something went wrong. Check your free space.</string>
     <string name="download_ready_toast">%1$s is ready</string>
-    <string name="downloading_short">Downloading…</string>
-    <string name="download_progress_open">Downloading. Open areas to see progress or cancel.</string>
 
     <!-- Location picker: one full-screen page for "Choose a spot" and "Download an area". -->
     <string name="picker_spot_subtitle">See the peaks from anywhere.</string>

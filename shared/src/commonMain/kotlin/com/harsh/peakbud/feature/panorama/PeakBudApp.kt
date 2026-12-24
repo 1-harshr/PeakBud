@@ -77,7 +77,6 @@ import com.harsh.peakbud.data.regions.CatalogRegion
 import com.harsh.peakbud.data.regions.PackKind
 import com.harsh.peakbud.data.regions.CoverageInstall
 import com.harsh.peakbud.feature.map.CoverageMap
-import com.harsh.peakbud.feature.map.ImportProgress
 import com.harsh.peakbud.device.*
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
@@ -220,6 +219,8 @@ fun PeakBudApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, rea
             .padding(horizontal = if (home) TrailSpace.none else TrailSpace.lg)
             .padding(bottom = if (!home && rail) barSpace else TrailSpace.none),
             verticalArrangement = Arrangement.spacedBy(if (compact) TrailSpace.sm else TrailSpace.md)) {
+            Column {
+            com.harsh.peakbud.ui.DownloadBar(state, model, onOpen = { tab = 3 }.takeIf { regionsTab && tab != 3 }, modifier = margins)
             AppHeader(compact, when (tab) { 1 -> headerStatus(state, strings); 2 -> strings(Str.peaks); else -> strings(Str.regions) }, when (tab) {
                 2 -> if (state.noRegion) strings(Str.peaks_pick_a_hiking_area_to_start) else if (state.isDemo) strings(Str.peaks_demo_landscape)
                     else if (state.preferences.simpleMode) strings(Str.peaks_in_view_from_here) else strings(Str.peaks_within_km_of_this_spot , roundedDistance(viewRange(state) ?: 0.0, state, strings))
@@ -235,18 +236,19 @@ fun PeakBudApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, rea
                     if (home && (state.scene != null || !state.isDemo && !state.noRegion)) HomeMenu(state, onShare = ::shareView, onViewpoint = { manual = true },
                         onInfo = { homeInfo = true }, onFullScreen = { immersive = true }, onFarther = model::seeFarther, onPhoto = openPhoto)
                 }) { settings = true }
+            }
             when (tab) {
                 // The bearing is on the skyline's compass ruler and location detail sits behind the header, so the skyline
                 // gets the whole height.
                 1 -> PanoramaPanel(state, model, viewLayer, Modifier.fillMaxWidth().weight(1f), { tab = 3 }, ::gps, { manual = true },
                     onShare = ::shareView, onInfo = { homeInfo = true }, bottomInset = barSpace, onFullScreen = { immersive = it }, circle = circle, onCircle = ::showCircle,
-                    notice = { NoticeStack(state, model, home = true, onDownloads = { tab = 3 }.takeIf { regionsTab }) }) { selectedPeak = it }
+                    notice = { NoticeStack(state, model, home = true) }) { selectedPeak = it }
                 2 -> PeakList(state, Modifier.weight(1f), barSpace) { selectedPeak = it }
                 3 -> {
                     val cell = state.gpsFix?.point?.let { (it.latitude * 100).toInt() to (it.longitude * 100).toInt() }
                     LaunchedEffect(cell, state.catalog.size, state.placeName) { model.planNearby() }
                     Regions(state, Modifier.weight(1f), barSpace, model::downloadRegion,
-                    { model.selectRegion(it); tab = 1 }, { deletePack = it }, { pack -> scope.launch { attribution = runCatching { model.attribution(pack) }.getOrDefault(strings(Str.credits_couldn_t_be_loaded)) } }, model::cancelImport,
+                    { model.selectRegion(it); tab = 1 }, { deletePack = it }, { pack -> scope.launch { attribution = runCatching { model.attribution(pack) }.getOrDefault(strings(Str.credits_couldn_t_be_loaded)) } },
                     model::discardDownload, { downloadArea = true }, { coverageMap = true }, simple = state.preferences.simpleMode, onTrek = { trekDialog = it }) { extendPack = it }
                 }
             }
@@ -254,7 +256,7 @@ fun PeakBudApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, rea
         }
         // Peaks and Regions: the same single notice, floating just above the tab bar.
         if (!cameraTab && tab != 1) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = railSpace).padding(horizontal = TrailSpace.lg)
-            .padding(bottom = barSpace + TrailSpace.sm), contentAlignment = Alignment.BottomCenter) { NoticeStack(state, model, home = false, onDownloads = { tab = 3 }.takeIf { regionsTab && tab != 3 }) }
+            .padding(bottom = barSpace + TrailSpace.sm), contentAlignment = Alignment.BottomCenter) { NoticeStack(state, model, home = false) }
         if (rail) AnimatedVisibility(!fullScreen, Modifier.align(Alignment.CenterStart),
             enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.slideInHorizontally { -it / 2 },
             exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.slideOutHorizontally { -it / 2 }) {
@@ -964,15 +966,11 @@ private fun appNotice(state: PanoramaState, model: PanoramaViewModel, home: Bool
     state.message?.let { return AppNotice("message:$it", it, error = true, icon = Res.drawable.ic_info, onClose = model::clearMessage) }
     if (home) onlineProblem(state, strings)?.let { return AppNotice("online:${it.text}", it.text, error = true, icon = Res.drawable.ic_info,
         action = strings(Str.retry), onAction = model::retryOnline, secondAction = (strings(Str.online_leave) to model::goOffline).takeIf { _ -> it.canLeave }) }
-    if (!state.isOnline) state.interrupted?.let { return AppNotice("interrupted:${it.download.name}",
-        strings(if (it.closed) Str.download_interrupted_closed else Str.download_interrupted_background, it.download.name), error = true,
-        icon = Res.drawable.ic_info, action = strings(Str.retry), actionEnabled = state.importing == null, onAction = model::retryInterrupted,
-        onClose = model::dismissInterrupted) }
     if (state.locationBlocked) return AppNotice("location", strings(Str.peakbud_needs_precise_location_to_line_up_peaks_turn_it_on_in_android_settin), error = true,
         icon = Res.drawable.ic_info, action = strings(Str.open_settings), onAction = openSettings, onClose = model::dismissLocationNotice)
     if (state.switchedFrom != null) return AppNotice("switched", strings(Str.switched_area, state.activePack?.name.orEmpty()), icon = Res.drawable.ic_landscape,
         action = strings(Str.undo), onAction = model::undoAutoSwitch, onClose = model::dismissAutoSwitch)
-    // A running download is the small pill above this notice (StatusPill), with progress and Cancel under Regions.
+    // Downloads have their own bar at the top (DownloadBar).
     // Only with a view to extend: outside the open area, Home recommends a download for where you are instead.
     // Not while a download runs: its button can't be used then, and the running one may be this very offer.
     if (home && state.scene != null && state.importing == null) state.farOffer?.let { offer -> return AppNotice("far", strings(Str.far_offer_title, wholeDistance(offer.reachM, state, strings)),
@@ -982,19 +980,15 @@ private fun appNotice(state: PanoramaState, model: PanoramaViewModel, home: Bool
 }
 
 /**
- * The bottom of the screen: passing news and the "downloading" pill ([com.harsh.peakbud.ui.StatusPill]) over the one
- * notice worth showing. Messages and "Switched to …" clear themselves after a while, like toasts.
+ * The bottom of the screen: the one notice worth showing. Downloads are at the top ([com.harsh.peakbud.ui.DownloadBar]). Messages and "Switched to …" clear themselves after a while, like toasts.
  */
 @Composable
-private fun NoticeStack(state: PanoramaState, model: PanoramaViewModel, home: Boolean, onDownloads: (() -> Unit)?) {
+private fun NoticeStack(state: PanoramaState, model: PanoramaViewModel, home: Boolean) {
     val strings = rememberTrailStrings()
     val platform = LocalPlatformServices.current
     LaunchedEffect(state.message) { if (state.message != null) { delay(Toast.MESSAGE_SHOWN_MS); model.clearMessage() } }
     LaunchedEffect(state.switchedFrom?.key) { if (state.switchedFrom != null) { delay(Toast.UNDO_SHOWN_MS); model.dismissAutoSwitch() } }
-    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(TrailSpace.sm)) {
-        com.harsh.peakbud.ui.StatusPill(state, model, onDownloads, fromTop = false)
-        NoticeSlot(appNotice(state, model, home, strings, platform::openAppSettings))
-    }
+    NoticeSlot(appNotice(state, model, home, strings, platform::openAppSettings))
 }
 
 /** Shows [notice], easing in and out as it comes and goes, and crossfading when the next one takes its place. */
@@ -1179,7 +1173,7 @@ private fun SectionLabel(text: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun Regions(state: PanoramaState, modifier: Modifier, bottomSpace: Dp, onDownload: (CatalogRegion) -> Unit, onSelect: (RegionPack?) -> Unit, onDelete: (RegionPack) -> Unit, onAttribution: (RegionPack) -> Unit, onCancel: () -> Unit,
+private fun Regions(state: PanoramaState, modifier: Modifier, bottomSpace: Dp, onDownload: (CatalogRegion) -> Unit, onSelect: (RegionPack?) -> Unit, onDelete: (RegionPack) -> Unit, onAttribution: (RegionPack) -> Unit,
                     onDiscard: (CatalogRegion) -> Unit, onFindArea: () -> Unit, onMap: () -> Unit, simple: Boolean, onTrek: (CatalogRegion) -> Unit, onExtend: (RegionPack) -> Unit) {
     val strings = rememberTrailStrings()
     var query by rememberSaveable { mutableStateOf("") }
@@ -1236,14 +1230,13 @@ private fun Regions(state: PanoramaState, modifier: Modifier, bottomSpace: Dp, o
             }
         }
         LazyColumn(Modifier.weight(1f), state = listState, verticalArrangement = Arrangement.spacedBy(TrailSpace.sm), contentPadding = PaddingValues(bottom = maxOf(bottomSpace, keyboardSpace) + TrailSpace.sm)) {
-            state.importing?.let { item { ImportProgress(it, onCancel) } }
             if (catalog.isEmpty() && legacy.isEmpty()) item { EmptyState(strings(Str.no_hiking_areas_match , query)) }
             val nearbyUnavailable = here != null && words.isEmpty() && nearby == null && !covered && !flat && state.packs.none { it.id.startsWith("nearby-") }
             if (nearby != null || nearbyUnavailable) item { SectionLabel(strings(Str.near_you)) }
             nearby?.let { plan ->
                 item(key = "nearby") {
                     val downloading = state.downloadingRegionId == plan.id
-                    val saved = state.pendingDownloads.any { transfer -> plan.tiles.any { it.url == transfer.address } }
+                    val saved = state.isPaused(plan)
                     RegionCard(plan.name, listOf(strings(Str.nearby_area_subtitle), storageSize(plan.downloadBytes, strings)).joinToString(" · "),
                         if (downloading) strings(Str.downloading) else if (saved) strings(Str.paused) else strings(Str.you_are_here), MaterialTheme.colorScheme.primary, highlighted = true) {
                         when {
@@ -1295,7 +1288,7 @@ private fun Regions(state: PanoramaState, modifier: Modifier, bottomSpace: Dp, o
             }
             if (treks.isNotEmpty()) item { SectionLabel(strings(Str.treks_section)) }
             items(treks, key = { it.id }) { region ->
-                val saved = state.pendingDownloads.any { transfer -> region.tiles.any { it.url == transfer.address } }
+                val saved = state.isPaused(region)
                 val downloading = state.downloadingRegionId == region.id
                 val away = distances[region.id]?.let { if (it < 1.0) strings(Str.you_are_here) else strings(Str.distance_away, roundedDistance(it, state, strings)) }
                 RegionCard(region.name, listOfNotNull(away, trekSubtitle(region, strings)).joinToString(" · "),
@@ -1315,7 +1308,7 @@ private fun Regions(state: PanoramaState, modifier: Modifier, bottomSpace: Dp, o
                 else if (distances.isNotEmpty()) strings.quantity(Plurals.explore_area_count, available.size, available.size) + " · " + strings(Str.closest_first)
                 else strings.quantity(Plurals.explore_area_count, available.size, available.size)) }
             items(available, key = { it.id }) { region ->
-                val saved = state.pendingDownloads.any { transfer -> region.tiles.any { it.url == transfer.address } }
+                val saved = state.isPaused(region)
                 val downloading = state.downloadingRegionId == region.id
                 // Two lines: name, then distance · country · download size. The description is still searched.
                 val away = distances[region.id]?.let { if (it < 1.0) strings(Str.you_are_here) else strings(Str.distance_away, roundedDistance(it, state, strings)) }

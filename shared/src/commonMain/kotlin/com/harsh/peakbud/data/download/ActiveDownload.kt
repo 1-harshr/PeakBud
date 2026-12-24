@@ -21,8 +21,8 @@ import okio.Path
 sealed interface ActiveDownload {
     val name: String
 
-    /** A catalogue area or trek, by its catalogue id. */
-    data class Region(val id: String, override val name: String) : ActiveDownload
+    /** A catalogue area or trek, by its catalogue id; [withFar] when its distant mountains were asked for too. */
+    data class Region(val id: String, override val name: String, val withFar: Boolean = false) : ActiveDownload
     /** A user-selected area (searched for or picked on the coverage map). */
     data class Area(val area: DownloadArea) : ActiveDownload { override val name: String get() = area.name }
     /** Distant terrain for the installed area [areaKey] ([RegionPack.key]). */
@@ -44,7 +44,7 @@ sealed interface ActiveDownload {
     fun encode(): String = buildJsonObject {
         put("version", 1)
         when (val d = this@ActiveDownload) {
-            is Region -> { put("kind", "region"); put("id", d.id); put("name", d.name) }
+            is Region -> { put("kind", "region"); put("id", d.id); put("name", d.name); put("far", d.withFar) }
             is FarView -> { put("kind", "far"); put("area", d.areaKey); put("name", d.name) }
             is Area -> {
                 val a = d.area
@@ -62,7 +62,7 @@ sealed interface ActiveDownload {
             require(o.getInt("version") == 1)
             val name = o.getString("name").also { require(it.isNotBlank() && it.length <= 200) }
             when (o.getString("kind")) {
-                "region" -> Region(o.getString("id"), name)
+                "region" -> Region(o.getString("id"), name, (o["far"] as? JsonPrimitive)?.content == "true")
                 "far" -> FarView(o.getString("area"), name)
                 "area" -> {
                     val tiles = o.getJsonArray("tiles").map { (it as JsonPrimitive).content }
@@ -93,4 +93,22 @@ class ActiveDownloadRecord(private val file: Path) {
         check(temporary.renameTo(file)) { "Couldn't record the download" }
     }
     fun clear() { file.delete() }
+}
+
+/**
+ * The catalogue areas whose download stopped part-way, in [file]: id to whether distant mountains were asked for too.
+ * Kept by area because areas share 1° tiles: a saved tile alone doesn't say whose download it was.
+ */
+class PausedDownloads(private val file: Path) {
+    fun read(): Map<String, Boolean> = runCatching {
+        if (!file.isFile || file.length() > 65_536) emptyMap()
+        else parseJsonObject(file.readText()).mapValues { (_, far) -> (far as JsonPrimitive).content == "true" }
+    }.getOrDefault(emptyMap())
+    fun write(paused: Map<String, Boolean>) {
+        file.parent?.let { check(it.isDirectory || it.mkdirs()) }
+        val temporary = file.parent!!.resolve(file.name + ".tmp")
+        temporary.writeText(buildJsonObject { paused.forEach { (id, far) -> put(id, far) } }.toString())
+        if (file.exists) file.delete()
+        check(temporary.renameTo(file)) { "Couldn't record the paused downloads" }
+    }
 }

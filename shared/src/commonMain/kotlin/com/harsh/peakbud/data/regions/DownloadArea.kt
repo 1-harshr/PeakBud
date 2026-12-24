@@ -13,6 +13,13 @@ import kotlin.math.*
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.DelicateCoroutinesApi
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.GlobalScope
+import kotlinx.coroutines.IO
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -187,14 +194,17 @@ class AreaInstaller(
             }
             downloader.prefetch(addresses, MAX_SOURCE_BYTES)
             val index = sources.withIndex().associate { it.value to it.index }
+            val fetched = HashSet<Triple<Int, Int, Int>>()
             val decoded = com.harsh.peakbud.data.terrain.LruCache<Triple<Int, Int, Int>, FloatArray?>(DECODED_TILES)
             fun heights(source: Triple<Int, Int, Int>): FloatArray? = decoded[source] ?: run {
                 checkpoint()
                 val at = index.getValue(source)
                 val address = addresses[at]
                 val file = try {
-                    downloader.download(address, checkpoint, maxBytes = MAX_SOURCE_BYTES) { received, total ->
-                        progress(InstallProgress(InstallStage.DOWNLOAD, plan.name, at + 1, sources.size, received, total ?: FarView.ESTIMATED_SOURCE_BYTES))
+                    downloader.download(address, checkpoint, maxBytes = MAX_SOURCE_BYTES).also {
+                        // Hundreds of small files: counting them says more than the bytes of each.
+                        fetched += source
+                        progress(InstallProgress(InstallStage.DOWNLOAD, plan.name, fetched.size, sources.size, 1, 1))
                     }
                 } catch (missing: HttpStatusException) {
                     // No source tile there (open ocean far from land): leave its posts void rather than fail the rest.
@@ -278,12 +288,22 @@ class AreaInstaller(
     }
 }
 
-private fun areaText(http: HttpConnector, address: String, limit: Int, checkpoint: () -> Unit): String =
-    http.open(address, mapOf("User-Agent" to "PeakBud/1.0 (offline terrain downloader)"), connectTimeoutMs = 15_000,
-        // The public peak-name services often take most of a minute to answer a busy query; wait for them.
-        readTimeoutMs = 90_000).use { connection ->
-        require(connection.responseCode == 200) { "Area data service unavailable (${connection.responseCode})" }
-        val output = okio.Buffer()
-        copyBounded(connection.body, output, limit.toLong(), checkpoint)
-        output.readUtf8()
+/**
+ * The text at [address]. The public peak-name services can take most of a minute, during which the request can't be
+ * interrupted: it runs aside, so cancelling ([checkpoint] throws) returns at once and leaves it to end by itself.
+ */
+@OptIn(DelicateCoroutinesApi::class)
+private fun areaText(http: HttpConnector, address: String, limit: Int, checkpoint: () -> Unit): String = runBlocking {
+    val reply = GlobalScope.async(Dispatchers.IO) {
+        runCatching {
+            http.open(address, mapOf("User-Agent" to "PeakBud/1.0 (offline terrain downloader)"), connectTimeoutMs = 15_000, readTimeoutMs = 90_000).use { connection ->
+                require(connection.responseCode == 200) { "Area data service unavailable (${connection.responseCode})" }
+                val output = okio.Buffer()
+                copyBounded(connection.body, output, limit.toLong())
+                output.readUtf8()
+            }
+        }
     }
+    while (!reply.isCompleted) { checkpoint(); delay(100) }
+    reply.await().getOrThrow()
+}

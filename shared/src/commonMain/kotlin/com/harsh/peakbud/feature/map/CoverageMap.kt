@@ -200,7 +200,7 @@ fun CoverageMap(state: PanoramaState, modifier: Modifier, bottomSpace: Dp, plan:
         }
 
         Column(Modifier.align(Alignment.TopStart).padding(TrailSpace.sm).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(TrailSpace.xs)) {
-            state.importing?.let { ImportProgress(it, onCancel) }
+            if (state.importing != null) ImportProgress(state, onCancel)
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.SpaceBetween) {
                 Legend(colors, legend, { legend = !legend }, Modifier.weight(1f, fill = false))
                 Column(verticalArrangement = Arrangement.spacedBy(TrailSpace.xs)) {
@@ -402,16 +402,19 @@ private fun MapIconButton(icon: DrawableResource, description: String, onClick: 
     FilledTonalIconButton(onClick = onClick, modifier = Modifier.size(TrailSize.touchTarget)) { Icon(painterResource(icon), contentDescription = description) }
 }
 
-/** The running download with its cancel button, as on the list. */
+/** The running download in words, with how far it is once that is known. */
+internal fun downloadText(state: PanoramaState, strings: TrailStrings): String = state.importing.orEmpty().let { text -> state.importPercent?.let { strings(Str.progress_percent, text, it) } ?: text }
+
+/** The running download with its cancel button. */
 @Composable
-internal fun ImportProgress(text: String, onCancel: () -> Unit) {
+internal fun ImportProgress(state: PanoramaState, onCancel: () -> Unit) {
     val strings = rememberTrailStrings()
     Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.primaryContainer) {
         Column(Modifier.padding(TrailSpace.lg), verticalArrangement = Arrangement.spacedBy(TrailSpace.sm)) {
-            LinearProgressIndicator(Modifier.fillMaxWidth())
+            com.harsh.peakbud.ui.DownloadLine(state)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(text, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-                TextButton(onClick = onCancel, contentPadding = PaddingValues(horizontal = TrailSpace.sm)) { Text(strings(Str.cancel)) }
+                Text(downloadText(state, strings), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                TextButton(enabled = !state.cancelling, onClick = onCancel, contentPadding = PaddingValues(horizontal = TrailSpace.sm)) { Text(strings(Str.cancel)) }
             }
         }
     }

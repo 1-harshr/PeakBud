@@ -20,6 +20,7 @@ import com.harsh.peakbud.data.regions.PackKind
 import com.harsh.peakbud.data.regions.RegionPack
 import com.harsh.peakbud.data.regions.Vicinity
 import com.harsh.peakbud.data.settings.ThemeMode
+import com.harsh.peakbud.feature.map.downloadText
 import com.harsh.peakbud.feature.panorama.OnlineChoice
 import com.harsh.peakbud.feature.panorama.PanoramaState
 import com.harsh.peakbud.feature.panorama.PanoramaViewModel
@@ -56,7 +57,7 @@ internal fun SimpleSettings(state: PanoramaState, model: PanoramaViewModel, onBa
             // Areas are for offline use; online mode has nothing to download.
             if (!prefs.onlineMode) SectionTitle(strings(Str.simple_hiking_areas))
             if (!prefs.onlineMode) Group {
-                state.importing?.let { ImportRow(it, model::cancelImport); Divider() }
+                if (state.importing != null) { ImportRow(state, model::cancelImport); Divider() }
                 // What to download from here first (AreaRecommendation): the area you're in, the area around you, or the nearest.
                 recommendationView(state, strings)?.let {
                     RecommendationContent(it, state, model, onAreas, Modifier.padding(start = SimpleSpace.lg, end = SimpleSpace.lg, top = SimpleSpace.md))
@@ -177,7 +178,7 @@ internal fun SimpleAreas(state: PanoramaState, model: PanoramaViewModel, onBack:
             trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(painterResource(Res.drawable.ic_close), contentDescription = strings(Str.clear_search)) } },
             colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = MaterialTheme.colorScheme.surface, unfocusedContainerColor = MaterialTheme.colorScheme.surface,
                 unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant))
-        state.importing?.let { Box(Modifier.padding(SimpleSpace.screen)) { Group { ImportRow(it, model::cancelImport) } } }
+        if (state.importing != null) Box(Modifier.padding(SimpleSpace.screen)) { Group { ImportRow(state, model::cancelImport) } }
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(SimpleSpace.screen)) {
             if (regions.isEmpty()) item { Text(strings(if (treks) Str.no_treks_match else Str.no_hiking_areas_match, query), color = MaterialTheme.colorScheme.onSurfaceVariant) }
             items(regions, key = { it.id }) { region ->
@@ -193,7 +194,7 @@ internal fun SimpleAreas(state: PanoramaState, model: PanoramaViewModel, onBack:
                     when {
                         downloading -> CircularProgressIndicator(Modifier.size(SimpleSize.icon), strokeWidth = 2.dp)
                         pack != null -> FilledTonalButton(onClick = { model.selectRegion(pack); onUsed() }) { Text(strings(if (pack.key == state.activePack?.key) Str.in_use else Str.use)) }
-                        else -> OutlinedButton(enabled = state.importing == null, onClick = { if (region.trek != null) trekDialog = region else model.downloadRegion(region) }) { Text(strings(Str.download_action)) }
+                        else -> OutlinedButton(enabled = state.importing == null, onClick = { if (region.trek != null && !state.isPaused(region)) trekDialog = region else model.downloadRegion(region) }) { Text(strings(if (state.isPaused(region)) Str.resume else Str.download_action)) }
                     }
                 }
             }
@@ -204,14 +205,14 @@ internal fun SimpleAreas(state: PanoramaState, model: PanoramaViewModel, onBack:
 private fun installed(state: PanoramaState, region: CatalogRegion) = state.packs.lastOrNull { it.id == region.id && it.version == region.version }
 
 @Composable
-private fun ImportRow(text: String, onCancel: () -> Unit) {
+private fun ImportRow(state: PanoramaState, onCancel: () -> Unit) {
     val strings = rememberTrailStrings()
     Column(Modifier.fillMaxWidth().padding(start = SimpleSpace.lg, end = SimpleSpace.xs, top = SimpleSpace.md, bottom = SimpleSpace.md), verticalArrangement = Arrangement.spacedBy(SimpleSpace.sm)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(text, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            TextButton(onClick = onCancel) { Text(strings(Str.cancel)) }
+            Text(downloadText(state, strings), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            TextButton(enabled = !state.cancelling, onClick = onCancel) { Text(strings(Str.cancel)) }
         }
-        LinearProgressIndicator(Modifier.fillMaxWidth().padding(end = SimpleSpace.md))
+        com.harsh.peakbud.ui.DownloadLine(state, Modifier.padding(end = SimpleSpace.md))
     }
 }
 

@@ -193,7 +193,8 @@ class RegionStore(internal val root: Path) {
         }
         // Only packs made for this spot (it lies in their observer area, as with a far view) cover every direction to their
         // radius. A patch borrowed from a pack elsewhere reaches far in one direction only, so it never sets the range.
-        val range = used.filter { it.observerBounds.contains(point) }.maxOfOrNull { it.radiusM }?.coerceIn(active.radiusM, radius) ?: active.radiusM
+        // A far view made for this very area counts from any spot in it: a trek can be stood on beyond its observer area.
+        val range = used.filter { it.observerBounds.contains(point) || it.kind == PackKind.FAR && it.extends == active.id }.maxOfOrNull { it.radiusM }?.coerceIn(active.radiusM, radius) ?: active.radiusM
         return ViewTerrain(terrain, radius, used.toList(), tiles, range)
     }
 

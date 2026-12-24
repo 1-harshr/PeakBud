@@ -18,7 +18,7 @@ import com.harsh.peakbud.ui.text.TrailStrings
 import com.harsh.peakbud.ui.text.rememberTrailStrings
 
 /** One downloadable choice of a recommendation: what to call it, a detail line, and the area to download. */
-internal data class RecommendedArea(val title: String, val detail: String, val download: (PanoramaViewModel) -> Unit)
+internal data class RecommendedArea(val title: String, val detail: String, /** Its download stopped part-way. */ val paused: Boolean = false, val download: (PanoramaViewModel) -> Unit)
 
 /** What the recommendation says: a heading, an optional line under it, and one or more areas (nearest first). */
 internal data class RecommendationView(val heading: String, val body: String?, val areas: List<RecommendedArea>)
@@ -35,21 +35,21 @@ internal fun recommendationView(state: PanoramaState, strings: TrailStrings): Re
     return when (val r = state.recommendation) {
         null, AreaRecommendation.Result.Unknown -> null
         is AreaRecommendation.Result.Catalogue -> r.region.takeUnless(::installed)?.let {
-            RecommendationView(strings(Str.recommend_here_title, it.name), strings(Str.recommend_here_body), listOf(RecommendedArea(it.name, size(it)) { m -> m.downloadRegion(it) }))
+            RecommendationView(strings(Str.recommend_here_title, it.name), strings(Str.recommend_here_body), listOf(RecommendedArea(it.name, size(it), state.isPaused(it)) { m -> m.downloadRegion(it) }))
         }
         is AreaRecommendation.Result.AroundYou -> r.plan.takeUnless(::installed)?.let {
             val detail = listOfNotNull(r.peakCount?.takeIf { n -> n > 0 }?.let { n -> strings(Str.recommend_named_peaks, n) }, size(it)).joinToString(" · ")
-            RecommendationView(strings(Str.recommend_around_title), strings(Str.recommend_around_body), listOf(RecommendedArea(strings(Str.simple_download_around_you), detail) { m -> m.downloadRegion(it) }))
+            RecommendationView(strings(Str.recommend_around_title), strings(Str.recommend_around_body), listOf(RecommendedArea(strings(Str.simple_download_around_you), detail, state.isPaused(it)) { m -> m.downloadRegion(it) }))
         }
         is AreaRecommendation.Result.DistantView -> r.plan.takeUnless(::installed)?.let {
             val detail = listOfNotNull(r.peakCount?.takeIf { n -> n > 0 }?.let { n -> strings(Str.recommend_named_peaks, n) },
                 storageSize(r.downloadBytes, strings)).joinToString(" · ")
             RecommendationView(strings(Str.recommend_view_title, roundedDistance(r.reachM, state, strings)), strings(Str.recommend_view_body),
-                listOf(RecommendedArea(strings(Str.recommend_view_action), detail) { m -> m.downloadView(r) }))
+                listOf(RecommendedArea(strings(Str.recommend_view_action), detail, state.isPaused(it)) { m -> m.downloadView(r) }))
         }
         is AreaRecommendation.Result.Nearest -> r.areas.filterNot { installed(it.region) }.takeIf { it.isNotEmpty() }?.let { list ->
             RecommendationView(strings(Str.recommend_nearest_title), strings(Str.recommend_nearest_body), list.map {
-                RecommendedArea(it.region.name, listOf(roundedDistance(it.distanceM, state, strings), size(it.region)).joinToString(" · ")) { m -> m.downloadRegion(it.region) }
+                RecommendedArea(it.region.name, listOf(roundedDistance(it.distanceM, state, strings), size(it.region)).joinToString(" · "), state.isPaused(it.region)) { m -> m.downloadRegion(it.region) }
             })
         }
     }
@@ -73,8 +73,8 @@ internal fun RecommendationContent(view: RecommendationView, state: PanoramaStat
                     Text(area.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(area.detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                 }
-                if (view.areas.size == 1) Button(enabled = state.importing == null, onClick = { area.download(model) }) { Text(strings(Str.download_action)) }
-                else FilledTonalButton(enabled = state.importing == null, onClick = { area.download(model) }) { Text(strings(Str.download_action)) }
+                if (view.areas.size == 1) Button(enabled = state.importing == null, onClick = { area.download(model) }) { Text(strings(if (area.paused) Str.resume else Str.download_action)) }
+                else FilledTonalButton(enabled = state.importing == null, onClick = { area.download(model) }) { Text(strings(if (area.paused) Str.resume else Str.download_action)) }
             }
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(SimpleSpace.md), itemVerticalAlignment = Alignment.CenterVertically) {
