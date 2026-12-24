@@ -128,6 +128,13 @@ class SimpleUiLogicTest {
         assertEquals(80f, placed.single().card.left, .01f)
     }
 
+    @Test fun labelsStayClearOfACutoutOnTheRight() {
+        val placed = SimplePins.layout(listOf(SimplePins.Box("under", 770f, 500f, 120f, 30f), SimplePins.Box("near", 730f, 500f, 120f, 30f)),
+            top = 0f, width = 800f, stick = 20f, rowStep = 36f, gap = 2f, end = 740f)
+        assertEquals(listOf("near"), placed.map { it.item })
+        assertEquals(740f, placed.single().card.right, .01f)
+    }
+
     @Test fun zoomIsMeasuredFromTheStartingViewAndShownOnlyAwayFromIt() {
         assertEquals(1.0, SimpleZoom.factor(SimpleZoom.DEFAULT_FOV), 1e-9)
         assertEquals(2.0, SimpleZoom.factor(50.0), 1e-9)

@@ -153,6 +153,7 @@ private fun CameraLabels(state: PanoramaState, pose: CameraPose, aligned: Boolea
     val dragEnd by rememberUpdatedState(onDragEnd)
     val chrome = com.harsh.peakbud.ui.simple.theme.LocalSceneChrome.current
     val safeLeft = with(androidx.compose.ui.platform.LocalDensity.current) { com.harsh.peakbud.ui.simple.theme.LocalViewStartInset.current.toPx() }
+    val safeRight = with(androidx.compose.ui.platform.LocalDensity.current) { com.harsh.peakbud.ui.simple.theme.LocalViewEndInset.current.toPx() }
     Canvas(modifier.semantics { contentDescription = strings(Str.live_mountain_peak_labels_details_are_also_available_in_peaks) }
         .pointerInput(Unit) { detectTapGestures { p -> hits.lastOrNull { it.first.contains(p) }?.let { selected(it.second) } ?: background() } }
         // Drag sideways to line labels up with the real ridges; degrees follow the lens's horizontal scale.
@@ -178,7 +179,7 @@ private fun CameraLabels(state: PanoramaState, pose: CameraPose, aligned: Boolea
         val candidates = peaks.mapNotNull { peak ->
             if (peak.peak.id in hiddenPeaks) return@mapNotNull null  // the camera shows something nearer covering this summit
             val point = CameraProjector.project(peak.bearingDeg, peak.elevationDeg ?: return@mapNotNull null, pose, lens) ?: return@mapNotNull null
-            if (point.x !in 0f..size.width || point.y !in clearTop..clearBottom) return@mapNotNull null
+            if (point.x !in safeLeft..size.width - safeRight || point.y !in clearTop..clearBottom) return@mapNotNull null
             pinCandidate(peak, point.x, point.y, pinName(peak, strings), state, strings)
         }
         // Still pins: dot on the summit, vertical stick, tilted name/height pill. Camera-aligned pins get a green ring.
@@ -188,7 +189,7 @@ private fun CameraLabels(state: PanoramaState, pose: CameraPose, aligned: Boolea
         // Simple UI: upright name cards (names only) instead of tilted name/height pills.
         chrome.simplePins?.let { colors ->
             hits += com.harsh.peakbud.ui.simple.theme.SimplePins.draw(this, type.text, com.harsh.peakbud.ui.simple.withHeightDifference(candidates, state, strings),
-                type.titlePx, clearTop, colors, start = safeLeft) { it.peak.id == state.focusedPeakId }.map { (rect, peak) -> rect to peak }
+                type.titlePx, clearTop, colors, start = safeLeft, endInset = safeRight) { it.peak.id == state.focusedPeakId }.map { (rect, peak) -> rect to peak }
         }
         if (chrome.simplePins == null) for (pin in PeakPins.place(this, type.text, candidates, textSize, clearTop)) {
             hits += PeakPins.draw(this, type.text, pin.x, pin.y, pin.name, pin.height, pinStyleFor(pin.item, style, pin.item.peak.id == state.focusedPeakId),

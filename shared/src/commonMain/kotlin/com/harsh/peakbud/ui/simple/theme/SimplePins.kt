@@ -23,16 +23,16 @@ object SimplePins {
     data class Placement<T>(val item: T, val x: Float, val y: Float, val card: Rect)
 
     /**
-     * Places [boxes] in priority order. Cards stay within [0, width] horizontally and below [top]; a card sits [stick]
+     * Places [boxes] in priority order. Cards stay within [start, end] horizontally and below [top]; a card sits [stick]
      * above its summit, or [rowStep] higher per lift (up to [levels] rows). The stick is never shorter than [minStick].
      */
     fun <T> layout(boxes: List<Box<T>>, top: Float, width: Float, stick: Float, rowStep: Float, gap: Float,
-                   minStick: Float = gap * 2, levels: Int = 3, maxPins: Int = 12, start: Float = 0f): List<Placement<T>> {
+                   minStick: Float = gap * 2, levels: Int = 3, maxPins: Int = 12, start: Float = 0f, end: Float = width): List<Placement<T>> {
         val kept = ArrayList<Placement<T>>()
         for (b in boxes) {
             if (kept.size >= maxPins) break
-            if (b.x < start) continue  // summit under the navigation rail
-            val left = if (b.width >= width - start) start else (b.x - b.width / 2).coerceIn(start, width - b.width)
+            if (b.x < start || b.x > end) continue  // summit under the navigation rail or a camera cutout
+            val left = if (b.width >= end - start) start else (b.x - b.width / 2).coerceIn(start, end - b.width)
             for (level in 0 until levels) {
                 var bottom = b.y - stick - level * rowStep
                 if (bottom - b.height < top) bottom = top + b.height
@@ -97,7 +97,7 @@ object SimplePins {
      * Returns the tap area of each drawn label.
      */
     fun <T> draw(scope: DrawScope, text: CanvasText, candidates: List<PinCandidate<T>>, sizePx: Float, top: Float, colors: SimplePinColors,
-                 stickColor: Color = colors.stick, scale: (T) -> Float = { 1f }, start: Float = 0f, focused: (T) -> Boolean = { false },
+                 stickColor: Color = colors.stick, scale: (T) -> Float = { 1f }, start: Float = 0f, /** Kept clear at the right edge. */ endInset: Float = 0f, focused: (T) -> Boolean = { false },
                  /** Peaks seen only in clear air: the name is drawn in the quieter detail colour. */
                  faded: (T) -> Boolean = { false }): List<Pair<Rect, T>> = with(scope) {
         fun detail(c: PinCandidate<T>) = c.height?.let { if (c.heightEstimated) "~$it" else it }
@@ -106,9 +106,9 @@ object SimplePins {
             val px = sizePx * scale(c.item)
             val d = detail(c)
             val w = padH.toPx() * 2 + text.width(c.name, px) + (d?.let { space.toPx() + text.width(it, px * DETAIL) } ?: 0f)
-            Box(c, c.x, c.y, minOf(w, size.width), cardHeight(px))
+            Box(c, c.x, c.y, minOf(w, size.width - start - endInset), cardHeight(px))
         }
-        val placed = layout(boxes, top, size.width, stick = 28.dp.toPx(), rowStep = cardHeight(sizePx) + 6.dp.toPx(), gap = 3.dp.toPx(), start = start)
+        val placed = layout(boxes, top, size.width, stick = 28.dp.toPx(), rowStep = cardHeight(sizePx) + 6.dp.toPx(), gap = 3.dp.toPx(), start = start, end = size.width - endInset)
         placed.map { p ->
             val c = p.item
             val sizePx = sizePx * scale(c.item)

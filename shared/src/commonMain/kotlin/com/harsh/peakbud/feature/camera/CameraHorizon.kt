@@ -19,10 +19,11 @@ fun CameraHorizon(pose: CameraPose, lens: CameraLens, modifier: Modifier) {
     val strings = rememberTrailStrings()
     val type = peakLabelTypography()
     var viewport by remember { mutableStateOf(IntSize.Zero) }
+    val inset = com.harsh.peakbud.ui.simple.theme.LocalViewStartInset.current
     val line = CameraProjector.horizon(pose, lens, viewport.width, viewport.height)
     Canvas(modifier.clipToBounds().onSizeChanged { viewport = it }.then(if (line == null) Modifier else Modifier.semantics {
         contentDescription = strings(Str.level_horizon_description)
     })) {
-        line?.let { drawLevelHorizon(it, TrailCameraColors.content, TrailCameraColors.scrim, strings(Str.level_horizon), type.axisPx, type.text) }
+        line?.let { drawLevelHorizon(it, TrailCameraColors.content, TrailCameraColors.scrim, strings(Str.level_horizon), type.axisPx, type.text, startInset = inset.toPx()) }
     }
 }

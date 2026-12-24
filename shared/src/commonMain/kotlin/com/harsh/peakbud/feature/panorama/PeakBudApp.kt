@@ -209,10 +209,10 @@ fun PeakBudApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, rea
         val railSpace = if (rail) TrailSize.tabWidth + TrailSpace.lg + WindowInsets.displayCutout.asPaddingValues().calculateLeftPadding(androidx.compose.ui.unit.LayoutDirection.Ltr) else TrailSpace.none
         val barSpace = nativeBar ?: if (compact) WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + TrailSpace.sm
             else TrailSize.bottomBarClearance + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-        if (cameraTab) CameraTab(state, model, cameraFov, barSpace, railSpace, compact, immersive, bottomBar = nativeBar != null, onImmersive = { immersive = it }, onFov = { cameraFov = it },
-            onRegions = { tab = 3 }, onGps = ::gps, onSettings = { settings = true }, onPeak = { selectedPeak = it })
-        else if (tab == 1 && fullScreen) PanoramaPanel(state, model, viewLayer, Modifier.fillMaxSize(), { tab = 3 }, ::gps, { manual = true },
-            onShare = ::shareView, fullScreen = true, onFullScreen = { immersive = it }, circle = circle, onCircle = ::showCircle) { selectedPeak = it }
+        if (cameraTab) com.harsh.peakbud.ui.simple.theme.ClearOfScreenSides { CameraTab(state, model, cameraFov, barSpace, railSpace, compact, immersive, bottomBar = nativeBar != null, onImmersive = { immersive = it }, onFov = { cameraFov = it },
+            onRegions = { tab = 3 }, onGps = ::gps, onSettings = { settings = true }, onPeak = { selectedPeak = it }) }
+        else if (tab == 1 && fullScreen) com.harsh.peakbud.ui.simple.theme.ClearOfScreenSides { PanoramaPanel(state, model, viewLayer, Modifier.fillMaxSize(), { tab = 3 }, ::gps, { manual = true },
+            onShare = ::shareView, fullScreen = true, onFullScreen = { immersive = it }, circle = circle, onCircle = ::showCircle) { selectedPeak = it } }
         else {
         // Home: the skyline runs edge to edge and under the tab bar; only the header keeps the side margins.
         val home = tab == 1
@@ -243,9 +243,10 @@ fun PeakBudApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, rea
             when (tab) {
                 // The bearing is on the skyline's compass ruler and location detail sits behind the header, so the skyline
                 // gets the whole height.
-                1 -> PanoramaPanel(state, model, viewLayer, Modifier.fillMaxWidth().weight(1f), { tab = 3 }, ::gps, { manual = true },
+                // The rail already keeps the left side clear.
+                1 -> com.harsh.peakbud.ui.simple.theme.ClearOfScreenSides(start = TrailSpace.none.takeIf { rail }) { PanoramaPanel(state, model, viewLayer, Modifier.fillMaxWidth().weight(1f), { tab = 3 }, ::gps, { manual = true },
                     onShare = ::shareView, bottomInset = barSpace, onFullScreen = { immersive = it }, circle = circle, onCircle = ::showCircle,
-                    notice = { NoticeStack(state, model, home = true) }) { selectedPeak = it }
+                    notice = { NoticeStack(state, model, home = true) }) { selectedPeak = it } }
                 2 -> PeakList(state, Modifier.weight(1f), barSpace, onOnline = model::goOnline) { selectedPeak = it }
                 3 -> {
                     val cell = state.gpsFix?.point?.let { (it.latitude * 100).toInt() to (it.longitude * 100).toInt() }
@@ -872,6 +873,7 @@ private fun PanoramaPanel(state: PanoramaState, model: PanoramaViewModel, layer:
         }
         // Bottom of Home: at most one notice, then the controls. Nothing over the sky or under the header.
         if (!fullScreen) Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+            .padding(start = com.harsh.peakbud.ui.simple.theme.LocalViewStartInset.current, end = com.harsh.peakbud.ui.simple.theme.LocalViewEndInset.current)
             .padding(horizontal = TrailSpace.lg).padding(bottom = bottomInset + TrailSpace.md),
             verticalArrangement = Arrangement.spacedBy(TrailSpace.md), horizontalAlignment = Alignment.CenterHorizontally) {
             Box(Modifier.onGloballyPositioned { noticeZone = it.boundsInRoot() }) { notice() }

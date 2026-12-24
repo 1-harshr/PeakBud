@@ -44,8 +44,9 @@ fun PanoramaCanvas(state: PanoramaState, modifier: Modifier, onPan: (Double) -> 
     val palette = LocalTrailSceneColors.current
     // Classic draws everything; the Simple UI's theme turns the extras off (see SceneChrome).
     val chrome = com.harsh.peakbud.ui.simple.theme.LocalSceneChrome.current
-    // Keeps the Simple eye-line label clear of the navigation rail and a side camera cutout in landscape.
+    // Keeps names and captions clear of the navigation rail and a side camera cutout in landscape.
     val safeLeft = with(androidx.compose.ui.platform.LocalDensity.current) { com.harsh.peakbud.ui.simple.theme.LocalViewStartInset.current.toPx() }
+    val safeRight = with(androidx.compose.ui.platform.LocalDensity.current) { com.harsh.peakbud.ui.simple.theme.LocalViewEndInset.current.toPx() }
     val type = peakLabelTypography()
     val hits = remember { mutableListOf<Pair<Rect, PeakView>>() }
     val currentState by rememberUpdatedState(state)
@@ -281,7 +282,7 @@ fun PanoramaCanvas(state: PanoramaState, modifier: Modifier, onPan: (Double) -> 
             .mapNotNull { peak -> peak.elevationDeg?.let { e -> project(peak.bearingDeg, e).let { p ->
             pinCandidate(peak, p.x, p.y, if (outline.focusedOffSkyline && peak.peak.id == state.focusedPeakId && peak.visibility == Visibility.UNCERTAIN)
                 strings(Str.peak_off_skyline, peak.peak.name) else pinName(peak, strings), state, strings)
-        } } }.filter { it.x in TrailCanvas.labelMargin.toPx()..(w - TrailCanvas.labelMargin.toPx()) && it.y in compassBand..(h - footerClearance) }
+        } } }.filter { it.x in max(TrailCanvas.labelMargin.toPx(), safeLeft)..(w - max(TrailCanvas.labelMargin.toPx(), safeRight)) && it.y in compassBand..(h - footerClearance) }
         // Same still pins as the camera: dot on the summit, vertical stick, tilted name/height pill.
         val style = PinStyle(stick = palette.leader, dot = palette.marker, nameSurface = palette.labelSurface, nameText = palette.labelText,
             heightSurface = TrailCameraColors.skylinePinHeight, heightText = Color.White)
@@ -290,7 +291,7 @@ fun PanoramaCanvas(state: PanoramaState, modifier: Modifier, onPan: (Double) -> 
             // Simple UI: upright name cards instead of tilted name/height pills.
             val named = com.harsh.peakbud.ui.simple.withHeightDifference(candidates, state, strings)
             com.harsh.peakbud.ui.simple.theme.SimplePins.draw(this, text, named, type.titlePx, pinTop, colors, stickColor = palette.leader,
-                scale = { if (chrome.depth != null) com.harsh.peakbud.ui.simple.theme.SimpleDepth.pinTextScale(it.distanceM) else 1f }, start = safeLeft,
+                scale = { if (chrome.depth != null) com.harsh.peakbud.ui.simple.theme.SimpleDepth.pinTextScale(it.distanceM) else 1f }, start = safeLeft, endInset = safeRight,
                 focused = { it.peak.id == state.focusedPeakId }, faded = { needsClearAir(it, state) })
                 .forEach { (hit, peak) -> occupied += hit; hits += hit to peak }
         }
@@ -317,19 +318,19 @@ fun PanoramaCanvas(state: PanoramaState, modifier: Modifier, onPan: (Double) -> 
                 val tw = text.width(label, px)
                 val x = project(bearing, 0.0).x - tw / 2
                 val box = Rect(x - pad, baseline + m.ascent - pad, x + tw + pad, baseline + m.descent + pad)
-                if (box.left < safeLeft || box.right > w || occupied.any { it.overlaps(box) }) return@forEachIndexed
+                if (box.left < safeLeft || box.right > w - safeRight || occupied.any { it.overlaps(box) }) return@forEachIndexed
                 com.harsh.peakbud.ui.simple.theme.SimplePins.drawQuietText(this, text, label, x, baseline, px, quiet)
             }
         }
         // Labels sit against the sky only: skip any covered by a card or by the terrain at the left edge.
-        val edgeX = TrailSpace.md.toPx()
+        val edgeX = safeLeft + TrailSpace.md.toPx()
         val skylineAtEdge = segments.firstOrNull { it.first().second.x <= edgeX && it.last().second.x >= edgeX }
             ?.minByOrNull { abs(it.second.x - edgeX) }?.second?.y ?: h
         for ((y, label) in elevationLabels) {
             val baseline = y - TrailSpace.xs.toPx()
-            val box = Rect(TrailSpace.xs.toPx(), baseline + axisMetrics.ascent, TrailSpace.md.toPx() + text.width(label, type.axisPx), baseline + axisMetrics.descent)
+            val box = Rect(safeLeft + TrailSpace.xs.toPx(), baseline + axisMetrics.ascent, edgeX + text.width(label, type.axisPx), baseline + axisMetrics.descent)
             if (y > skylineAtEdge - (TrailSpace.xxs).toPx()) continue
-            if (occupied.none { it.overlaps(box) }) text.draw(this, label, (TrailSpace.md).toPx(), y - (TrailCanvas.marker).toPx(), type.axisPx, palette.axis)
+            if (occupied.none { it.overlaps(box) }) text.draw(this, label, edgeX, y - (TrailCanvas.marker).toPx(), type.axisPx, palette.axis)
         }
         if (!chrome.caption) return@Canvas
         val range = if (state.isDemo) strings(Str.demo_landscape) else strings(Str.peaks_up_to, wholeDistance(viewRange(state) ?: 0.0, state, strings))

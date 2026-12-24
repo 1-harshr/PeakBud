@@ -191,7 +191,7 @@ private fun MainScreen(state: PanoramaState, model: PanoramaViewModel, view: Sim
     val photos = com.harsh.peakbud.feature.camera.rememberPhotoCapture()
     Box(Modifier.fillMaxSize().background(if (camera) Color.Black else scheme.background)) {
         // The view is the screen: mountains edge to edge; the navigation floats over it, translucent.
-        CompositionLocalProvider(com.harsh.peakbud.ui.simple.theme.LocalViewStartInset provides railInset) {
+        com.harsh.peakbud.ui.simple.theme.ClearOfScreenSides(start = railInset.takeIf { rail }) {
             if (camera) CameraPanel(state, Modifier.fillMaxSize(), onAreas, onGps, model::startCameraTracking, onFov, fullScreen = true,
                 safeTop = safe.calculateTopPadding() + if (rail) SimpleSpace.sm else TopClearance,
                 safeBottom = safe.calculateBottomPadding() + if (rail) SimpleSpace.sm else barClearance, capture = photos, onOnline = model::goOnline, onPeak = onPeak)
