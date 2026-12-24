@@ -386,6 +386,12 @@ class PanoramaViewModel(
         }
     }
 
+    /** What a shortened map link stands for, asked of Google when the person taps; null offline or on any failure. Not logged. */
+    suspend fun resolveLink(link: MapLinks.Found.Short): MapLinks.Found? = withContext(Dispatchers.IO) {
+        try { MapLinks.resolve(link, com.harsh.peakbud.platform.platformHttp()) }
+        catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { null }
+    }
+
     /** Towns, villages and trailheads from the platform geocoder (Google on Android, Apple on iOS); empty offline or on any failure. */
     suspend fun searchPlaces(query: String): List<AreaPlace> = try { platform.searchPlaces(query) }
         catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { emptyList() }

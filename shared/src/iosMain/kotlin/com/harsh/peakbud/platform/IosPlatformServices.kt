@@ -129,6 +129,12 @@ class IosPlatformServices : PlatformServices {
         return true
     }
 
+    override fun openInMaps(point: GeoPoint, name: String) {
+        // Everything but letters and digits encoded, so a name can't add its own parameters.
+        val label = (name as NSString).stringByAddingPercentEncodingWithAllowedCharacters(NSCharacterSet.alphanumericCharacterSet) ?: ""
+        open("https://maps.apple.com/?ll=${formatUs("%.6f", point.latitude)},${formatUs("%.6f", point.longitude)}&q=$label")
+    }
+
     private fun open(address: String) {
         NSURL.URLWithString(address)?.let { UIApplication.sharedApplication.openURL(it, emptyMap<Any?, Any>(), null) }
     }

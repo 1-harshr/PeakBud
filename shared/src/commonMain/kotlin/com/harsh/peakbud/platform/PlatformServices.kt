@@ -55,6 +55,8 @@ interface PlatformServices {
     fun hasPermission(permission: AppPermission): Boolean
     fun openAppSettings()
     fun openLocationSettings()
+    /** Shows [point] in the person's map app, labelled [name]. */
+    fun openInMaps(point: GeoPoint, name: String) {}
     /** Opens the mail app; false when there is none. */
     fun openEmail(address: String, subject: String): Boolean
     /** Saves [image] with a caption strip and opens the share sheet. */
