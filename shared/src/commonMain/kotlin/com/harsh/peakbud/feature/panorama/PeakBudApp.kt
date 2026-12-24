@@ -1120,18 +1120,12 @@ private fun SettingsDialog(state: PanoramaState, model: PanoramaViewModel, onTut
             }
             SectionLabel(strings(Str.help))
             SettingsGroup {
-                Row(Modifier.fillMaxWidth().clickable(onClick = onTutorial).padding(horizontal = TrailSpace.lg, vertical = TrailSpace.md), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(strings(Str.tutorial), style = MaterialTheme.typography.bodyLarge)
-                        Text(strings(Str.tutorial_settings_detail), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Icon(painterResource(Res.drawable.ic_chevron_right), null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+                LinkRow(strings(Str.tutorial), onTutorial)
             }
             if (!simple) {
                 SectionLabel(strings(Str.demo))
                 SettingsGroup {
-                    SettingSwitch(strings(Str.demo_mode), strings(Str.adds_a_made_up_landscape_so_you_can_try_peakbud_without_downloading), prefs.demoMode) { model.updatePreferences(prefs.copy(demoMode = it)) }
+                    SettingSwitch(strings(Str.demo_mode), null, prefs.demoMode) { model.updatePreferences(prefs.copy(demoMode = it)) }
                 }
             }
             SectionLabel(strings(Str.privacy))
@@ -1148,36 +1142,28 @@ private fun SettingsDialog(state: PanoramaState, model: PanoramaViewModel, onTut
             }
             AnimatedVisibility(advanced && !simple) {
                 SettingsGroup {
-                    SettingSwitch(strings(Str.show_maybe_visible_peaks), strings(Str.include_peaks_that_terrain_might_hide), prefs.showUncertain) { model.updatePreferences(prefs.copy(showUncertain = it)) }
+                    SettingSwitch(strings(Str.show_maybe_visible_peaks), null, prefs.showUncertain) { model.updatePreferences(prefs.copy(showUncertain = it)) }
                     RowDivider(Modifier.padding(horizontal = TrailSpace.lg))
-                    SettingSwitch(strings(Str.follow_phone_tilt), strings(Str.follow_phone_tilt_detail), prefs.followTilt) { model.updatePreferences(prefs.copy(followTilt = it)) }
+                    SettingSwitch(strings(Str.follow_phone_tilt), null, prefs.followTilt) { model.updatePreferences(prefs.copy(followTilt = it)) }
                     RowDivider(Modifier.padding(horizontal = TrailSpace.lg))
-                    SettingSlider(strings(Str.phone_height), strings(Str.phone_height_value, phoneHeight), phoneHeight, .5f..3f, { phoneHeight = it }) {
-                        model.updatePreferences(prefs.copy(phoneHeightM = phoneHeight.toDouble()))
+                    GroupCell {
+                        SettingSlider(strings(Str.phone_height), strings(Str.phone_height_value, phoneHeight), phoneHeight, .5f..3f, { phoneHeight = it }) {
+                            model.updatePreferences(prefs.copy(phoneHeightM = phoneHeight.toDouble()))
+                        }
                     }
-                    Text(strings(Str.standing_height_detail), Modifier.padding(start = TrailSpace.lg, end = TrailSpace.lg, bottom = TrailSpace.lg),
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             SectionLabel(strings(Str.about), Modifier.padding(top = TrailSpace.sm))
             SettingsGroup {
                 val platform = LocalPlatformServices.current
                 val email = strings(Str.support_email)
-                Column(Modifier.padding(horizontal = TrailSpace.lg, vertical = TrailSpace.lg)) {
+                GroupCell { Column(Modifier.padding(horizontal = TrailSpace.lg, vertical = TrailSpace.lg)) {
                     Text(strings(Str.developed_by), style = MaterialTheme.typography.bodyLarge)
                     val version = platform.appVersion
                     version?.let { Text(strings(Str.app_version, it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                }
+                } }
                 RowDivider(Modifier.padding(horizontal = TrailSpace.lg))
-                Row(Modifier.fillMaxWidth().clickable {
-                    platform.openEmail(email, strings(Str.support_subject))
-                }.padding(horizontal = TrailSpace.lg, vertical = TrailSpace.md), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(strings(Str.report_an_issue), style = MaterialTheme.typography.bodyLarge)
-                        Text(strings(Str.report_an_issue_detail, email), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Icon(painterResource(Res.drawable.ic_chevron_right), null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+                LinkRow(strings(Str.report_an_issue)) { platform.openEmail(email, strings(Str.support_subject)) }
             }
             Text(strings(Str.peak_visibility_is_worked_out_from_maps_clouds_trees_location_errors_and_nea),
                 Modifier.padding(start = TrailSpace.xs, top = TrailSpace.sm), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

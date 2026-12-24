@@ -30,6 +30,9 @@ internal actual fun SettingsGroup(content: @Composable ColumnScope.() -> Unit) {
 }
 
 @Composable
+internal actual fun GroupCell(content: @Composable () -> Unit) = content()
+
+@Composable
 internal actual fun RowDivider(modifier: Modifier) = HorizontalDivider(modifier, color = MaterialTheme.colorScheme.outlineVariant)
 
 @Composable

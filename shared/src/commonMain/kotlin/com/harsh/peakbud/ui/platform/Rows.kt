@@ -11,6 +11,10 @@ import org.jetbrains.compose.resources.DrawableResource
 @Composable
 internal expect fun SettingsGroup(content: @Composable ColumnScope.() -> Unit)
 
+/** Anything in a group that is not one of the rows below. */
+@Composable
+internal expect fun GroupCell(content: @Composable () -> Unit)
+
 @Composable
 internal expect fun RowDivider(modifier: Modifier)
 

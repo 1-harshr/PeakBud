@@ -73,9 +73,9 @@ internal fun SimpleSettings(state: PanoramaState, model: PanoramaViewModel, onBa
             // Also while online: areas are what to take where there is no signal.
             SectionTitle(strings(Str.simple_hiking_areas))
             SettingsGroup {
-                if (state.importing != null) { ImportRow(state, model::cancelImport); RowDivider(Modifier.padding(start = SimpleSpace.lg)) }
+                if (state.importing != null) { GroupCell { ImportRow(state, model::cancelImport) }; RowDivider(Modifier.padding(start = SimpleSpace.lg)) }
                 recommendationView(state, strings)?.takeUnless { it.flat }?.let {
-                    RecommendedAreaRow(it, state, model, Modifier.padding(horizontal = SimpleSpace.lg, vertical = SimpleSpace.md))
+                    GroupCell { RecommendedAreaRow(it, state, model, Modifier.padding(horizontal = SimpleSpace.lg, vertical = SimpleSpace.md)) }
                     RowDivider(Modifier.padding(start = SimpleSpace.lg))
                 }
                 state.packs.filter { it.kind == PackKind.AREA }.forEach { pack ->
@@ -154,7 +154,7 @@ internal fun SimpleAreas(state: PanoramaState, model: PanoramaViewModel, onBack:
             trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(painterResource(Res.drawable.ic_close), contentDescription = strings(Str.clear_search)) } },
             colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = MaterialTheme.colorScheme.surface, unfocusedContainerColor = MaterialTheme.colorScheme.surface,
                 unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant))
-        if (state.importing != null) Box(Modifier.padding(SimpleSpace.screen)) { SettingsGroup { ImportRow(state, model::cancelImport) } }
+        if (state.importing != null) Box(Modifier.padding(SimpleSpace.screen)) { SettingsGroup { GroupCell { ImportRow(state, model::cancelImport) } } }
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(SimpleSpace.screen)) {
             if (regions.isEmpty()) item { Text(strings(Str.no_hiking_areas_match, query), color = MaterialTheme.colorScheme.onSurfaceVariant) }
             itemsIndexed(regions, key = { _, it -> it.id }) { index, region ->
