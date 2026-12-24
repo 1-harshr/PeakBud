@@ -48,6 +48,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
 
@@ -58,6 +59,8 @@ internal sealed interface Picked {
     data class Spot(val point: GeoPoint, override val title: String, val groundM: Double? = null, val summit: Boolean = false) : Picked
     /** A ready-made area: open it if it is on the phone, otherwise download it. */
     data class Area(val hit: SpotSearch.AreaHit) : Picked { override val title get() = hit.name }
+    /** A shortened map link: looked up online when the button is tapped, not before. */
+    data class ShortLink(val link: MapLinks.Found.Short, override val title: String) : Picked
 }
 
 /** One search result row. [key] keeps the selection when the list refreshes as you type. */
@@ -84,7 +87,7 @@ private val TYPING_HEIGHT = 280.dp
 @Composable
 private fun LocationPicker(title: String, subtitle: String, searchLabel: String, myLocation: GeoPoint?,
                            search: suspend (query: String, show: (PickerResults) -> Unit) -> Unit,
-                           action: @Composable (Picked) -> PickerAction, onBack: () -> Unit) {
+                           action: @Composable (Picked) -> PickerAction, onBack: () -> Unit, filled: String? = null) {
     val strings = rememberTrailStrings()
     var mode by rememberSaveable { mutableStateOf(PickMode.PLACE) }
     var query by rememberSaveable { mutableStateOf("") }
@@ -95,6 +98,12 @@ private fun LocationPicker(title: String, subtitle: String, searchLabel: String,
     var south by rememberSaveable { mutableStateOf(false) }
     var west by rememberSaveable { mutableStateOf(false) }
 
+    // Text put in for the person (a place another app sent, or what a short link stood for): picked when only one thing matches.
+    var pickOnly by remember { mutableStateOf(false) }
+    LaunchedEffect(filled) { if (filled != null) { mode = PickMode.PLACE; query = filled; results = PickerResults(); chosenKey = null; pickOnly = true } }
+    LaunchedEffect(results, pickOnly) {
+        if (pickOnly && query == filled && !results.searching) results.options.singleOrNull()?.let { chosenKey = it.key; pickOnly = false }
+    }
     LaunchedEffect(query) {
         if (query.isBlank()) { results = PickerResults(); return@LaunchedEffect }
         search(query.trim()) { results = it }
@@ -139,8 +148,8 @@ private fun LocationPicker(title: String, subtitle: String, searchLabel: String,
                     }
                     Box(Modifier.weight(1f).fillMaxWidth()) {
                         when (mode) {
-                            PickMode.PLACE -> PlacePane(query, { query = it.take(100) }, searchLabel, options, results, chosenKey,
-                                onPick = { chosenKey = it.key }, onBack = onBack.takeIf { typing })
+                            PickMode.PLACE -> PlacePane(query, { query = it.take(MapLinks.MAX_LENGTH); pickOnly = false }, searchLabel, options, results, chosenKey,
+                                focusFirst = filled == null, onPick = { chosenKey = it.key }, onBack = onBack.takeIf { typing })
                             PickMode.COORDINATES -> CoordinatesPane(latitude, longitude, south, west,
                                 onLatitude = { text -> fillCoordinates(text)?.let { (lat, lon) -> latitude = lat.first; south = lat.second; longitude = lon.first; west = lon.second }
                                     ?: run { latitude = digitsOnly(text); if (text.trimStart().startsWith("-")) south = true } },
@@ -158,14 +167,15 @@ private fun LocationPicker(title: String, subtitle: String, searchLabel: String,
 
 @Composable
 private fun PlacePane(query: String, onQuery: (String) -> Unit, label: String, options: List<PickerOption>, results: PickerResults,
-                      chosenKey: String?, onPick: (PickerOption) -> Unit, onBack: (() -> Unit)?) {
+                      chosenKey: String?, focusFirst: Boolean, onPick: (PickerOption) -> Unit, onBack: (() -> Unit)?) {
     val strings = rememberTrailStrings()
     // Read inside the dialog's window: picking a row puts the keyboard away so the button shows.
     val focus = LocalFocusManager.current
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     val onChoose: (PickerOption) -> Unit = { focus.clearFocus(); keyboard?.hide(); onPick(it) }
     val focusRequester = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { focusRequester.requestFocus() } }
+    // With a place already filled in there is nothing to type, and in landscape the keyboard would cover it.
+    LaunchedEffect(Unit) { if (focusFirst) runCatching { focusRequester.requestFocus() } }
     Column(Modifier.fillMaxSize()) {
         // [onBack] is set when the page's own header had to make way for the keyboard.
         Row(Modifier.fillMaxWidth().padding(start = if (onBack == null) TrailSpace.lg else TrailSpace.xs, end = TrailSpace.lg)
@@ -306,11 +316,46 @@ private fun coordinatesText(point: GeoPoint, strings: TrailStrings) = strings(St
  * happens: look from there when a downloaded area covers it, otherwise download the area that does.
  */
 @Composable
-internal fun SpotPicker(state: PanoramaState, model: PanoramaViewModel, onDismiss: () -> Unit, onShowPeak: (PeakView) -> Unit) {
+internal fun SpotPicker(state: PanoramaState, model: PanoramaViewModel, onDismiss: () -> Unit, onShowPeak: (PeakView) -> Unit, sent: String? = null) {
     val strings = rememberTrailStrings()
+    val scope = rememberCoroutineScope()
+    var filled by rememberSaveable(sent) { mutableStateOf(sent) }
+    var resolving by remember { mutableStateOf(false) }
+    var linkProblem by remember { mutableStateOf<String?>(null) }
+    /** What a short link stood for goes into the search box, like a full link pasted there. */
+    fun open(link: MapLinks.Found.Short) {
+        if (resolving) return
+        resolving = true; linkProblem = null
+        scope.launch {
+            when (val found = model.resolveLink(link)) {
+                is MapLinks.Found.Spot -> filled = MapLinks.asText(found)
+                is MapLinks.Found.Name -> filled = found.name
+                else -> linkProblem = strings(Str.picker_link_failed)
+            }
+            resolving = false
+        }
+    }
     LocationPicker(strings(Str.choose_a_spot), strings(if (state.isOnline) Str.online_search_subtitle else Str.picker_spot_subtitle),
         strings(if (state.isOnline) Str.online_search_label else Str.picker_spot_search), state.gpsFix?.point,
-        search = { q, show ->
+        search = { typed, show ->
+            linkProblem = null
+            // A link from a map app: its point, or the name to look for.
+            val q = when (val link = MapLinks.parse(typed)) {
+                is MapLinks.Found.Spot -> {
+                    val at = coordinatesText(link.point, strings)
+                    show(PickerResults(listOf(PickerOption("link:${link.point}", Res.drawable.ic_pin_drop, link.name ?: at, at.takeIf { link.name != null },
+                        Picked.Spot(link.point, link.name ?: at)))))
+                    return@LocationPicker
+                }
+                is MapLinks.Found.Short -> {
+                    show(PickerResults(listOf(PickerOption("link:short", Res.drawable.ic_pin_drop, strings(Str.picker_short_link),
+                        strings(Str.picker_short_link_detail), Picked.ShortLink(link, strings(Str.picker_short_link))))))
+                    return@LocationPicker
+                }
+                MapLinks.Found.Unsupported -> { show(PickerResults(problem = strings(Str.picker_link_unsupported))); return@LocationPicker }
+                is MapLinks.Found.Name -> link.name
+                null -> typed.take(100)
+            }
             if (state.isOnline) { searchOnline(q, model, show) { spotOption(it, state, strings, onShowPeak, onDismiss) }; return@LocationPicker }
             // Peaks and areas are on the phone: shown at once. Places are looked up once typing pauses.
             val found = model.searchSpots(q)
@@ -322,7 +367,11 @@ internal fun SpotPicker(state: PanoramaState, model: PanoramaViewModel, onDismis
             delay(SpotSearch.PLACE_DEBOUNCE_MS)
             show(PickerResults(options(SpotSearch.places(model.searchPlaces(q), found.peaks))))
         },
-        action = { picked -> spotAction(picked, state, model, onDismiss) }, onBack = onDismiss)
+        action = { picked ->
+            if (picked is Picked.ShortLink) PickerAction(linkProblem ?: if (resolving) strings(Str.picker_finding_link) else strings(Str.picker_short_link_detail),
+                strings(Str.picker_find_link), !resolving) { open(picked.link) }
+            else spotAction(picked, state, model, onDismiss)
+        }, onBack = onDismiss, filled = filled)
 }
 
 /** Online mode: peaks and places anywhere, both looked up live once typing pauses; nothing comes from the phone's own lists. */
@@ -404,6 +453,7 @@ private fun spotAction(picked: Picked, state: PanoramaState, model: PanoramaView
                 else -> PickerAction(null, strings(Str.picker_not_covered), false) {}
             }
         }
+        is Picked.ShortLink -> PickerAction(null, strings(Str.picker_find_link), false) {}  // handled by SpotPicker
         is Picked.Spot -> if (state.isOnline) PickerAction(null, strings(Str.picker_look_here), true) {
             Telemetry.event("spot_search", "kind" to if (picked.summit) "peak" else "place")
             // "My current location" goes back to following it.

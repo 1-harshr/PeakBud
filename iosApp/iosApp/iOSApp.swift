@@ -13,6 +13,8 @@ struct iOSApp: App {
         WindowGroup {
             ComposeView()
                 .ignoresSafeArea()
+                // peakbud: links (Info.plist), e.g. from a Shortcut: a place to open in "Choose a spot".
+                .onOpenURL { IncomingLinks.shared.offer(text: $0.absoluteString) }
         }
     }
 }

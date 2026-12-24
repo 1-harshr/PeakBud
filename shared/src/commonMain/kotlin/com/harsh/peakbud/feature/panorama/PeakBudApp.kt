@@ -265,8 +265,17 @@ fun PeakBudApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, rea
     }
     if (homeInfo) HomeInfoDialog(state.preferences.simpleMode) { homeInfo = false }
     if (locationDetails) LocationDetailsDialog(state, onLocate = { locationDetails = false; gps() }) { locationDetails = false }
-    if (manual) SpotPicker(state, model, onDismiss = { manual = false }, onShowPeak = { peak ->
-        model.focus(peak.peak.id); model.pan(Geography.wrap180(peak.bearingDeg - state.heading)); manual = false })
+    // A place another app sent opens "Choose a spot" with it filled in, once the first-launch walkthrough is out of the way.
+    var sent by rememberSaveable { mutableStateOf<String?>(null) }
+    val incoming by com.harsh.peakbud.platform.IncomingLinks.pending.collectAsStateWithLifecycle()
+    LaunchedEffect(incoming, state.initialized, state.tutorialSeen) {
+        if (incoming != null && state.initialized && state.tutorialSeen == true) {
+            sent = incoming; com.harsh.peakbud.platform.IncomingLinks.taken()
+            selectedPeak = null; tab = 1; manual = true
+        }
+    }
+    if (manual) SpotPicker(state, model, sent = sent, onDismiss = { manual = false; sent = null }, onShowPeak = { peak ->
+        model.focus(peak.peak.id); model.pan(Geography.wrap180(peak.bearingDeg - state.heading)); manual = false; sent = null })
     if (coverageMap) CoverageMapScreen(state, model, onDelete = { deletePack = it }) { coverageMap = false }
     if (settings) SettingsDialog(state, model, onTutorial = { settings = false; tutorial = true }) { settings = false }
     // First launch: show the walkthrough once; finishing or skipping it is saved in DataStore.
@@ -289,6 +298,9 @@ fun PeakBudApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, rea
                     Visibility.TERRAIN_VISIBLE -> MaterialTheme.colorScheme.primary; Visibility.UNCERTAIN -> MaterialTheme.colorScheme.tertiary
                     else -> MaterialTheme.colorScheme.onSurfaceVariant })
                 Text(peakReason(peak, strings), style = MaterialTheme.typography.bodyMedium)
+                TextButton(onClick = { Telemetry.event("open_in_maps"); platform.openInMaps(peak.peak.point, peak.peak.name) }, contentPadding = PaddingValues(0.dp)) {
+                    Icon(painterResource(Res.drawable.ic_map), null, Modifier.padding(end = TrailSpace.sm).size(18.dp)); Text(strings(Str.open_in_maps))
+                }
                 Text(strings(Str.nsource , coordinate(peak.peak.point.latitude), coordinate(peak.peak.point.longitude), peak.peak.source), style = MaterialTheme.typography.bodySmall)
                 peak.geometryHeightM?.let { Text(strings(Str.the_map_puts_the_ground_here_at_the_official_summit_height_may_differ , height(it, state, strings)), style = MaterialTheme.typography.bodySmall) }
             }
