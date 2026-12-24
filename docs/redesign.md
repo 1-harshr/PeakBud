@@ -17,9 +17,8 @@ data, or a Full data set in a casual UI, would be two half-modes. One switch, tw
 2. **Full screen, full context.** The skyline is edge to edge like the camera — never a card or half-screen panel.
 3. **Normal app, light first.** Cool neutral greys, white cards, one restrained accent. Dark variant mirrors it.
 4. **Landscape first, stock parts.** Simple holds landscape (Skyline and Camera, and its pages, so it never flips
-   while you navigate). Controls are stock Material 3 — NavigationRail, IconButton, Snackbar, TopAppBar,
-   ModalBottomSheet, SegmentedButton, Switch — coloured only through the Slate colour scheme, on translucent
-   containers so the view still feels full screen.
+   while you navigate). Controls are each platform's own; on Android, stock Material 3 Expressive (see
+   [design-system.md](design-system.md#android-controls)), coloured only through the Slate colour scheme.
 5. **Your level is the reference.** A thin dashed "your height" line runs across the view at eye level (0°):
    peaks above it are higher than you, below it lower.
 6. **Readable.** Body 15–17 sp, WCAG AA (≥ 4.5:1) for every text pair, 48 dp touch targets, 16–24 dp spacing.
@@ -83,13 +82,13 @@ buttons have a 2 dp shadow.
 
 ## Components
 
-- **Navigation** — landscape: a Material 3 **NavigationRail** on the start edge, 60 % translucent surface, with the
-  two destinations *Skyline* / *Camera* (landscape and camera icons, labelled) centred, and at its foot *Follow phone*
-  (FilledTonalIconToggleButton, skyline only) and *Settings* (IconButton). A rail rather than a bottom bar because
-  in landscape height is the scarce axis: a bottom NavigationBar would take 80 dp of ~410 dp, the rail takes 80 dp
-  of ~900 dp, and the top and bottom of the view stay clear. Settings stays an action, not a third destination: it
+- **Navigation** (Android) — landscape: a collapsed **WideNavigationRail** on the start edge, solid so its labels stay
+  readable, with the two destinations *Skyline* / *Camera* (filled icon when selected, labelled) centred, *Search* at
+  its head (skyline only) and *Settings* at its foot. A rail rather than a bottom bar because in landscape height is
+  the scarce axis: a bar would take 64 dp of ~410 dp, the rail takes 96 dp of ~900 dp, and the top and bottom of the
+  view stay clear. Settings stays an action, not a third destination: it
   is a page you visit, not a way of looking. Portrait fallback (only if the lock is refused, e.g. iPad Split View):
-  a bottom **NavigationBar** with the same two items, Settings as a top-right IconButton, Follow phone above the bar.
+  a bottom **ShortNavigationBar** with the same two items, Settings as a top-right IconButton, Follow phone above the bar.
   Over the camera the controls use the dark Slate scheme so they read on any photo.
 - **Snackbar** — stock Material 3 `Snackbar` (one line + action, optional second action or close): messages,
   area switched (*Undo*, ✕), location off (*Use my location*), no area (*Download · size* / *Choose an area*),
@@ -101,7 +100,8 @@ buttons have a 2 dp shadow.
 - **PeakSheet** — landscape: a 300 dp card at the end edge (close button, system back), so the peak stays visible
   beside it; portrait: stock ModalBottomSheet.
 - **Pages** — stock Scaffold + TopAppBar with a back arrow.
-- **Group / LinkRow / SwitchRow** — grouped white cards with inset dividers (Settings).
+- **SettingsGroup / LinkRow / SwitchRow / ChoiceRow** — Settings rows (`ui/platform/Rows.kt`): Material's segmented list on
+  Android. No explanations under the rows, except for crash reports.
 - **SimplePins** — upright name labels (canvas), shared by skyline and camera.
 
 ## Screens
