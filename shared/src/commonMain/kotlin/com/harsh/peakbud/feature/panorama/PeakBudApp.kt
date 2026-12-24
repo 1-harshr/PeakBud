@@ -1,6 +1,13 @@
 package com.harsh.peakbud.feature.panorama
 
 import androidx.compose.ui.window.Dialog
+import com.harsh.peakbud.platform.backIcon
+import com.harsh.peakbud.platform.NativeMenuButton
+import com.harsh.peakbud.platform.NativeMenuItem
+import com.harsh.peakbud.ui.system.NativeCredits
+import com.harsh.peakbud.ui.system.NativeLocationDetails
+import com.harsh.peakbud.ui.system.NativePeak
+import com.harsh.peakbud.ui.system.NativeSettings
 import com.harsh.peakbud.ui.text.*
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.togetherWith
@@ -1193,6 +1200,11 @@ private fun Regions(state: PanoramaState, modifier: Modifier, bottomSpace: Dp, o
     // distance) is the offer instead.
     val flat = state.recommendation is com.harsh.peakbud.data.regions.AreaRecommendation.Result.Nearest
     val nearby = state.nearby?.takeIf { plan -> words.isEmpty() && !covered && !flat && state.packs.none { it.id == plan.id } }
+    // The same choices as each card's drop-down, for the system menu that takes its place on iOS.
+    fun packMenu(pack: RegionPack, extend: Boolean) = listOfNotNull(
+        if (extend) NativeMenuItem(strings(Str.extend_view), "mountain.2", enabled = state.importing == null) { onExtend(pack) } else null,
+        NativeMenuItem(strings(Str.map_credits), "info.circle") { onAttribution(pack) },
+        NativeMenuItem(strings(Str.delete_2), "trash", enabled = state.importing == null, destructive = true) { onDelete(pack) })
     val legacy = state.packs.filter { pack -> pack.kind == PackKind.AREA && state.catalog.none { it.id == pack.id && it.version == pack.version } && matches(pack.name) }
     // Far-view packs are not places to stand; they are listed only to show their size and to delete them.
     // Simple mode leaves far views (and the coverage map that makes them) to Full mode.
@@ -1253,7 +1265,7 @@ private fun Regions(state: PanoramaState, modifier: Modifier, bottomSpace: Dp, o
                 val installed = installedFor(region)!!
                 val active = installed.key == state.activePack?.key
                 RegionCard(region.name, strings(Str.area_country_and_range, region.country, roundedDistance(region.radiusKm * 1000.0, state, strings)), if (active) strings(Str.in_use) else null,
-                    MaterialTheme.colorScheme.primary, highlighted = active,
+                    MaterialTheme.colorScheme.primary, highlighted = active, systemMenu = packMenu(installed, !simple),
                     menu = { close ->
                         if (!simple) DropdownMenuItem(text = { Text(strings(Str.extend_view)) }, leadingIcon = { Icon(painterResource(Res.drawable.ic_landscape), null) }, enabled = state.importing == null, onClick = { close(); onExtend(installed) })
                         DropdownMenuItem(text = { Text(strings(Str.map_credits)) }, leadingIcon = { Icon(painterResource(Res.drawable.ic_info), null) }, onClick = { close(); onAttribution(installed) })
@@ -1265,7 +1277,7 @@ private fun Regions(state: PanoramaState, modifier: Modifier, bottomSpace: Dp, o
             }
             items(legacy, key = { it.key }) { pack ->
                 val active = pack.key == state.activePack?.key
-                RegionCard(pack.name, strings(Str.peaks_up_to, roundedDistance(pack.radiusM, state, strings)), if (active) strings(Str.in_use) else null, MaterialTheme.colorScheme.primary, highlighted = active,
+                RegionCard(pack.name, strings(Str.peaks_up_to, roundedDistance(pack.radiusM, state, strings)), if (active) strings(Str.in_use) else null, MaterialTheme.colorScheme.primary, highlighted = active, systemMenu = packMenu(pack, !simple),
                     menu = { close ->
                         if (!simple) DropdownMenuItem(text = { Text(strings(Str.extend_view)) }, leadingIcon = { Icon(painterResource(Res.drawable.ic_landscape), null) }, enabled = state.importing == null, onClick = { close(); onExtend(pack) })
                         DropdownMenuItem(text = { Text(strings(Str.map_credits)) }, leadingIcon = { Icon(painterResource(Res.drawable.ic_info), null) }, onClick = { close(); onAttribution(pack) })
@@ -1276,7 +1288,7 @@ private fun Regions(state: PanoramaState, modifier: Modifier, bottomSpace: Dp, o
                 }
             }
             items(far, key = { it.key }) { pack ->
-                RegionCard(strings(Str.far_view_name, pack.name), listOf(strings(Str.far_view_subtitle, pack.name), storageSize(pack.terrainBytes, strings)).joinToString(" · "), null, MaterialTheme.colorScheme.primary,
+                RegionCard(strings(Str.far_view_name, pack.name), listOf(strings(Str.far_view_subtitle, pack.name), storageSize(pack.terrainBytes, strings)).joinToString(" · "), null, MaterialTheme.colorScheme.primary, systemMenu = packMenu(pack, false),
                     menu = { close ->
                         DropdownMenuItem(text = { Text(strings(Str.map_credits)) }, leadingIcon = { Icon(painterResource(Res.drawable.ic_info), null) }, onClick = { close(); onAttribution(pack) })
                         DropdownMenuItem(text = { Text(strings(Str.delete_2)) }, leadingIcon = { Icon(painterResource(Res.drawable.ic_delete), null) }, enabled = state.importing == null, onClick = { close(); onDelete(pack) })
@@ -1331,7 +1343,7 @@ private fun CoverageMapScreen(state: PanoramaState, model: PanoramaViewModel, on
             TrailSystemBars(MaterialTheme.colorScheme.background.luminance() > .5f)
             Column(Modifier.fillMaxSize().systemBarsPadding()) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = TrailSpace.xs, vertical = TrailSpace.xs), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onClose) { Icon(painterResource(Res.drawable.ic_arrow_back), contentDescription = strings(Str.back)) }
+                    IconButton(onClick = onClose) { Icon(painterResource(backIcon()), contentDescription = strings(Str.back)) }
                     Text(strings(Str.coverage_map), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
                 }
                 CoverageMap(state, Modifier.weight(1f).padding(horizontal = TrailSpace.sm), TrailSpace.sm, model::coverageChoice, { install ->
@@ -1347,7 +1359,7 @@ private fun CoverageMapScreen(state: PanoramaState, model: PanoramaViewModel, on
 
 /** Two lines: the name (with a status pill such as In use beside it) and one short [subtitle]. */
 @Composable
-private fun RegionCard(name: String, subtitle: String?, status: String?, statusTone: Color, highlighted: Boolean = false,
+private fun RegionCard(name: String, subtitle: String?, status: String?, statusTone: Color, highlighted: Boolean = false, systemMenu: List<NativeMenuItem> = emptyList(),
                        menu: (@Composable ColumnScope.(close: () -> Unit) -> Unit)? = null, action: @Composable () -> Unit) {
     val strings = rememberTrailStrings()
     Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surface,
@@ -1362,7 +1374,7 @@ private fun RegionCard(name: String, subtitle: String?, status: String?, statusT
             }
             Spacer(Modifier.width(TrailSpace.md))
             action()
-            menu?.let { items ->
+            menu?.takeUnless { NativeMenuButton(strings(Str.more_options_for, name), systemMenu) }?.let { items ->
                 var open by remember { mutableStateOf(false) }
                 Box {
                     IconButton(onClick = { open = true }) { Icon(painterResource(Res.drawable.ic_more_vert), contentDescription = strings(Str.more_options_for , name), tint = MaterialTheme.colorScheme.onSurfaceVariant) }

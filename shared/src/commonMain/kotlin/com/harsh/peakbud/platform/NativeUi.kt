@@ -138,7 +138,7 @@ internal fun sfSymbol(icon: DrawableResource): String = when (icon) {
     Res.drawable.ic_share -> "square.and.arrow.up"
     Res.drawable.ic_fullscreen -> "arrow.up.left.and.arrow.down.right"
     Res.drawable.ic_fullscreen_exit -> "arrow.down.right.and.arrow.up.left"
-    Res.drawable.ic_explore -> "location.north.line"
+    Res.drawable.ic_explore -> "location.north.circle"
     Res.drawable.ic_my_location -> "location"
     Res.drawable.ic_landscape -> "mountain.2"
     Res.drawable.ic_circle_view -> "circle.dashed"
@@ -149,6 +149,10 @@ internal fun sfSymbol(icon: DrawableResource): String = when (icon) {
 /** The space between buttons side by side: discs of glass must not touch. Bare icons ([bare], Material's) need none. */
 @Composable
 fun buttonGap(bare: Dp = 0.dp): Dp = if (LocalNativeUi.current != null) 8.dp else bare
+
+/** The way back at the top of a full-screen page: the platform's own arrow. */
+@Composable
+fun backIcon(): DrawableResource = if (LocalNativeUi.current != null) Res.drawable.ic_chevron_left else Res.drawable.ic_arrow_back
 
 /** The size of a floating button, the usual touch target. */
 val NativeButtonSize: Dp = 48.dp
