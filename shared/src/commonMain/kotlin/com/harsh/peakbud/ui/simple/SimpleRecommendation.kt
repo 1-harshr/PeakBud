@@ -81,7 +81,7 @@ internal fun EmptyViewCard(view: RecommendationView?, state: PanoramaState, mode
                 Text(when {
                     flat -> strings(Str.online_open)
                     area?.paused == true -> strings(Str.resume) + " · " + area.size
-                    area != null -> strings(Str.empty_download_first, area.size)
+                    area != null -> strings(Str.empty_download_first, area.size.replace(' ', '\u00A0')) // The number stays with its unit.
                     else -> strings(Str.simple_choose_area)
                 }, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             } }
