@@ -446,7 +446,6 @@
     <string name="simple_switch_to_classic">Switch to Classic</string>
     <string name="simple_switch_to_classic_detail">Every peak, camera alignment, maps and more settings.</string>
     <string name="simple_help_privacy">Help and privacy</string>
-    <string name="simple_location_off">Location is off</string>
     <string name="simple_outside_area">You\'re outside your downloaded areas</string>
     <string name="simple_you">You</string>
     <string name="simple_height_m">%1$,d m</string>
