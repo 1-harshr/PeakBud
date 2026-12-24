@@ -310,7 +310,10 @@ fun PeakBudApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, rea
     selectedPeak?.let { peak ->
         var details by remember(peak.peak.id) { mutableStateOf(false) }
         val secondary = MaterialTheme.colorScheme.onSurfaceVariant
-        AlertDialog(onDismissRequest = { selectedPeak = null }, containerColor = MaterialTheme.colorScheme.surface, title = { Text(peak.peak.name) }, text = {
+        val lookAt = { to: Int -> model.focus(peak.peak.id); if (to == 1) model.pan(Geography.wrap180(peak.bearingDeg - state.heading)); selectedPeak = null; tab = to }
+        if (!NativePeak(peak, state, onClose = { selectedPeak = null }, onHome = { lookAt(1) }.takeIf { tab != 1 }, onCamera = { lookAt(0) }.takeIf { !cameraTab },
+                onMaps = { Telemetry.event("open_in_maps"); platform.openInMaps(peak.peak.point, peak.peak.name) },
+                onStop = { model.focus(null); selectedPeak = null }.takeIf { state.focusedPeakId == peak.peak.id })) AlertDialog(onDismissRequest = { selectedPeak = null }, containerColor = MaterialTheme.colorScheme.surface, title = { Text(peak.peak.name) }, text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(TrailSpace.sm)) {
                 Text(peak.peak.publishedHeightM?.let { height(it, state, strings) }
                     ?: peak.geometryHeightM?.let { strings(Str.approximate_height, height(it, state, strings)) } ?: strings(Str.height_unknown), style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSurface)
@@ -343,7 +346,7 @@ fun PeakBudApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, rea
     attribution?.let { text ->
         // The readable credits first; the full record (file URLs, hashes) on request.
         var fullRecord by remember(text) { mutableStateOf(false) }
-        AlertDialog(onDismissRequest = { attribution = null }, containerColor = MaterialTheme.colorScheme.surface, title = { Text(strings(Str.map_and_peak_credits)) }, text = {
+        if (!NativeCredits(text, record = true) { attribution = null }) AlertDialog(onDismissRequest = { attribution = null }, containerColor = MaterialTheme.colorScheme.surface, title = { Text(strings(Str.map_and_peak_credits)) }, text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text(if (fullRecord) text else com.harsh.peakbud.data.regions.CreditsText.readable(text), style = if (fullRecord) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium)
                 TextButton(onClick = { fullRecord = !fullRecord }, contentPadding = PaddingValues(TrailSpace.none)) { Text(strings(if (fullRecord) Str.credits_show_summary else Str.credits_show_full_record)) }
@@ -805,30 +808,42 @@ internal fun TrailSlider(value: Float, onValueChange: (Float) -> Unit, valueRang
 fun LocationDetails(state: PanoramaState, cameraMode: Boolean = false) {
     val strings = rememberTrailStrings()
     val platform = LocalPlatformServices.current
-    val fix = state.gpsFix
     val small = MaterialTheme.typography.bodySmall
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Column(verticalArrangement = Arrangement.spacedBy(TrailSpace.xxs)) {
-        if (state.isDemo) Text(strings(Str.demo_viewpoint), style = MaterialTheme.typography.bodyMedium)
-        else Text(if (state.followingGps) state.gpsStatus ?: strings(Str.finding_your_location) else strings(Str.location_off), style = MaterialTheme.typography.bodyMedium)
+        Text(locationStatus(state, strings), style = MaterialTheme.typography.bodyMedium)
         state.compassStatus?.let { Text(it, style = small, color = MaterialTheme.colorScheme.error) }
-        if (fix != null && !state.isDemo) {
-            Text(strings(Str.your_location , coordinate(fix.point.latitude), coordinate(fix.point.longitude)), style = small, color = muted)
-            if (!state.followingGps || !state.gpsFresh) Text(strings(Str.camera_last_known_location), style = small, color = muted)
-            val altitude = fix.seaLevelAltitudeM ?: fix.ellipsoidAltitudeM
-            Text(altitude?.let { strings(Str.altitude , height(it, state, strings), fix.verticalAccuracyM?.let { a -> if (state.preferences.useFeet) strings(Str.vertical_accuracy_ft, kotlin.math.ceil(a * 3.28084).toInt().coerceAtLeast(1)) else strings(Str.vertical_accuracy , kotlin.math.ceil(a.toDouble()).toInt().coerceAtLeast(1)) } ?: "") } ?: strings(Str.altitude_not_available), style = small, color = muted)
-        } else if (!state.isDemo) Text(strings(Str.your_location_finding), style = small, color = muted)
-        if (!state.isDemo) state.scene?.observer?.let { Text(strings(Str.ground_height , height(it.groundHeightM, state, strings)), style = small, color = muted) }
-        if (!cameraMode) Text(strings(Str.viewing_from , coordinate(state.point.latitude), coordinate(state.point.longitude), if (state.isDemo) strings(Str.demo_spot) else if (state.followingGps) strings(Str.your_location_2) else strings(Str.chosen_spot)), style = small, color = muted)
+        locationLines(state, strings, cameraMode).forEach { Text(it, style = small, color = muted) }
         if (state.gpsStatus == strings(Str.location_is_off_turn_it_on_in_android_settings)) TextButton(onClick = { platform.openLocationSettings() }, contentPadding = PaddingValues(TrailSpace.none)) { Text(strings(Str.open_location_settings)) }
     }
+}
+
+internal fun locationStatus(state: PanoramaState, strings: TrailStrings): String = when {
+    state.isDemo -> strings(Str.demo_viewpoint)
+    state.followingGps -> state.gpsStatus ?: strings(Str.finding_your_location)
+    else -> strings(Str.location_off)
+}
+
+/** Where the phone is and where the view is from, a line each. */
+internal fun locationLines(state: PanoramaState, strings: TrailStrings, cameraMode: Boolean = false): List<String> = buildList {
+    val fix = state.gpsFix
+    if (fix != null && !state.isDemo) {
+        add(strings(Str.your_location, coordinate(fix.point.latitude), coordinate(fix.point.longitude)))
+        if (!state.followingGps || !state.gpsFresh) add(strings(Str.camera_last_known_location))
+        val altitude = fix.seaLevelAltitudeM ?: fix.ellipsoidAltitudeM
+        val accuracy = fix.verticalAccuracyM?.let { if (state.preferences.useFeet) strings(Str.vertical_accuracy_ft, kotlin.math.ceil(it * 3.28084).toInt().coerceAtLeast(1)) else strings(Str.vertical_accuracy, kotlin.math.ceil(it.toDouble()).toInt().coerceAtLeast(1)) }
+        add(altitude?.let { strings(Str.altitude, height(it, state, strings), accuracy.orEmpty()) } ?: strings(Str.altitude_not_available))
+    } else if (!state.isDemo) add(strings(Str.your_location_finding))
+    if (!state.isDemo) state.scene?.observer?.let { add(strings(Str.ground_height, height(it.groundHeightM, state, strings))) }
+    if (!cameraMode) add(strings(Str.viewing_from, coordinate(state.point.latitude), coordinate(state.point.longitude),
+        strings(if (state.isDemo) Str.demo_spot else if (state.followingGps) Str.your_location_2 else Str.chosen_spot)))
 }
 
 /** Home's "Location details", opened by tapping the place line in the header. */
 @Composable
 private fun LocationDetailsDialog(state: PanoramaState, onLocate: () -> Unit, onDismiss: () -> Unit) {
     val strings = rememberTrailStrings()
-    AlertDialog(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surface,
+    if (!NativeLocationDetails(state, onLocate, onDismiss)) AlertDialog(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surface,
         title = { Text(strings(Str.location_details)) },
         text = { Column(Modifier.verticalScroll(rememberScrollState())) { LocationDetails(state) } },
         confirmButton = { TextButton(onClick = onDismiss) { Text(strings(Str.done)) } },
@@ -1185,6 +1200,11 @@ private fun Regions(state: PanoramaState, modifier: Modifier, bottomSpace: Dp, o
     val words = query.trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
     fun matches(vararg fields: String?) = words.all { word -> fields.any { it?.lowercase()?.contains(word) == true } }
     fun installedFor(region: CatalogRegion) = state.packs.lastOrNull { it.id == region.id && it.version == region.version }
+    // The same choices as each card's drop-down, for the system menu that takes its place on iOS.
+    fun packMenu(pack: RegionPack, extend: Boolean) = listOfNotNull(
+        if (extend) NativeMenuItem(strings(Str.extend_view), "mountain.2", enabled = state.importing == null) { onExtend(pack) } else null,
+        NativeMenuItem(strings(Str.map_credits), "info.circle") { onAttribution(pack) },
+        NativeMenuItem(strings(Str.delete_2), "trash", enabled = state.importing == null, destructive = true) { onDelete(pack) })
     // Only small areas are offered; state-wide packs remain listed only if already installed.
     val catalog = state.catalog.filter { (it.offered || installedFor(it) != null) && matches(it.name, it.country, it.description) }
     val here = state.gpsFix?.point
@@ -1200,11 +1220,6 @@ private fun Regions(state: PanoramaState, modifier: Modifier, bottomSpace: Dp, o
     // distance) is the offer instead.
     val flat = state.recommendation is com.harsh.peakbud.data.regions.AreaRecommendation.Result.Nearest
     val nearby = state.nearby?.takeIf { plan -> words.isEmpty() && !covered && !flat && state.packs.none { it.id == plan.id } }
-    // The same choices as each card's drop-down, for the system menu that takes its place on iOS.
-    fun packMenu(pack: RegionPack, extend: Boolean) = listOfNotNull(
-        if (extend) NativeMenuItem(strings(Str.extend_view), "mountain.2", enabled = state.importing == null) { onExtend(pack) } else null,
-        NativeMenuItem(strings(Str.map_credits), "info.circle") { onAttribution(pack) },
-        NativeMenuItem(strings(Str.delete_2), "trash", enabled = state.importing == null, destructive = true) { onDelete(pack) })
     val legacy = state.packs.filter { pack -> pack.kind == PackKind.AREA && state.catalog.none { it.id == pack.id && it.version == pack.version } && matches(pack.name) }
     // Far-view packs are not places to stand; they are listed only to show their size and to delete them.
     // Simple mode leaves far views (and the coverage map that makes them) to Full mode.
@@ -1389,6 +1404,7 @@ private fun RegionCard(name: String, subtitle: String?, status: String?, statusT
 @Composable
 private fun SettingsDialog(state: PanoramaState, model: PanoramaViewModel, onTutorial: () -> Unit, onDismiss: () -> Unit) {
     val strings = rememberTrailStrings()
+    if (NativeSettings(state, model, recommended = null, onClose = onDismiss, onTutorial = onTutorial)) return
     var phoneHeight by remember { mutableFloatStateOf(state.preferences.phoneHeightM.toFloat()) }
     val prefs = state.preferences
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),

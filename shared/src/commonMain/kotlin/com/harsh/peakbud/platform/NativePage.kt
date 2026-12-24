@@ -5,15 +5,16 @@ package com.harsh.peakbud.platform
  * the rows say and do is described here once, so the screens keep one source of truth. Two pages are equal when they
  * look the same; their actions are not compared, and the latest ones are always used.
  */
-data class NativePage(val title: String, val sections: List<NativeSection>, /** A few rows: a half-height sheet. */ val brief: Boolean, val search: NativeSearch?) {
+data class NativePage(val title: String, val sections: List<NativeSection>, /** A few rows: a half-height sheet. */ val brief: Boolean, val search: NativeSearch?,
+                      /** Changes on it are made at once, so it closes with Done; otherwise with Close. */ val done: Boolean = false) {
     internal var actions: Map<String, NativeRowActions> = emptyMap()
     internal var onClose: () -> Unit = {}
 }
 
 data class NativeSection(val title: String?, val footer: String?, val rows: List<NativeRow>)
 
-/** The system search field of a page. [query] is what it starts with. */
-data class NativeSearch(val prompt: String, val query: String) { internal var onQuery: (String) -> Unit = {} }
+/** The system search field of a page. [query] is what is searched for; [focus] opens the keyboard at once. */
+data class NativeSearch(val prompt: String, val query: String, val focus: Boolean = false) { internal var onQuery: (String) -> Unit = {} }
 
 enum class NativeRowKind {
     /** Something to read: [NativeRow.title], with [NativeRow.value] at the end. */ TEXT,
@@ -24,18 +25,19 @@ enum class NativeRowKind {
     SWITCH,
     /** One of [NativeRow.options], from a menu. */ CHOICE,
     /** One of [NativeRow.options], on a slider. */ SLIDER,
+    /** A line to type in: [NativeRow.title] is its prompt, [NativeRow.value] what it holds. */ FIELD,
     /** Something under way, [NativeRow.progress] of it done, or null when that isn't known. */ PROGRESS,
 }
 
 data class NativeRow(
     val id: String, val kind: NativeRowKind, val title: String, val detail: String? = null, val value: String? = null, val symbol: String? = null,
     val options: List<String> = emptyList(), /** Index into [options]. */ val selected: Int = 0, val on: Boolean = false, val progress: Float? = null, val busy: Boolean = false,
-    val enabled: Boolean = true, val destructive: Boolean = false, val strong: Boolean = false,
+    val enabled: Boolean = true, /** Typed with digits. */ val numeric: Boolean = false, val destructive: Boolean = false, val strong: Boolean = false,
     /** A small button at the end of the row. */ val button: String? = null, /** Adds a delete button, which a screen reader calls this. */ val delete: String? = null,
 )
 
 /** What a row does; only the ones its kind has are ever called. */
-class NativeRowActions(val onTap: () -> Unit = {}, val onSwitch: (Boolean) -> Unit = {}, val onChoose: (Int) -> Unit = {},
+class NativeRowActions(val onTap: () -> Unit = {}, val onSwitch: (Boolean) -> Unit = {}, val onChoose: (Int) -> Unit = {}, val onText: (String) -> Unit = {},
                        val onButton: () -> Unit = {}, val onDelete: () -> Unit = {})
 
 @DslMarker annotation class NativePageDsl
@@ -80,11 +82,13 @@ class NativeRows internal constructor(private val actions: MutableMap<String, Na
              onTap: (() -> Unit)? = null, onButton: () -> Unit = {}, onDelete: () -> Unit = {}) =
         row(NativeRow(id, if (onTap != null) NativeRowKind.ITEM else NativeRowKind.TEXT, title, detail, on = on, button = button, enabled = enabled, busy = busy, delete = delete),
             NativeRowActions(onTap = onTap ?: {}, onButton = onButton, onDelete = onDelete))
+    fun field(id: String, prompt: String, text: String, detail: String? = null, numeric: Boolean = false, onText: (String) -> Unit) =
+        row(NativeRow(id, NativeRowKind.FIELD, prompt, detail, text, numeric = numeric), NativeRowActions(onText = onText))
     fun progress(id: String, title: String, done: Float?, button: String? = null, buttonEnabled: Boolean = true, onButton: () -> Unit = {}) =
         row(NativeRow(id, NativeRowKind.PROGRESS, title, progress = done, button = button, enabled = buttonEnabled), NativeRowActions(onButton = onButton))
 }
 
-fun nativePage(title: String, onClose: () -> Unit, brief: Boolean = false, search: NativeSearch? = null, content: NativePageBuilder.() -> Unit): NativePage {
+fun nativePage(title: String, onClose: () -> Unit, brief: Boolean = false, search: NativeSearch? = null, done: Boolean = false, content: NativePageBuilder.() -> Unit): NativePage {
     val built = NativePageBuilder().apply(content)
-    return NativePage(title, built.sections.toList(), brief, search).also { it.actions = built.actions; it.onClose = onClose }
+    return NativePage(title, built.sections.toList(), brief, search, done).also { it.actions = built.actions; it.onClose = onClose }
 }

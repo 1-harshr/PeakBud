@@ -122,14 +122,14 @@ fun SimpleApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, read
     LaunchedEffect(state.scene?.observer) { selected = null }
     LaunchedEffect(state.tutorialSeen) { if (state.tutorialSeen == false) tutorial = true }
 
-    when (page) {
-        SimplePage.MAIN -> MainScreen(state, model, view, onView = { view = it }, onSettings = { page = SimplePage.SETTINGS },
-            onAreas = ::openAreas, onGps = ::gps, cameraFov = cameraFov, onFov = { cameraFov = it },
-            onPeak = { selected = it }, onSearch = { search = true })
-        SimplePage.SETTINGS -> SimpleSettings(state, model, onBack = { page = SimplePage.MAIN }, onAreas = ::openAreas,
-            onTutorial = { tutorial = true })
-        SimplePage.AREAS -> SimpleAreas(state, model, onBack = { page = areasFrom }, onUsed = { page = SimplePage.MAIN })
-    }
+    // System pages are sheets over the main view, one on top of the other; Compose ones each fill the screen.
+    val sheets = LocalNativeUi.current != null
+    if (onMain || sheets) MainScreen(state, model, view, onView = { view = it }, onSettings = { page = SimplePage.SETTINGS },
+        onAreas = ::openAreas, onGps = ::gps, cameraFov = cameraFov, onFov = { cameraFov = it },
+        onPeak = { selected = it }, onSearch = { search = true })
+    if (page == SimplePage.SETTINGS || sheets && page == SimplePage.AREAS && areasFrom == SimplePage.SETTINGS) SimpleSettings(state, model,
+        onBack = { page = SimplePage.MAIN }, onAreas = ::openAreas, onTutorial = { if (sheets) page = SimplePage.MAIN; tutorial = true })
+    if (page == SimplePage.AREAS) SimpleAreas(state, model, onBack = { page = areasFrom }, onUsed = { page = SimplePage.MAIN })
     com.harsh.peakbud.feature.photo.PhotoLabelHost(state, model)
     if (search) SpotPicker(state, model, onDismiss = { search = false }, onShowPeak = { peak ->
         model.focus(peak.peak.id); model.pan(Geography.wrap180(peak.bearingDeg - state.heading)); search = false })

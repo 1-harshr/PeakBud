@@ -38,7 +38,9 @@ internal fun TrekDialog(region: CatalogRegion, state: PanoramaState, model: Pano
     LaunchedEffect(region.id) { estimate = runCatching { model.trekFarEstimate(region) } }
     val far = estimate?.getOrNull()
     val total = region.downloadBytes + if (withFar) far?.downloadBytes ?: 0 else 0
-    AlertDialog(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surface,
+    val download = { model.downloadTrek(region, withFar && far != null); onDownload(); onDismiss() }
+    if (!com.harsh.peakbud.ui.system.NativeTrek(region, state, working = estimate == null, far = far?.let { strings(Str.trek_far_detail, wholeDistance(it.reachM, state, strings), storageSize(it.downloadBytes, strings)) },
+            withFar, { withFar = it }, strings(Str.trek_download, storageSize(total, strings)), download, onDismiss)) AlertDialog(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surface,
         title = { Text(region.name) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {

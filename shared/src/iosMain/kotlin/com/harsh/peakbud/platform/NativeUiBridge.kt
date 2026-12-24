@@ -92,6 +92,7 @@ class NativeUiBridge : NativeUi {
     fun rowTapped(id: Int, row: String) { row(id, row)?.onTap?.invoke() }
     fun rowSwitched(id: Int, row: String, on: Boolean) { row(id, row)?.onSwitch?.invoke(on) }
     fun rowChose(id: Int, row: String, index: Int) { row(id, row)?.onChoose?.invoke(index) }
+    fun rowTyped(id: Int, row: String, text: String) { row(id, row)?.onText?.invoke(text) }
     fun rowButton(id: Int, row: String) { row(id, row)?.onButton?.invoke() }
     fun rowDelete(id: Int, row: String) { row(id, row)?.onDelete?.invoke() }
 

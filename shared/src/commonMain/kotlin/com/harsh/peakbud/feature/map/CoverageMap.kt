@@ -38,6 +38,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import com.harsh.peakbud.platform.NativePageSheet
 import com.harsh.peakbud.data.settings.Hint
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -465,16 +466,20 @@ private fun CoverageDownloadDialog(selection: Set<TileCell>, state: PanoramaStat
     val choice = remember(selection, name, state.packs, state.activePack, state.gpsFix?.point) { plan(selection, name.ifBlank { fallback }) }
     var chosen by remember(choice.options.size) { mutableIntStateOf(0) }
     val option = choice.options.getOrNull(chosen)
+    val summary = strings.quantity(Plurals.map_selected_count, selection.size, selection.size) + (option?.let { " · " + sizeText(it, strings) } ?: "")
+    if (NativePageSheet(strings(Str.coverage_download_title), onDismiss) {
+        section(footer = if (option == null) problemText(choice.problem!!, state, strings) else null) { text("size", summary, strong = true) }
+        section { choice.options.forEachIndexed { index, install -> val (title, detail) = wayText(install, strings); item("way $index", title, detail, on = index == chosen, onTap = { chosen = index }) } }
+        if (option is CoverageInstall.Area) section(strings(Str.coverage_area_name)) { field("name", strings(Str.coverage_area_name), name) { name = it.take(100) } }
+        section { action("download", strings(Str.map_download_selection), enabled = option != null && state.importing == null && name.isNotBlank(), strong = true) { option?.let(onInstall) } }
+    }) return
     AlertDialog(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surface, title = { Text(strings(Str.coverage_download_title)) }, text = {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(TrailSpace.md)) {
-            Text(strings.quantity(Plurals.map_selected_count, selection.size, selection.size) + (option?.let { " · " + sizeText(it, strings) } ?: ""),
+            Text(summary,
                 style = MaterialTheme.typography.titleSmall)
             if (option == null) Text(problemText(choice.problem!!, state, strings), style = MaterialTheme.typography.bodyMedium)
             choice.options.forEachIndexed { index, install ->
-                val (title, detail) = when (install) {
-                    is CoverageInstall.Area -> strings(Str.coverage_as_area) to strings(Str.coverage_as_area_detail)
-                    is CoverageInstall.Far -> strings(Str.coverage_as_far, install.plan.name) to strings(Str.coverage_as_far_detail, install.plan.name)
-                }
+                val (title, detail) = wayText(install, strings)
                 Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).selectable(index == chosen, role = Role.RadioButton) { chosen = index }
                     .heightIn(min = TrailSize.touchTarget).padding(vertical = TrailSpace.xs), verticalAlignment = Alignment.Top) {
                     if (choice.options.size > 1) RadioButton(index == chosen, onClick = null, modifier = Modifier.padding(end = TrailSpace.sm, top = TrailSpace.xxs))
@@ -491,10 +496,22 @@ private fun CoverageDownloadDialog(selection: Set<TileCell>, state: PanoramaStat
     }, dismissButton = { TextButton(onClick = onDismiss) { Text(strings(Str.cancel)) } })
 }
 
+private fun wayText(install: CoverageInstall, strings: TrailStrings): Pair<String, String> = when (install) {
+    is CoverageInstall.Area -> strings(Str.coverage_as_area) to strings(Str.coverage_as_area_detail)
+    is CoverageInstall.Far -> strings(Str.coverage_as_far, install.plan.name) to strings(Str.coverage_as_far_detail, install.plan.name)
+}
+
 /** What holds a downloaded tile, with each pack's delete action; or why a tile can't be downloaded. */
 @Composable
 private fun TileInfoDialog(cell: TileCell, packs: List<RegionPack>, inUse: Boolean, canDelete: Boolean, onDismiss: () -> Unit, onDelete: (RegionPack) -> Unit) {
     val strings = rememberTrailStrings()
+    if (NativePageSheet(strings(Str.tile_title, cell.name.removeSuffix(".hgt")), onDismiss, brief = true) {
+        if (packs.isEmpty()) section { body("none", strings(Str.tile_unavailable)) }
+        else section(strings(Str.tile_held_by), footer = strings(Str.tile_in_use).takeIf { inUse }) {
+            packs.forEach { pack -> item(pack.key, if (pack.kind == PackKind.FAR) strings(Str.far_view_name, pack.name) else pack.name, storageSize(pack.terrainBytes, strings), delete = strings(Str.delete, pack.name),
+                enabled = canDelete, onDelete = { onDelete(pack) }) }
+        }
+    }) return
     AlertDialog(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surface, title = { Text(strings(Str.tile_title, cell.name.removeSuffix(".hgt"))) }, text = {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(TrailSpace.sm)) {
             if (packs.isEmpty()) Text(strings(Str.tile_unavailable), style = MaterialTheme.typography.bodyMedium)

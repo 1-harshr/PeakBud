@@ -113,10 +113,10 @@ fun NativeConfirm(title: String, message: String?, confirm: String, cancel: Stri
 
 /** Shows a system page for as long as it is composed; [onClose] when the person closes it. Returns false where there is none. */
 @Composable
-fun NativePageSheet(title: String, onClose: () -> Unit, brief: Boolean = false, search: NativeSearch? = null, content: NativePageBuilder.() -> Unit): Boolean {
+fun NativePageSheet(title: String, onClose: () -> Unit, brief: Boolean = false, search: NativeSearch? = null, done: Boolean = false, content: NativePageBuilder.() -> Unit): Boolean {
     val ui = LocalNativeUi.current ?: return false
     val id = remember(ui) { ui.newId() }
-    val page = nativePage(title, onClose, brief, search, content)
+    val page = nativePage(title, onClose, brief, search, done, content)
     SideEffect { ui.show(id, page) }
     DisposableEffect(ui) { onDispose { ui.remove(id) } }
     return true

@@ -19,6 +19,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.harsh.peakbud.ui.system.NativeAreas
+import com.harsh.peakbud.ui.system.NativeCredits
+import com.harsh.peakbud.ui.system.NativeSettings
 import com.harsh.peakbud.data.regions.CatalogRegion
 import com.harsh.peakbud.data.regions.PackKind
 import com.harsh.peakbud.data.regions.RegionPack
@@ -57,7 +60,16 @@ internal fun SimpleSettings(state: PanoramaState, model: PanoramaViewModel, onBa
     val scope = rememberCoroutineScope()
     val cell = state.gpsFix?.point?.let { (it.latitude * 100).toInt() to (it.longitude * 100).toInt() }
     LaunchedEffect(cell, state.catalog.size) { model.planNearby() }
-    PageScaffold(strings(Str.settings), onBack) {
+    val showCredits: () -> Unit = {
+        scope.launch {
+            credits = runCatching {
+                // Each downloaded area's own credits; the general map credit when nothing is downloaded yet.
+                state.packs.map { pack -> pack.name + "\n" + model.attribution(pack).trim() }.ifEmpty { listOf(strings(Str.map_attribution)) }.joinToString("\n\n")
+            }.getOrDefault(strings(Str.credits_couldn_t_be_loaded))
+        }
+    }
+    if (!NativeSettings(state, model, recommendationView(state, strings), onClose = onBack, onTutorial = onTutorial, onCredits = showCredits, onAreas = onAreas,
+            onUse = { model.selectRegion(it); onBack() }, onDelete = { delete = it })) PageScaffold(strings(Str.settings), onBack) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = SimpleSpace.screen).padding(bottom = SimpleSpace.section),
             verticalArrangement = Arrangement.spacedBy(SimpleSpace.sm)) {
             Spacer(Modifier.height(SimpleSpace.xs))
@@ -119,19 +131,12 @@ internal fun SimpleSettings(state: PanoramaState, model: PanoramaViewModel, onBa
             Spacer(Modifier.height(SimpleSpace.sm))
             Group {
                 // Licences ask for credit; it lives here, never on the main view.
-                LinkRow(strings(Str.map_credits)) {
-                    scope.launch {
-                        credits = runCatching {
-                            // Each downloaded area's own credits; the general map credit when nothing is downloaded yet.
-                            state.packs.map { pack -> pack.name + "\n" + model.attribution(pack).trim() }.ifEmpty { listOf(strings(Str.map_attribution)) }.joinToString("\n\n")
-                        }.getOrDefault(strings(Str.credits_couldn_t_be_loaded))
-                    }
-                }
+                LinkRow(strings(Str.map_credits), onClick = showCredits)
             }
         }
     }
     credits?.let { text ->
-        AlertDialog(onDismissRequest = { credits = null }, containerColor = MaterialTheme.colorScheme.surface, title = { Text(strings(Str.map_and_peak_credits)) },
+        if (!NativeCredits(text, record = false) { credits = null }) AlertDialog(onDismissRequest = { credits = null }, containerColor = MaterialTheme.colorScheme.surface, title = { Text(strings(Str.map_and_peak_credits)) },
             text = { Text(text, Modifier.verticalScroll(rememberScrollState()), style = MaterialTheme.typography.bodyMedium) },
             confirmButton = { TextButton(onClick = { credits = null }) { Text(strings(Str.done)) } })
     }
@@ -159,8 +164,8 @@ internal fun SimpleAreas(state: PanoramaState, model: PanoramaViewModel, onBack:
         if (distances.isEmpty()) listed else listed.sortedWith(compareBy({ distances[it.id] ?: Double.MAX_VALUE }, { it.trek != null }))
     }
     var trekDialog by remember { mutableStateOf<CatalogRegion?>(null) }
-    trekDialog?.let { TrekDialog(it, state, model, onDismiss = { trekDialog = null }) }
-    PageScaffold(strings(Str.simple_browse_areas), onBack) {
+    if (!NativeAreas(state, regions, { installed(state, it) }, query, { query = it }, onBack, onUse = { model.selectRegion(it); onUsed() },
+            onDownload = { if (it.trek != null && !state.isPaused(it)) trekDialog = it else model.downloadRegion(it) }, onCancel = model::cancelImport)) PageScaffold(strings(Str.simple_browse_areas), onBack) {
         OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(horizontal = SimpleSpace.screen), singleLine = true, shape = CircleShape,
             placeholder = { Text(strings(Str.search_keywords)) }, leadingIcon = { Icon(painterResource(Res.drawable.ic_search), null) },
             trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(painterResource(Res.drawable.ic_close), contentDescription = strings(Str.clear_search)) } },
@@ -188,6 +193,7 @@ internal fun SimpleAreas(state: PanoramaState, model: PanoramaViewModel, onBack:
             }
         }
     }
+    trekDialog?.let { TrekDialog(it, state, model, onDismiss = { trekDialog = null }) }
 }
 
 private fun installed(state: PanoramaState, region: CatalogRegion) = state.packs.lastOrNull { it.id == region.id && it.version == region.version }

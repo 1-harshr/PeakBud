@@ -65,13 +65,13 @@ final class NativePagesPresenter: NSObject, UINavigationControllerDelegate, UIAd
             } else {
                 let stack = makeStack()
                 self.stack = stack
-                return move { self.top.present(stack, animated: true, completion: $0) }
+                return present(stack, from: host)
             }
         }
         if let question, alert == nil {
             let controller = makeAlert(question)
             alert = (question.id, controller)
-            move { self.top.present(controller, animated: true, completion: $0) }
+            present(controller, from: stack ?? host)
         }
     }
 
@@ -83,10 +83,14 @@ final class NativePagesPresenter: NSObject, UINavigationControllerDelegate, UIAd
         }
     }
 
-    private var top: UIViewController {
-        var top = host
-        while let next = top.presentedViewController, !next.isBeingDismissed { top = next }
-        return top
+    /// Waits for whatever [from] still presents, such as the menu this was chosen from: UIKit drops a second one.
+    private func present(_ controller: UIViewController, from: UIViewController) {
+        moving = true
+        guard from.presentedViewController == nil else {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in self?.present(controller, from: from) }
+            return
+        }
+        move { from.present(controller, animated: true, completion: $0) }
     }
 
     private func makeStack() -> UINavigationController {
@@ -165,6 +169,9 @@ private final class PageController: UIHostingController<PageView>, UISearchResul
     let state: PageState
     var page: NativePage { state.page }
     private weak var bridge: NativeUiBridge?
+    /// What was typed so far: Compose says it back a moment later, which must not undo newer typing.
+    private var typed: Set<String> = []
+    private var focused = false
 
     init(_ shown: NativeShownPage, bridge: NativeUiBridge, tint: UIColor) {
         id = shown.id
@@ -189,23 +196,33 @@ private final class PageController: UIHostingController<PageView>, UISearchResul
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
-        // The sheet itself closes with Done; a page pushed on it goes back.
+        // The sheet itself closes with Done or Close; a page pushed on it goes back.
         guard navigationController?.viewControllers.first === self else { return }
-        navigationItem.rightBarButtonItem = UIBarButtonItem(systemItem: .done, primaryAction: UIAction { [weak self] _ in
+        navigationItem.rightBarButtonItem = UIBarButtonItem(systemItem: page.done ? .done : .close, primaryAction: UIAction { [weak self] _ in
             guard let self else { return }
             bridge?.pageClosed(id: id)
         })
+        if page.done { navigationItem.rightBarButtonItem?.tintColor = navigationController?.view.tintColor }
     }
 
     func show(_ page: NativePage) {
         guard page != state.page else { return }
         if navigationItem.title != page.title { navigationItem.title = page.title }
         state.page = page
+        // Put in by the app: what a shared link stood for.
+        if let query = page.search?.query, !typed.contains(query), let bar = navigationItem.searchController?.searchBar, bar.text != query { bar.text = query }
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        guard page.search?.focus == true, !focused else { return }
+        focused = true
+        DispatchQueue.main.async { [weak self] in self?.navigationItem.searchController?.searchBar.becomeFirstResponder() }
     }
 
     func updateSearchResults(for searchController: UISearchController) {
         let query = searchController.searchBar.text ?? ""
-        if query != page.search?.query { bridge?.searched(id: id, query: query) }
+        if query != page.search?.query { typed.insert(query); bridge?.searched(id: id, query: query) }
     }
 }
 
@@ -253,6 +270,8 @@ private struct RowView: View {
                 .disabled(!row.enabled)
         case .slider:
             SliderRow(row: row) { bridge?.rowChose(id: page, row: row.id, index: Int32($0)) }
+        case .field:
+            FieldRow(row: row) { bridge?.rowTyped(id: page, row: row.id, text: $0) }
         case .link:
             Button { bridge?.rowTapped(id: page, row: row.id) } label: {
                 HStack {
@@ -268,6 +287,8 @@ private struct RowView: View {
             .disabled(!row.enabled)
         case .body:
             Text(row.title).textSelection(.enabled)
+        case .progress where row.title.isEmpty:
+            ProgressView().frame(maxWidth: .infinity)
         case .progress:
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
@@ -334,6 +355,25 @@ private struct Words: View {
             Text(row.title).fontWeight(row.strong ? .semibold : nil)
             if let detail = row.detail { Text(detail).font(.subheadline).foregroundStyle(.secondary) }
         }
+    }
+}
+
+private struct FieldRow: View {
+    let row: NativeRow
+    let typed: (String) -> Void
+    @State private var text = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            TextField(row.title, text: $text)
+                .submitLabel(.done)
+                .autocorrectionDisabled()
+                .keyboardType(row.numeric ? .numbersAndPunctuation : .default)
+            if let problem = row.detail { Text(problem).font(.footnote).foregroundStyle(.red) }
+        }
+            .onAppear { text = row.value ?? "" }
+            .onChange(of: text) { _, new in if new != row.value { typed(new) } }
+            .onChange(of: row.value) { _, new in if let new, new != text { text = new } }
     }
 }
 

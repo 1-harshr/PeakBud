@@ -104,6 +104,22 @@ buttons have a 2 dp shadow.
 - **Group / LinkRow / SwitchRow** — grouped white cards with inset dividers (Settings).
 - **SimplePins** — upright name labels (canvas), shared by skyline and camera.
 
+### iOS
+
+What floats over the mountains and the pages around them are the system's own on iOS; Android draws its Material
+versions, and the skyline, circle, camera, coverage map, tutorial and photo page are shared. Each shared screen asks for
+the system version first and draws its own when there is none (`if (!NativeGlassButton(…)) IconButton(…)`,
+`platform/NativeUi.kt`, null on Android).
+
+- **Tab bar**: `UITabBar` (Liquid Glass on iOS 26), filled symbol and a darker accent for the selected tab.
+- **Floating buttons and notices**: Liquid Glass with SF Symbols (`NativeControls.swift`). Compose lays them out and
+  Swift draws them at that place, so a new button needs a symbol in `sfSymbol`. Before iOS 26: blurred material.
+- **Settings, Browse areas, Choose a spot, credits, Location details, treks, Extend view, Classic's peak**: system
+  sheets with a grouped list (`NativePages.swift`), described row by row in `ui/system/`. A new setting goes there and
+  in the Material screen. The state stays in the view model.
+- **Delete**: a system alert, Cancel and a red Delete. **Regions' row menu**: a system menu.
+- **Basic's peak card stays a Compose card** in landscape: a system sheet takes the full height and hides the mountain.
+
 ## Screens
 
 ### 1. Main — full screen
