@@ -154,5 +154,9 @@ fun buttonGap(bare: Dp = 0.dp): Dp = if (LocalNativeUi.current != null) 8.dp els
 @Composable
 fun backIcon(): DrawableResource = if (LocalNativeUi.current != null) Res.drawable.ic_chevron_left else Res.drawable.ic_arrow_back
 
+/** The platform's own share symbol. */
+@Composable
+fun shareIcon(): DrawableResource = if (LocalNativeUi.current != null) Res.drawable.ic_share_ios else Res.drawable.ic_share
+
 /** The size of a floating button, the usual touch target. */
 val NativeButtonSize: Dp = 48.dp

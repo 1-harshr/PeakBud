@@ -56,7 +56,6 @@ import com.harsh.peakbud.ui.theme.TrailSpace
 import com.harsh.peakbud.ui.theme.peakLabelTypography
 import com.harsh.peakbud.resources.Res
 import com.harsh.peakbud.resources.ic_logo_mark
-import com.harsh.peakbud.resources.ic_share
 import com.harsh.peakbud.feature.share.ShareBrand
 import com.harsh.peakbud.feature.share.brandWidth
 import com.harsh.peakbud.feature.share.drawBrand
@@ -182,7 +181,7 @@ fun CameraShutter(capture: PhotoCapture, state: PanoramaState, modifier: Modifie
                     if (offerShare && last != null) Surface(onClick = { share(last) }, shape = CircleShape, color = Color.White, contentColor = Color.Black) {
                         Row(Modifier.padding(horizontal = TrailSpace.md, vertical = TrailSpace.xs), verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(TrailSpace.xs)) {
-                            Icon(painterResource(Res.drawable.ic_share), null, Modifier.size(16.dp))
+                            Icon(painterResource(com.harsh.peakbud.platform.shareIcon()), null, Modifier.size(16.dp))
                             Text(strings(Str.share_now), style = MaterialTheme.typography.labelLarge)
                         }
                     }

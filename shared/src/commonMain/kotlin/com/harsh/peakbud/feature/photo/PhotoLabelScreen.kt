@@ -126,7 +126,7 @@ private fun PhotoLabelScreen(session: PhotoLabelState, state: PanoramaState, mod
                     if (session.photo != null) IconButton(onClick = pick) { Icon(painterResource(Res.drawable.ic_image), strings(Str.photo_try_another)) }
                     if (session.step == PhotoStep.READY) {
                         IconButton(enabled = !busy, onClick = { finish { photo -> Telemetry.event("photo_label_shared"); platform.sharePhoto(photo.image, photo.caption) } }) {
-                            Icon(painterResource(Res.drawable.ic_share), strings(Str.share_photo)) }
+                            Icon(painterResource(com.harsh.peakbud.platform.shareIcon()), strings(Str.share_photo)) }
                         TextButton(enabled = !busy, onClick = { finish { photo ->
                             val saved = platform.savePhoto(photo.image)
                             Telemetry.event("photo_label_saved", "saved" to saved.toString())
