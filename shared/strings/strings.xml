@@ -433,9 +433,8 @@
     <string name="photo_not_saved">Couldn\'t save to your photos</string>
     <string name="share_now">Share</string>
     <string name="photo_failed">Couldn\'t take the photo</string>
-    <!-- In the main navigation, beside Camera: opens a photo already on the phone to name its peaks. -->
+    <!-- The last tab in Classic: opens a photo already on the phone to name its peaks. -->
     <string name="photo_tab">Photo</string>
-    <string name="photo_names">Name peaks in a photo</string>
     <string name="photo_names_title">Peaks in your photo</string>
     <string name="photo_opening">Opening your photo…</string>
     <string name="photo_working">Finding the peaks in view…</string>

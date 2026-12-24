@@ -180,10 +180,8 @@ private fun MainScreen(state: PanoramaState, model: PanoramaViewModel, view: Sim
     // Landscape: a navigation rail on the start edge (height is the scarce axis, so nothing sits on top or bottom).
     // Portrait (only when the landscape lock is refused, e.g. iPad Split View): a bottom navigation bar.
     // iOS: the system tab bar (Liquid Glass) at the bottom in both orientations instead of either.
-    // Photo is a feature of its own: it opens the photo picker over the view, from anywhere.
-    val openPhoto = rememberPhotoPicker(model.photos::open)
-    val nativeBar = nativeTabBar(listOf(NativeTab(strings(Str.simple_skyline), "mountain.2"), NativeTab(strings(Str.simple_camera), "camera"), NativeTab(strings(Str.photo_tab), "photo", action = true)),
-        if (camera) 1 else 0, visible = true, accent = com.harsh.peakbud.ui.simple.theme.SlateLightColors.primary, darkAccent = com.harsh.peakbud.ui.simple.theme.SlateDarkColors.primary, onSelect = { if (it == 2) openPhoto() else onView(if (it == 1) SimpleView.CAMERA else SimpleView.SKYLINE) },
+    val nativeBar = nativeTabBar(listOf(NativeTab(strings(Str.simple_skyline), "mountain.2"), NativeTab(strings(Str.simple_camera), "camera")),
+        if (camera) 1 else 0, visible = true, accent = com.harsh.peakbud.ui.simple.theme.SlateLightColors.primary, darkAccent = com.harsh.peakbud.ui.simple.theme.SlateDarkColors.primary, onSelect = { onView(if (it == 1) SimpleView.CAMERA else SimpleView.SKYLINE) },
         dark = camera || scheme.background.luminance() < .5f)
     val rail = landscape && nativeBar == null
     // Space the bottom bar covers above the safe area (the Material bar, or the system tab bar on iOS).
@@ -228,8 +226,6 @@ private fun MainScreen(state: PanoramaState, model: PanoramaViewModel, view: Sim
                     NavigationRailItem(selected = view == value, onClick = { onView(value) },
                         icon = { Icon(painterResource(icon), contentDescription = null) }, label = { Text(strings(label)) })
                 }
-                NavigationRailItem(selected = false, onClick = openPhoto,
-                    icon = { Icon(painterResource(Res.drawable.ic_image), contentDescription = strings(Str.photo_names)) }, label = { Text(strings(Str.photo_tab)) })
                 Spacer(Modifier.weight(1f))
                 settingsButton()
                 Spacer(Modifier.height(SimpleSpace.sm))
@@ -244,8 +240,6 @@ private fun MainScreen(state: PanoramaState, model: PanoramaViewModel, view: Sim
                         NavigationBarItem(selected = view == value, onClick = { onView(value) },
                             icon = { Icon(painterResource(icon), contentDescription = null) }, label = { Text(strings(label)) })
                     }
-                    NavigationBarItem(selected = false, onClick = openPhoto,
-                        icon = { Icon(painterResource(Res.drawable.ic_image), contentDescription = strings(Str.photo_names)) }, label = { Text(strings(Str.photo_tab)) })
                 }
             }
 

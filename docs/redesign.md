@@ -148,8 +148,8 @@ buttons have a 2 dp shadow.
 Name, "12 km away", "4,545 m · 1,436 m above you" ("… below you", "About your height" within 10 m), then *Find in camera* (from Skyline only; in Camera you are already looking at it) and *Open in Maps*.
 
 ### Photo
-*Photo* is in the main navigation of both modes (Simple: after Camera; Classic: last). It opens the photo picker over
-the current view and names the peaks in the photo chosen. It is not in the ⋮ menu or beside the shutter.
+*Photo* is the last tab in Classic. It opens the photo picker over the current view and names the peaks in the photo
+chosen. Basic has no Photo. It is not in the ⋮ menu or beside the shutter.
 
 ### 3. Settings (page)
 - **Mode**: *Basic* / *Classic*, first and in the same place in both modes. Mode, Peaks to show and Appearance are
