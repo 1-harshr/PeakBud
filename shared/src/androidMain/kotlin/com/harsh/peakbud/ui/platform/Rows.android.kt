@@ -171,14 +171,14 @@ private fun middle() = ListItemDefaults.segmentedShapes(1, 3)
 
 /** A switch already says that it is on, so a checked row is not tinted. */
 @Composable
-private fun rowColors() = MaterialTheme.colorScheme.run {
+internal fun rowColors() = MaterialTheme.colorScheme.run {
     ListItemDefaults.segmentedColors(containerColor = tileColor(), disabledContainerColor = tileColor(), selectedContainerColor = tileColor(), selectedContentColor = onSurface,
         selectedSupportingContentColor = onSurfaceVariant, selectedTrailingContentColor = onSurfaceVariant)
 }
 
 /** In the dark, tiles are lighter than the page and a menu is lighter again: shadows don't show there. */
 @Composable
-private fun tileColor() = MaterialTheme.colorScheme.run { if (surface.luminance() > .5f) surface else surfaceContainer }
+internal fun tileColor() = MaterialTheme.colorScheme.run { if (surface.luminance() > .5f) surface else surfaceContainer }
 
 @Composable
 private fun menuColor() = MaterialTheme.colorScheme.run { if (surface.luminance() > .5f) surface else surfaceContainerHigh }
