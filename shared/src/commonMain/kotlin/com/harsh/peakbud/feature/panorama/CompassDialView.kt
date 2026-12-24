@@ -39,12 +39,15 @@ import kotlin.math.min
 private const val MAX_DIAL_NAMES = 12
 /** At most this many more peaks as small unnamed dots, the tallest of the rest. */
 private const val MAX_DIAL_EXTRA_DOTS = 8
+/** At most this many peaks a closer ridge hides, drawn hollow and named only where the peaks in view leave room. */
+private const val MAX_DIAL_HIDDEN = 8
 
 /**
  * Home's circle view: the main peaks around you at once, by direction and distance, the way you face at the top. Named
  * peaks are dots with a name (most important first, never overlapping, with a thin leader when the name sits a little
  * away), "maybe" peaks amber, and a few more of the tallest as small unnamed dots. The shaded wedge is what the skyline
- * view shows. Drag around the centre to turn it; tap a peak for its card.
+ * view shows. Unlike the skyline, the dial also shows the tallest peaks a closer ridge hides, as hollow dots with
+ * fainter names. Drag around the centre to turn it; tap a peak for its card.
  *
  * The dial fills the width and the height above [bottomReserve] (below [topReserve]). [avoid] (in this view's pixels)
  * are controls floating over it: no name and no unnamed dot is put under them. The whole dial (rim, ticks and letters)
@@ -68,8 +71,9 @@ fun CompassDialView(state: PanoramaState, modifier: Modifier, onPan: (Double) ->
     val scene = state.scene
     // The candidates, most important first (the focused peak leads, even when hidden): the names and the extra dots.
     val candidates = remember(scene, state.preferences.showUncertain, state.preferences.simpleMode, state.focusedPeakId) {
-        CompassDial.aroundYou(scene?.peaks.orEmpty().toLabel(state.preferences.showUncertain, state.focusedPeakId, state.preferences.simpleMode),
-            state.focusedPeakId).take(MAX_DIAL_NAMES + MAX_DIAL_EXTRA_DOTS)
+        val all = scene?.peaks.orEmpty()
+        CompassDial.aroundYou(all.toLabel(state.preferences.showUncertain, state.focusedPeakId, state.preferences.simpleMode),
+            state.focusedPeakId).take(MAX_DIAL_NAMES + MAX_DIAL_EXTRA_DOTS) + CompassDial.hiddenAround(all, state.focusedPeakId, MAX_DIAL_HIDDEN)
     }
     val reach = remember(scene, candidates) { scene?.let { CompassDial.reach(candidates.map { it.distanceM }, it.radiusM) } ?: 0.0 }
     val cardinals = listOf(strings(Str.n), strings(Str.e), strings(Str.s), strings(Str.w))
@@ -187,10 +191,13 @@ fun CompassDialView(state: PanoramaState, modifier: Modifier, onPan: (Double) ->
         val levels = listOf(0f, 12.dp.toPx(), 24.dp.toPx(), 38.dp.toPx())
         val labels = arrayOfNulls<Pair<Rect, String?>>(shown.size)
         val leaders = arrayOfNulls<Pair<Offset, Offset>>(shown.size)
+        var namedInView = 0
         for ((i, entry) in shown.withIndex()) {
             val (peak, _) = entry
             val focused = peak.peak.id == state.focusedPeakId
-            if (pills.size >= MAX_DIAL_NAMES && !focused) continue
+            // Hidden peaks come last and have their own room (their number is already capped).
+            val hidden = peak.visibility == Visibility.OCCLUDED
+            if (!hidden && namedInView >= MAX_DIAL_NAMES && !focused) continue
             val p = spots[i]
             val name = peak.peak.name
             val heightText = (peak.peak.publishedHeightM ?: peak.geometryHeightM)?.let { height(it, state, strings) }
@@ -228,6 +235,7 @@ fun CompassDialView(state: PanoramaState, modifier: Modifier, onPan: (Double) ->
             }
             spot ?: continue
             pills += spot
+            if (!hidden) namedInView++
             labels[i] = spot to heightText
         }
 
@@ -242,7 +250,8 @@ fun CompassDialView(state: PanoramaState, modifier: Modifier, onPan: (Double) ->
             val fill = if (peak.visibility == Visibility.UNCERTAIN) TrailCameraColors.uncertain else palette.labelText
             val dotRadius = if (hasName || focused) named else plain
             drawCircle(palette.labelSurface, dotRadius + halo, p)
-            drawCircle(if (hasName || focused) fill else fill.copy(alpha = .7f), dotRadius, p)
+            if (peak.visibility == Visibility.OCCLUDED) drawCircle(palette.labelDetail, dotRadius - halo / 2, p, style = Stroke(halo))
+            else drawCircle(if (hasName || focused) fill else fill.copy(alpha = .7f), dotRadius, p)
             if (focused) drawCircle(TrailCameraColors.focusRing, dotRadius + 5.dp.toPx(), p, style = Stroke(2.dp.toPx()))
             hits += Rect(p.x - 12.dp.toPx(), p.y - 12.dp.toPx(), p.x + 12.dp.toPx(), p.y + 12.dp.toPx()) to peak
         }
@@ -251,9 +260,10 @@ fun CompassDialView(state: PanoramaState, modifier: Modifier, onPan: (Double) ->
             val peak = entry.first
             val name = peak.peak.name
             hits.add(0, spot to peak)
-            drawRoundRect(palette.labelSurface.copy(alpha = .94f), spot.topLeft, spot.size, CornerRadius(pillHeight / 2))
+            val hidden = peak.visibility == Visibility.OCCLUDED
+            drawRoundRect(palette.labelSurface.copy(alpha = if (hidden) .7f else .94f), spot.topLeft, spot.size, CornerRadius(pillHeight / 2))
             val baseline = spot.top + pad / 2 - nameMetrics.ascent
-            text.draw(this, name, spot.left + pad, baseline, nameSize, palette.labelText)
+            text.draw(this, name, spot.left + pad, baseline, nameSize, if (hidden) palette.labelDetail else palette.labelText)
             heightText?.let { text.draw(this, it, spot.left + pad + text.width(name, nameSize) + gap, baseline, heightSize, palette.labelDetail) }
         }
 

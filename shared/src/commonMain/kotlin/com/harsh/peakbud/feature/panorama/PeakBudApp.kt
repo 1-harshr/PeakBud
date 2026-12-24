@@ -438,7 +438,7 @@ private fun CameraTab(state: PanoramaState, model: PanoramaViewModel, cameraFov:
                     }
                     // Aligning by the skyline needs a downloaded area's terrain.
                     if (state.isOnline) MaterialTheme(colorScheme = com.harsh.peakbud.ui.simple.theme.SlateDarkColors) {
-                        OnlineControls(state, model::goOffline, color = MaterialTheme.colorScheme.surface.copy(alpha = .6f))
+                        OnlineControls(state, model::goOffline, { model.updatePreferences(state.preferences.copy(onlineRangeKm = it)) }, color = MaterialTheme.colorScheme.surface.copy(alpha = .6f))
                     }
                     else AlignControl(alignment, showHiddenCount = !simple, onAlign = startAlign, onReset = resetAlign)
                     if (!state.isOnline) Row(Modifier.clip(CircleShape).clickable(onClick = onRegions).padding(horizontal = TrailSpace.md, vertical = TrailSpace.sm), verticalAlignment = Alignment.CenterVertically) {
@@ -902,7 +902,7 @@ private fun PanoramaPanel(state: PanoramaState, model: PanoramaViewModel, layer:
             Box(Modifier.onGloballyPositioned { noticeZone = it.boundsInRoot() }) { notice() }
             if (controls && !state.isDemo) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
                 Box(Modifier.weight(1f)) {
-                    if (state.isOnline) OnlineControls(state, model::goOffline, onSearch = onViewpoint)
+                    if (state.isOnline) OnlineControls(state, model::goOffline, { model.updatePreferences(state.preferences.copy(onlineRangeKm = it)) }, onSearch = onViewpoint)
                 }
                 Column(Modifier.onGloballyPositioned { buttonsZone = it.boundsInRoot() },
                     verticalArrangement = Arrangement.spacedBy(TrailSpace.sm), horizontalAlignment = Alignment.CenterHorizontally) {

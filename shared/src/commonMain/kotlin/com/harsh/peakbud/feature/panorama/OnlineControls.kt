@@ -4,20 +4,28 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.harsh.peakbud.data.online.OnlineView
+import com.harsh.peakbud.data.settings.ONLINE_RANGES_KM
 import com.harsh.peakbud.resources.*
 import com.harsh.peakbud.ui.text.Str
 import com.harsh.peakbud.ui.text.TrailStrings
 import com.harsh.peakbud.ui.text.rememberTrailStrings
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
+import kotlin.math.roundToInt
 
 /** What the online pill says: the mode, and the chosen spot or that names are still on their way. */
 internal fun onlineTitle(state: PanoramaState, strings: TrailStrings): String = when {
@@ -28,14 +36,17 @@ internal fun onlineTitle(state: PanoramaState, strings: TrailStrings): String = 
 
 /**
  * Online mode's own controls, shared by Simple and Classic: a pill that says the view is online and leaves the mode when
- * tapped, then (with [onSearch]) search for another place, and (with [onLocate]) back to where you are.
+ * tapped, how far the view looks ([onRange]
+ * changes it), then (with [onSearch]) search for another place, and (with [onLocate]) back to where you are.
  */
 @Composable
-internal fun OnlineControls(state: PanoramaState, onLeave: () -> Unit, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.surface,
+internal fun OnlineControls(state: PanoramaState, onLeave: () -> Unit, onRange: (Int) -> Unit, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.surface,
                             onSearch: (() -> Unit)? = null, onLocate: (() -> Unit)? = null) {
     val strings = rememberTrailStrings()
     val title = onlineTitle(state, strings)
     val leave = strings(Str.online_leave)
+    var choosingRange by remember { mutableStateOf(false) }
+    if (choosingRange) RangeDialog(state, onRange) { choosingRange = false }
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         Surface(onClick = onLeave, shape = CircleShape, color = color, contentColor = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.weight(1f, fill = false).semantics { contentDescription = "$title. $leave" }) {
@@ -45,9 +56,44 @@ internal fun OnlineControls(state: PanoramaState, onLeave: () -> Unit, modifier:
                 Icon(painterResource(Res.drawable.ic_close), null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
+        val km = state.preferences.onlineRangeKm
+        val range = if (km == 0) strings(Str.online_range_max) else wholeDistance(km * 1_000.0, state, strings)
+        val rangeDescription = strings(Str.online_range_description, if (km == 0) strings(Str.online_range_max_long) else range)
+        Surface(onClick = { choosingRange = true }, shape = CircleShape, color = color, contentColor = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.semantics { contentDescription = rangeDescription }) {
+            Row(Modifier.heightIn(min = 40.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Icon(painterResource(Res.drawable.ic_straighten), null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(range, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+            }
+        }
         onSearch?.let { RoundButton(Res.drawable.ic_search, strings(Str.choose_a_spot), color, it) }
         onLocate?.let { RoundButton(Res.drawable.ic_my_location, strings(Str.use_my_location), color, it) }
     }
+}
+
+/** How far the online view looks: a slider over [ONLINE_RANGES_KM], applied when let go. */
+@Composable
+private fun RangeDialog(state: PanoramaState, onRange: (Int) -> Unit, onDismiss: () -> Unit) {
+    val strings = rememberTrailStrings()
+    val saved = ONLINE_RANGES_KM.indexOf(state.preferences.onlineRangeKm).coerceAtLeast(0)
+    var position by remember(saved) { mutableFloatStateOf(saved.toFloat()) }
+    val km = ONLINE_RANGES_KM[position.roundToInt()]
+    val value = if (km == 0) strings(Str.online_range_max_long) else wholeDistance(km * 1_000.0, state, strings)
+    AlertDialog(onDismissRequest = onDismiss,
+        confirmButton = { TextButton(onClick = onDismiss) { Text(strings(Str.done)) } },
+        title = { Text(strings(Str.online_range_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(value, style = MaterialTheme.typography.headlineSmall)
+                TrailSlider(position, { position = it }, 0f..ONLINE_RANGES_KM.lastIndex.toFloat(),
+                    Modifier.semantics { contentDescription = strings(Str.online_range_title); stateDescription = value },
+                    onValueChangeFinished = {
+                        position = position.roundToInt().toFloat()
+                        onRange(ONLINE_RANGES_KM[position.roundToInt()])
+                    })
+            }
+        })
 }
 
 @Composable

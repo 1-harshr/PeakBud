@@ -4,6 +4,7 @@ import com.harsh.peakbud.core.model.CalculationSettings
 import com.harsh.peakbud.core.model.GeoPoint
 import com.harsh.peakbud.core.model.Peak
 import com.harsh.peakbud.core.model.TerrainSample
+import com.harsh.peakbud.core.geo.Horizon
 import com.harsh.peakbud.data.regions.ViewReach
 import com.harsh.peakbud.data.regions.ViewReachResult
 import com.harsh.peakbud.data.terrain.Relief
@@ -57,11 +58,12 @@ class OnlineView(
     private val noNames = OnlinePeaks.Found(emptyList(), complete = true)
 
     /**
-     * Loads the view from [point] for an eye [phoneHeightM] above the ground (or above [groundOverrideM]), calling
-     * [compute] with each stage in turn, and [naming] as peak names come in or fail to. Throws [OnlineUnavailableException] when not even the ground at the spot can be had.
+     * Loads the view from [point] for an eye [phoneHeightM] above the ground (or above [groundOverrideM]), looking no
+     * farther than [maxM],
+     * calling [compute] with each stage in turn, and [naming] as peak names come in or fail to. Throws [OnlineUnavailableException] when not even the ground at the spot can be had.
      */
     suspend fun load(point: GeoPoint, phoneHeightM: Double, groundOverrideM: Double?, progress: (Progress) -> Unit,
-                     naming: (Names) -> Unit = {}, compute: suspend (Stage) -> Unit) = withContext(Dispatchers.IO) {
+                     naming: (Names) -> Unit = {}, maxM: Double = Double.POSITIVE_INFINITY, compute: suspend (Stage) -> Unit) = withContext(Dispatchers.IO) {
         val started = monotonicMillis()
         coroutineScope {
             naming(if (names == null) Names.LOADED else Names.LOADING)
@@ -85,10 +87,10 @@ class OnlineView(
             // 2. What may be seen from there, from the bundled relief table alone (nothing else is on the phone).
             val visible = VisibleGround()
             val reach = relief()?.let { table ->
-                runCatching { reachFrom(point, eyeM, table, visible) }
+                runCatching { reachFrom(point, eyeM, table, visible, maxM) }
                     .getOrElse { if (it is CancellationException) throw it; log("online reach failed: ${it.message}"); null }
             }
-            val plan = OnlinePlan.plan(point, reach, visible.takeIf { reach != null })
+            val plan = OnlinePlan.plan(point, reach, visible.takeIf { reach != null }, fallbackRadiusM = minOf(maxM, FALLBACK_RADIUS_M))
             log("online plan: ${plan.near.size} near, ${plan.base.size} base (z${plan.detail.baseZoom}), ${plan.far.size} far, " +
                 "reach ${(plan.radiusM / 1000).toInt()} km, planned in ${monotonicMillis() - started} ms")
             val farArea = if (reach == null) null else FarNames.of(visible)
@@ -138,16 +140,20 @@ class OnlineView(
     }
 }
 
+/** How far the view reaches without a relief table to work it out from. */
+private const val FALLBACK_RADIUS_M = 120_000.0
+
 /** More parts than cores, so a crowded side of the view doesn't hold up the rest. */
 private const val REACH_PARTS = 16
 
 /** [ViewReach.visibleTiles] with the circle shared out over the processor's cores: it is most of the wait for the first view. */
-internal suspend fun reachFrom(point: GeoPoint, eyeM: Double, table: Relief, visible: VisibleGround): ViewReachResult = withContext(Dispatchers.Default) {
+internal suspend fun reachFrom(point: GeoPoint, eyeM: Double, table: Relief, visible: VisibleGround,
+                               maxM: Double = Double.POSITIVE_INFINITY): ViewReachResult = withContext(Dispatchers.Default) {
     (0 until ViewReach.AZIMUTHS).chunked(ViewReach.AZIMUTHS / REACH_PARTS).map { part ->
         async {
             val seen = VisibleGround()
             val context = currentCoroutineContext()
-            ViewReach.visibleTiles(point, eyeM, null, table, onVisibleAt = seen::add, azimuths = part.first()..part.last()) { context.ensureActive() } to seen
+            ViewReach.visibleTiles(point, eyeM, null, table, onVisibleAt = seen::add, maxM = minOf(maxM, Horizon.limitM(eyeM)), azimuths = part.first()..part.last()) { context.ensureActive() } to seen
         }
     }.awaitAll().let { parts ->
         val nearest = HashMap<String, Double>()
