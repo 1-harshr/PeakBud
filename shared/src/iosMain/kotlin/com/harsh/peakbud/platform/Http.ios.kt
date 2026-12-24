@@ -29,11 +29,51 @@ import platform.Foundation.NSURLSessionDataTask
 import platform.Foundation.NSURLSessionResponseAllow
 import platform.Foundation.NSURLSessionResponseDisposition
 import platform.Foundation.NSURLSessionTask
+import platform.Foundation.dataTaskWithRequest
 import platform.Foundation.setValue
 import platform.darwin.NSObject
 import platform.posix.memcpy
 
 actual fun platformHttp(): HttpConnector = UrlSessionConnector
+actual fun platformTileHttp(): HttpConnector = SharedSessionConnector
+
+/**
+ * Small fetches over one long-lived NSURLSession, so its connections (and their TLS sessions) are reused between
+ * requests. Each body is collected whole by the completion handler; terrain tiles are at most a megabyte.
+ */
+@OptIn(ExperimentalForeignApi::class)
+private object SharedSessionConnector : HttpConnector {
+    private val session: NSURLSession by lazy {
+        val configuration = NSURLSessionConfiguration.ephemeralSessionConfiguration.apply {
+            HTTPShouldSetCookies = false
+            HTTPMaximumConnectionsPerHost = 32
+        }
+        NSURLSession.sessionWithConfiguration(configuration)
+    }
+
+    override fun open(url: String, headers: Map<String, String>, connectTimeoutMs: Int, readTimeoutMs: Int): HttpConnection {
+        val address = NSURL.URLWithString(url) ?: throw IllegalArgumentException("Invalid URL")
+        val request = NSMutableURLRequest.requestWithURL(address, NSURLRequestReloadIgnoringLocalCacheData, maxOf(connectTimeoutMs, readTimeoutMs) / 1000.0)
+        headers.forEach { (name, value) -> request.setValue(value, forHTTPHeaderField = name) }
+        val result = CompletableDeferred<Triple<ByteArray?, NSHTTPURLResponse?, String?>>()
+        val task = session.dataTaskWithRequest(request) { data: NSData?, response: NSURLResponse?, error: NSError? ->
+            val bytes = data?.let { ByteArray(it.length.toInt()).also { out -> if (out.isNotEmpty()) out.usePinned { pinned -> memcpy(pinned.addressOf(0), it.bytes, it.length) } } }
+            result.complete(Triple(bytes, response as? NSHTTPURLResponse, error?.localizedDescription))
+        }
+        task.resume()
+        val (bytes, response, error) = try {
+            runBlocking { withTimeout(connectTimeoutMs.toLong() + readTimeoutMs) { result.await() } }
+        } catch (_: kotlinx.coroutines.TimeoutCancellationException) { task.cancel(); throw IOException("Connection timed out") }
+        if (error != null || response == null) throw IOException(error ?: "Not an HTTP response")
+        return object : HttpConnection {
+            override val responseCode: Int = response.statusCode.toInt()
+            override fun header(name: String): String? = response.allHeaderFields.entries
+                .firstOrNull { (key, _) -> (key as? String)?.equals(name, ignoreCase = true) == true }?.value as? String
+            override val body: BufferedSource = Buffer().write(bytes ?: ByteArray(0))
+            override fun close() {}
+        }
+    }
+}
 
 /**
  * Blocking HTTP over NSURLSession for the shared downloaders, which run on Dispatchers.IO. Redirects are refused so the

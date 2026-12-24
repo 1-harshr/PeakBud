@@ -8,7 +8,15 @@ import com.harsh.peakbud.core.model.*
 import kotlin.math.*
 
 /** Blocking, cancellable calculation. Call on a worker dispatcher, never the UI thread. */
-class TerrainEngine {
+class TerrainEngine(
+    /**
+     * How close to a summit a ridge counts as the summit's own. Their height errors are then largely shared (as near the
+     * observer, see [ridgeError]), so a summit that tops its own ridge is called visible with a smaller margin: online
+     * tiles round crests off enough to leave Dhaulagiri from Poon Hill "borderline" against its own summit ridge. It never
+     * hides anything. 0, the default, keeps the full margin everywhere, as downloaded areas have always been judged.
+     */
+    private val ownRidgeM: Double = 0.0,
+) {
     fun calculate(
         observer: Observer,
         terrain: Terrain,
@@ -151,11 +159,14 @@ class TerrainEngine {
         // Error budget at the limiting ridge and summit, rather than treating a
         // coherent DEM height offset as a new near-field wall at every sample.
         val margin = targetError + ridgeError(observer, terrain, blocker ?: distance) + angularPositionError + 0.02
+        val gap = distance - (blocker ?: 0.0)
+        val clearMargin = if (gap >= ownRidgeM) margin
+            else (margin - angularPositionError - 0.02) * (gap / ownRidgeM) + angularPositionError + 0.02
         val geometricState = when {
             maximum > angle + margin -> Visibility.OCCLUDED
             missing -> Visibility.UNKNOWN
             distance < terrain.resolutionM * 2 -> Visibility.UNCERTAIN
-            maximum < angle - margin -> Visibility.TERRAIN_VISIBLE
+            maximum < angle - clearMargin -> Visibility.TERRAIN_VISIBLE
             else -> Visibility.UNCERTAIN
         }
         val heightDifference = peak.publishedHeightM?.let { abs(it - summit.heightM) }
@@ -189,6 +200,8 @@ class TerrainEngine {
     }
 
     companion object {
+        /** [ownRidgeM] for online views. */
+        const val ONLINE_OWN_RIDGE_M = 2_000.0
         /** Distance over which terrain height errors stop being shared with the observer's own ground. */
         private const val ERROR_CORRELATION_M = 2_000.0
         /** Ground this close to the phone is GPS and 30 m-cell noise, not a ridge. */

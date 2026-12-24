@@ -57,6 +57,10 @@ object ViewReach {
     fun visibleTiles(observer: GeoPoint, eyeM: Double, known: Terrain?, relief: Relief,
                      maxM: Double = Horizon.limitM(eyeM), onVisible: ((distanceM: Double, highestM: Double, slope: Double) -> Unit)? = null,
                      rangeM: Double? = Atmosphere.CLEAR_RANGE_M,
+                     /** Hears where each sample that may show (in clear air, when [rangeM] is given) lies, and how far. */
+                     onVisibleAt: ((point: GeoPoint, distanceM: Double) -> Unit)? = null,
+                     /** The sight lines to trace, of [AZIMUTHS]; parts of the circle can be traced side by side and joined. */
+                     azimuths: IntRange = 0 until AZIMUTHS,
                      checkpoint: () -> Unit = {}): ViewReachResult {
         require(eyeM.isFinite() && maxM > 0)
         val limit = min(maxM, Horizon.limitM(eyeM))
@@ -72,7 +76,7 @@ object ViewReach {
         val nearest = HashMap<String, Double>()
         var reach = 0.0
         val error = known?.heightErrorM ?: 0.0
-        for (azimuth in 0 until AZIMUTHS) {
+        for (azimuth in azimuths) {
             if (azimuth % 32 == 0) checkpoint()
             val bearing = azimuth * 360.0 / AZIMUTHS
             // Scan: how far this direction needs tracing, and the highest ground still ahead of each scan point.
@@ -97,7 +101,10 @@ object ViewReach {
                 val lowest = height?.minus(error) ?: relief.lowestM(point) ?: 0.0  // the sea blocks nothing above sea level
                 val slope = highest?.let { angle(eyeM, it, distance) }
                 if (highest != null && slope!! > blocking) {
-                    if (onVisible != null && (rangeM == null || Atmosphere.visible(eyeM, highest, distance, rangeM))) onVisible(distance, highest, slope)
+                    if ((onVisible != null || onVisibleAt != null) && (rangeM == null || Atmosphere.visible(eyeM, highest, distance, rangeM))) {
+                        onVisible?.invoke(distance, highest, slope)
+                        onVisibleAt?.invoke(point, distance)
+                    }
                     val name = tileName(point)
                     // Sight lines run outward, so only a new tile or a new farthest point can change the answer; only
                     // then is the haze along the line worth integrating.

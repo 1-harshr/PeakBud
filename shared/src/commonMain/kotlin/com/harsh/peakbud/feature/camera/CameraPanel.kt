@@ -81,6 +81,7 @@ fun CameraPanel(state: PanoramaState, modifier: Modifier, onRegions: () -> Unit,
         !state.followingCompass -> strings(Str.turn_on_the_compass_so_labels_follow_where_you_point)
         pose == null -> strings(Str.point_the_back_of_your_phone_toward_the_mountains)
         !state.poseReliable && !fullScreen -> state.compassStatus ?: strings(Str.compass_is_unsteady_move_away_from_metal_and_wave_your_phone_in_a_figure_eig)
+        state.isOnline && state.scene == null -> strings(if (state.onlineUnreachable) Str.online_unavailable else Str.online_loading)
         state.calculating && state.scene == null -> strings(Str.finding_the_peaks_you_can_see)
         state.scene == null -> strings(Str.this_hiking_area_doesn_t_cover_where_you_are_pick_one_that_does)
         lens == null -> strings(Str.this_phone_s_camera_can_t_place_labels_accurately_use_home_instead)

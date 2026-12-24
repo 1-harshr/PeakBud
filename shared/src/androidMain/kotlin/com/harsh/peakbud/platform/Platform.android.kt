@@ -41,7 +41,9 @@ actual fun resolveUrl(base: String, location: String): String = URL(URL(base), l
 actual fun todayIsoDate(): String = LocalDate.now().toString()
 
 /** Wraps HttpURLConnection; tests pass their own [connect] to serve fake connections. */
-class JvmHttpConnector(private val connect: (URL) -> HttpURLConnection = { it.openConnection() as HttpURLConnection }) : HttpConnector {
+class JvmHttpConnector(/** Return finished connections to the JDK's keep-alive pool instead of closing them. */
+                       private val keepAlive: Boolean = false,
+                       private val connect: (URL) -> HttpURLConnection = { it.openConnection() as HttpURLConnection }) : HttpConnector {
     override fun open(url: String, headers: Map<String, String>, connectTimeoutMs: Int, readTimeoutMs: Int): HttpConnection {
         val connection = connect(URL(url))
         connection.instanceFollowRedirects = false
@@ -51,12 +53,23 @@ class JvmHttpConnector(private val connect: (URL) -> HttpURLConnection = { it.op
         return object : HttpConnection {
             override val responseCode: Int get() = connection.responseCode
             override fun header(name: String): String? = connection.getHeaderField(name)
-            override val body: BufferedSource by lazy { connection.inputStream.source().buffer() }
-            override fun close() = connection.disconnect()
+            override val body: BufferedSource by lazy { connection.inputStream.source().buffer().also { opened = it } }
+            private var opened: BufferedSource? = null
+            override fun close() {
+                if (!keepAlive) return connection.disconnect()
+                // A connection goes back to the pool only once its response has been read to the end and closed.
+                try {
+                    val source = opened
+                    if (source != null) { if (source.exhausted()) source.close() else connection.disconnect() }
+                    else if (connection.responseCode >= 400) connection.errorStream?.use { it.readBytes() }
+                    else connection.disconnect()
+                } catch (_: java.io.IOException) { connection.disconnect() }
+            }
         }
     }
 }
 
 actual fun platformHttp(): HttpConnector = JvmHttpConnector()
+actual fun platformTileHttp(): HttpConnector = JvmHttpConnector(keepAlive = true)
 
 actual val isIos: Boolean = false
