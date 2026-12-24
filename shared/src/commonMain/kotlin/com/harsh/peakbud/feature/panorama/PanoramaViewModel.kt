@@ -25,6 +25,8 @@ import com.harsh.peakbud.feature.camera.CameraAlignmentController
 import com.harsh.peakbud.feature.camera.terrainSector
 import com.harsh.peakbud.feature.photo.PhotoLabeler
 import com.harsh.peakbud.feature.photo.PhotoTerrain
+import com.harsh.peakbud.feature.photo.PhotoView
+import com.harsh.peakbud.core.alignment.AlignmentHorizon
 import com.harsh.peakbud.core.alignment.AlignmentProblem
 import com.harsh.peakbud.platform.*
 import okio.Buffer
@@ -303,9 +305,7 @@ class PanoramaViewModel(
                     naming = { value -> lastNames = value; viewModelScope.launch { if (load.isActive) mutable.update { it.copy(onlineNames = value) } } },
                     maxM = input.preferences.onlineRangeKm.takeIf { it > 0 }?.let { it * 1_000.0 } ?: Double.POSITIVE_INFINITY) { stage ->
                     val context = currentCoroutineContext()
-                    val observer = Observer(input.point, stage.groundM, input.preferences.phoneHeightM, stage.terrain.datum,
-                        if (input.followingGps) gpsAccuracyM else 0.0, 10.0)
-                    val scene = TerrainEngine(TerrainEngine.ONLINE_OWN_RIDGE_M).calculate(observer, stage.terrain, stage.peaks, stage.settings) { context.ensureActive() }
+                    val scene = onlineScene(stage, input.point, input.preferences.phoneHeightM, if (input.followingGps) gpsAccuracyM else 0.0)
                     withContext(Dispatchers.Main) {
                         context.ensureActive()
                         mutable.update { it.copy(scene = scene, viewRangeM = stage.settings.radiusM, onlineUnreachable = false,
@@ -433,17 +433,45 @@ class PanoramaViewModel(
         }
     }
 
-    /** Peak names on a photo already on the phone; its view is worked out beside Home's, which stays where it is. */
+    /** One stage of an online view worked out for an eye at [point]. */
+    private suspend fun onlineScene(stage: OnlineView.Stage, point: GeoPoint, phoneHeightM: Double, accuracyM: Double): MountainScene {
+        val context = currentCoroutineContext()
+        return TerrainEngine(TerrainEngine.ONLINE_OWN_RIDGE_M).calculate(Observer(point, stage.groundM, phoneHeightM, stage.terrain.datum, accuracyM, 10.0),
+            stage.terrain, stage.peaks, stage.settings) { context.ensureActive() }
+    }
+
+    /**
+     * Peak names on a photo already on the phone; its view is worked out beside Home's, which stays where it is. A
+     * downloaded area is used where the photo was taken in one (without a connection that is all there is); anywhere
+     * else, and always in online mode, the view comes from the internet and nothing has to be downloaded first.
+     */
     val photos = PhotoLabeler(viewModelScope, object : PhotoTerrain {
-        override fun areaAt(point: GeoPoint) = SpotSearch.standingArea(point, mutable.value.packs, mutable.value.activePack)
-        override suspend fun sceneAt(pack: RegionPack, point: GeoPoint, ground: (Double) -> Double?) =
-            withContext(Dispatchers.IO) { calculateScene(pack, point, mutable.value, ground, 0.0) }
-        override suspend fun skyline(pack: RegionPack, scene: MountainScene, heading: Double, halfWidthDeg: Double, checkpoint: () -> Unit) =
-            terrainSector(CameraAlignmentController.Target(pack, scene.observer.point, scene.observer.groundHeightM, scene.observer.phoneHeightM, 60.0), heading, halfWidthDeg, checkpoint)
+        override suspend fun view(point: GeoPoint, ground: (Double) -> Double?, naming: (OnlineView.Names) -> Unit, show: suspend (PhotoView) -> Unit) {
+            val input = mutable.value
+            val pack = SpotSearch.standingArea(point, input.packs, input.activePack)
+            if (pack != null && !input.isOnline) { downloaded(pack, point, input, ground, show); return }
+            try {
+                online.load(point, input.preferences.phoneHeightM, null, progress = {}, naming = naming, raise = ground) { stage ->
+                    val scene = onlineScene(stage, point, input.preferences.phoneHeightM, 0.0)
+                    show(PhotoView(scene) { heading, halfWidth, checkpoint ->
+                        AlignmentHorizon.sector(scene.observer, stage.terrain, heading, halfWidth, stage.settings.radiusM, .2, checkpoint = checkpoint)
+                    })
+                }
+            } catch (unavailable: OnlineUnavailableException) {
+                if (pack == null) throw unavailable
+                naming(OnlineView.Names.LOADED)
+                downloaded(pack, point, input, ground, show)
+            }
+        }
+        private suspend fun downloaded(pack: RegionPack, point: GeoPoint, input: PanoramaState, ground: (Double) -> Double?, show: suspend (PhotoView) -> Unit) {
+            val scene = withContext(Dispatchers.IO) { calculateScene(pack, point, input, ground, 0.0) }
+            show(PhotoView(scene, pack.name) { heading, halfWidth, checkpoint ->
+                terrainSector(CameraAlignmentController.Target(pack, point, scene.observer.groundHeightM, scene.observer.phoneHeightM, 60.0), heading, halfWidth, checkpoint)
+            })
+        }
         override fun declination(point: GeoPoint, altitudeM: Double, epochMs: Long) =
             platform.magneticDeclination(point.latitude, point.longitude, altitudeM, epochMs.takeIf { it > 0 } ?: currentTimeMillis())
     })
-    init { viewModelScope.launch { state.map { it.packs }.distinctUntilChanged().collect { photos.areasChanged() } } }
 
     /** Loads a pack's peak catalogue into the database once; later views read it from there. */
     private suspend fun cachePeaks(pack: RegionPack, again: Boolean = false) {

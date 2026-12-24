@@ -498,15 +498,12 @@
     <string name="photo_unreadable">This photo couldn\'t be opened. Try another one.</string>
     <string name="photo_view_failed">Couldn\'t work out the view for this photo.</string>
     <string name="photo_no_place">This photo doesn\'t say where it was taken.</string>
-    <string name="photo_place_hidden">Android hides where a photo was taken until you allow it. PeakBud reads it only from photos you pick, and it stays on your phone.</string>
+    <string name="photo_place_hidden">Android hides where a photo was taken until you allow it. PeakBud reads it only from photos you pick, and may look up the mountains around that place online.</string>
     <string name="photo_read_place">Read its location</string>
     <string name="photo_choose_place">Choose the place</string>
     <string name="photo_where">Where was it taken?</string>
     <string name="photo_where_detail">Pick the spot you took the photo from.</string>
     <string name="photo_use_place">Use this place</string>
-    <string name="photo_needs_area">Download the mountains around this photo to name its peaks.</string>
-    <string name="photo_area_name">Around your photo</string>
-    <string name="photo_not_covered">There is no terrain to download for this place.</string>
     <string name="photo_aim_skyline">Lined up with your photo\'s skyline. Drag if it\'s off.</string>
     <string name="photo_aim_direction">Placed by your photo\'s compass. Drag the line onto the ridge.</string>
     <string name="photo_aim_guess">Your photo doesn\'t say which way it faces, so this is a guess. Drag the line onto the ridge.</string>
