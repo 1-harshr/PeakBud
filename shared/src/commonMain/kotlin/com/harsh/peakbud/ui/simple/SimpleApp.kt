@@ -270,6 +270,16 @@ private fun MainScreen(state: PanoramaState, model: PanoramaViewModel, view: Sim
                 }
             }
 
+            // Landscape without the rail (iOS): at the end edge, beside the notices, so a tall one can't push these onto the
+            // buttons at the top.
+            if (landscape && !rail && !camera) Column(Modifier.align(Alignment.BottomEnd)
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.End)).padding(bottom = barClearance + safe.calculateBottomPadding()).padding(SimpleSpace.md),
+                horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(SimpleSpace.sm)) {
+                if (zoomed && !nothing) zoomChip()
+                if (locate) locateButton()
+                if (follow) followButton()
+            }
+
             // Notices: stock snackbars, bottom-centre of the view (beside the rail in landscape, above the bar in portrait).
             Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                 .padding(start = railInset, bottom = if (rail) safe.calculateBottomPadding() else barClearance + safe.calculateBottomPadding())
@@ -295,10 +305,12 @@ private fun MainScreen(state: PanoramaState, model: PanoramaViewModel, view: Sim
                 if (!oneRow) onlineControls(Modifier.align(Alignment.Start))
                 if (!rail && (!camera || oneRow)) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(SimpleSpace.sm)) {
                     if (oneRow) onlineControls(Modifier)
-                    Spacer(Modifier.weight(1f))
-                    if (!camera && zoomed && !nothing) zoomChip()
-                    if (locate) locateButton()
-                    if (follow) followButton()
+                    else {
+                        Spacer(Modifier.weight(1f))
+                        if (zoomed && !nothing) zoomChip()
+                        if (locate) locateButton()
+                        if (follow) followButton()
+                    }
                 }
                 val notice = Modifier.widthIn(max = 480.dp)
                 // Downloads are in the bar at the top (DownloadBar), not a notice here.
