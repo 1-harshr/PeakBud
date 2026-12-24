@@ -96,7 +96,7 @@ private fun RangeDialog(state: PanoramaState, onRange: (Int) -> Unit, onDismiss:
     var index by remember(saved) { mutableIntStateOf(saved) }
     val km = ONLINE_RANGES_KM[index]
     val value = if (km == 0) strings(Str.online_range_max_long) else wholeDistance(km * 1_000.0, state, strings)
-    AlertDialog(onDismissRequest = onDismiss,
+    AlertDialog(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surface,
         confirmButton = { TextButton(onClick = onDismiss) { Text(strings(Str.done)) } },
         title = { Text(strings(Str.online_range_title)) },
         text = {

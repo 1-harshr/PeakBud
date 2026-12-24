@@ -28,7 +28,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun ExtendViewDialog(area: RegionPack, plan: FarViewPlan?, working: Boolean, reach: String?, onDismiss: () -> Unit, onDownload: (FarViewPlan) -> Unit) {
     val strings = rememberTrailStrings()
-    AlertDialog(onDismissRequest = onDismiss, title = { Text(strings(Str.extend_view)) }, text = {
+    AlertDialog(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surface, title = { Text(strings(Str.extend_view)) }, text = {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(TrailSpace.md)) {
             if (working) Row(horizontalArrangement = Arrangement.spacedBy(TrailSpace.md), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 CircularProgressIndicator(Modifier.size(TrailSpace.xl), strokeWidth = TrailSpace.xxs)
