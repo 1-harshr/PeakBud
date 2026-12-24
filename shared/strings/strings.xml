@@ -521,7 +521,7 @@
 
     <!-- Location picker: one full-screen page for "Choose a spot" and "Download an area". -->
     <string name="picker_spot_subtitle">See the peaks from anywhere.</string>
-    <string name="picker_area_subtitle">Get terrain and peaks for a place, then use it offline.</string>
+    <string name="picker_area_subtitle">Get terrain and peaks around a mountain or place, then use it offline.</string>
     <string name="picker_mode_place">Place</string>
     <string name="picker_mode_coordinates">Coordinates</string>
     <string name="picker_spot_search">Peak, place or map link</string>
@@ -532,7 +532,7 @@
     <string name="picker_link_failed">Couldn\'t open this link. Check your connection, or paste the coordinates instead.</string>
     <string name="picker_link_unsupported">This link doesn\'t say where the place is. Paste its coordinates or type its name instead.</string>
     <string name="open_in_maps">Open in Maps</string>
-    <string name="picker_area_search">Town, trek or place</string>
+    <string name="picker_area_search">Mountain, town or place</string>
     <string name="picker_my_location">My current location</string>
     <string name="picker_latitude">Latitude</string>
     <string name="picker_longitude">Longitude</string>

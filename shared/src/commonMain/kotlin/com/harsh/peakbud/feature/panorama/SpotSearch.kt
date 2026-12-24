@@ -91,6 +91,22 @@ object SpotSearch {
         return null
     }
 
+    private val TITLES = listOf("mount ", "mt ", "monte ", "mont ", "piz ")
+
+    /** [folded] without a leading "Mount", "Mt" and the like; unchanged when it has none or is nothing else. */
+    fun untitled(folded: String): String = TITLES.firstOrNull { folded.startsWith(it) && folded.length > it.length }?.let { folded.substring(it.length) } ?: folded
+
+    /**
+     * [rank] for a mountain, whose title counts for little: "everest" is an exact match for "Mount Everest", and so is "mt
+     * everest". A title typed before a name without one ("mount shivling") matches only the whole name, or "mont b" would
+     * list everything starting with a b. All [fold]ed; [bareName] is the [untitled] name.
+     */
+    fun peakRank(name: String, query: String, bareName: String = untitled(name)): Int? {
+        val bareQuery = untitled(query)
+        val bare = if (bareQuery == query || bareName != name) rank(bareName, bareQuery) else if (bareName == bareQuery) 0 else null
+        return listOfNotNull(rank(name, query), bare).minOrNull()
+    }
+
     /** Coordinates a user typed, with an optional ground height in metres. */
     data class Coordinates(val point: GeoPoint, val groundM: Double? = null)
 
@@ -168,6 +184,7 @@ object SpotSearch {
     /** A peak name ready for matching: folded once, as the world list alone holds some 40,000. */
     class Entry(val peak: Peak, val packKey: String?) {
         val folded: String = fold(peak.name)
+        val bare: String = untitled(folded)
     }
 
     data class PeakHit(val peak: Peak, val rank: Int, /** The downloaded area one can stand in on its summit, if any. */ val area: RegionPack?, val distanceM: Double)
@@ -179,7 +196,7 @@ object SpotSearch {
     fun peaks(query: String, entries: List<Entry>, packs: List<RegionPack>, from: GeoPoint, limit: Int = MAX_PEAKS): List<PeakHit> {
         val q = fold(query)
         if (q.isEmpty()) return emptyList()
-        val matches = entries.mapNotNull { entry -> rank(entry.folded, q)?.let { entry to it } }
+        val matches = entries.mapNotNull { entry -> peakRank(entry.folded, q, entry.bare)?.let { entry to it } }
         // Pack records before world records, so a local name and height win over the world list's.
         val ordered = matches.sortedWith(compareBy({ it.second }, { if (it.first.packKey == null) 1 else 0 }))
         val kept = ArrayList<Pair<Entry, Int>>()
@@ -260,7 +277,7 @@ object SpotSearch {
     fun onlineSuggestions(query: String, coordinates: Coordinates?, peaks: List<AreaPlace>, places: List<AreaPlace>, limit: Int = MAX_SUGGESTIONS): List<Suggestion> {
         if (coordinates != null) return listOf(Suggestion.Spot(coordinates))
         val q = fold(query)
-        val summits = peaks.mapNotNull { peak -> rank(fold(peak.name), q)?.let { it to Suggestion.Place(peak, summit = true) } }.take(MAX_PEAKS)
+        val summits = peaks.mapNotNull { peak -> peakRank(fold(peak.name), q)?.let { it to Suggestion.Place(peak, summit = true) } }.take(MAX_PEAKS)
         val others = places.filter { place -> summits.none { (_, peak) ->
             val d = Geography.distance(peak.place.point, place.point)
             d <= SAME_SUMMIT_M || d <= SAME_NAME_M && fold(peak.place.name) == fold(place.name)
@@ -270,9 +287,24 @@ object SpotSearch {
         return (kept + others.take(limit - kept.size)).sortedBy { it.first }.map { it.second }
     }
 
+    /**
+     * "Download an area": mountains from the phone's lists and places from the geocoder, mixed by how well their names match
+     * (a mountain wins a tie), so a town typed in full stays above summits that only contain its name. At least two places
+     * keep their rows, as in [suggestions].
+     */
+    fun downloadSuggestions(query: String, peaks: List<PeakHit>, places: List<AreaPlace>, limit: Int = MAX_SUGGESTIONS): List<Suggestion> {
+        val q = fold(query)
+        val others = places(places, peaks).map { (rank(fold(it.name), q) ?: 4) to Suggestion.Place(it) }
+        val summits = peaks.take(maxOf(0, limit - minOf(2, others.size))).map { it.rank to Suggestion.Summit(it) }
+        return (summits + others.take(limit - summits.size)).sortedBy { it.first }.map { it.second }
+    }
+
     /** Places from the geocoder, without ones that repeat a peak already listed (geocoders know big summits too). */
     fun places(found: List<AreaPlace>, peaks: List<PeakHit>): List<AreaPlace> = found.filter { place ->
-        peaks.none { Geography.distance(it.peak.point, place.point) <= SAME_SUMMIT_M }
+        peaks.none {
+            val d = Geography.distance(it.peak.point, place.point)
+            d <= SAME_SUMMIT_M || d <= SAME_NAME_M && untitled(fold(it.peak.name)) == untitled(fold(place.name))
+        }
     }.distinctBy { it.point }.take(5)
 
     private val FOLD: Map<Char, String> = buildMap {
