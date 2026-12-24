@@ -118,4 +118,18 @@ class LocationFollowTest {
         // Far views are never opened as an area.
         assertEquals(AfterDelete(null, false), areaAfterDelete(east, packs, null, following = false, recent = listOf("far")))
     }
+
+    @Test fun leavingDemoModeForAChosenSpotKeepsIt() {
+        // Demo mode switched off: the real location comes back, with or without an area to restore.
+        assertTrue(PanoramaState().followAfterDemo(areaRestored = false, spotChosen = false))
+        assertTrue(PanoramaState(activePack = area).followAfterDemo(areaRestored = true, spotChosen = false))
+        // Left through a map link (#121) or by opening an area somewhere else.
+        assertFalse(PanoramaState(activePack = area).followAfterDemo(areaRestored = false, spotChosen = true))
+        assertFalse(PanoramaState(activePack = area).followAfterDemo(areaRestored = false, spotChosen = false))
+        assertFalse(PanoramaState(activePack = area, gpsFix = PositionFix(GeoPoint(10.0, 10.0), 5f, 0)).followAfterDemo(areaRestored = false, spotChosen = false))
+        assertTrue(PanoramaState(activePack = area, gpsFix = PositionFix(GeoPoint(30.7, 79.1), 5f, 0)).followAfterDemo(areaRestored = false, spotChosen = false))
+    }
+
+    private val area = RegionPack("/tmp/a".toPath(), "a", "A", "1", GeoBounds(30.6, 79.0, 30.8, 79.2), GeoBounds(30.0, 79.0, 31.0, 80.0), 30_000.0,
+        GeoPoint(30.7, 79.1), 0.0, "test", emptyList())
 }

@@ -84,5 +84,6 @@ internal fun RecommendationContent(view: RecommendationView, state: PanoramaStat
             // The same mountains without a download.
             onOnline?.let { TextButton(onClick = it, contentPadding = PaddingValues(horizontal = SimpleSpace.none)) { Text(strings(Str.online_open)) } }
         }
+        if (onOnline != null) Text(strings(Str.online_shares), Modifier.padding(bottom = SimpleSpace.md), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

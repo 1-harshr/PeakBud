@@ -194,6 +194,9 @@ class PanoramaViewModel(
     @kotlin.concurrent.Volatile private var viewKeys = emptySet<String>()
     /** Starting location following on its own: once at launch and on a later grant, never per screen rebuild. */
     private val locationStart = LocationStart()
+    /** A spot to look at online once online mode is on ([lookOnline]). */
+    private class OnlineSpot(val point: GeoPoint, val groundM: Double?, val summit: Boolean, val name: String?)
+    private var onlineSpot: OnlineSpot? = null
     /** Keys of the areas opened this session, most recent last; deleting the open area falls back to these. */
     private val recentAreas = mutableListOf<String>()
     private fun rememberOpened(pack: RegionPack) { recentAreas.remove(pack.key); recentAreas.add(pack.key) }
@@ -218,16 +221,19 @@ class PanoramaViewModel(
                     if (!previous.demoMode && value.demoMode) {
                         (mutable.value.activePack ?: areaBeforeOnline)?.let { areaBeforeDemo = it }
                         areaBeforeOnline = null
+                        locationStart.spotChosen = false
                         calculation?.cancel()
                         alignment.reset()
-                        mutable.update { it.copy(activePack = null, point = DemoTerrain.VIEWPOINT, heading = 350.0, groundOverrideM = null, followingGps = false,
+                        mutable.update { it.copy(activePack = null, point = DemoTerrain.VIEWPOINT, heading = 350.0, groundOverrideM = null, followingGps = false, spotName = null,
                             followingCompass = false, cameraPose = null, gpsStatus = null, message = null, focusedPeakId = null, switchedFrom = null, farOffer = null) }
                     }
                     // At launch the first read arrives before the saved area is known; the launch block below handles that.
-                    if (!previous.onlineMode && value.onlineMode && mutable.value.initialized) enterOnline()
+                    // Online mode stays chosen under Demo mode, so leaving Demo mode comes back to it.
+                    val leftDemo = previous.demoMode && !value.demoMode
+                    if (value.onlineMode && !value.demoMode && (!previous.onlineMode || leftDemo) && mutable.value.initialized) enterOnline()
                     val restore = when {
                         value.onlineMode -> null
-                        previous.demoMode && !value.demoMode -> areaBeforeDemo.also { areaBeforeDemo = null }
+                        leftDemo -> areaBeforeDemo.also { areaBeforeDemo = null }
                         previous.onlineMode && !value.demoMode -> areaBeforeOnline.also { areaBeforeOnline = null }
                         else -> null
                     }
@@ -243,6 +249,8 @@ class PanoramaViewModel(
                         calculation?.cancel()
                         recalculateOnline(mutable.value, keepScene = true)
                     }
+                    if (leftDemo && !value.onlineMode && mutable.value.followAfterDemo(restore != null, locationStart.spotChosen) &&
+                        platform.hasPermission(AppPermission.LOCATION)) startGps()
                 }
         }
         viewModelScope.launch {
@@ -277,9 +285,16 @@ class PanoramaViewModel(
         areaBeforeDemo = null
         calculation?.cancel()
         alignment.reset()
+        val chosen = onlineSpot
+        onlineSpot = null
+        if (chosen != null) {
+            mutable.update { it.copy(activePack = null, message = null, focusedPeakId = null, switchedFrom = null, farOffer = null) }
+            standAt(chosen.point, chosen.groundM, chosen.summit, chosen.name)
+            return
+        }
         val here = input.gpsFix?.point
         mutable.update { it.copy(activePack = null, point = if (it.followingGps && here != null) here else it.point,
-            spotName = input.activePack?.name.takeIf { !input.followingGps }, message = null, focusedPeakId = null, switchedFrom = null, farOffer = null) }
+            spotName = (input.spotName ?: input.activePack?.name).takeIf { !input.followingGps }, message = null, focusedPeakId = null, switchedFrom = null, farOffer = null) }
         if (!input.followingGps && input.point == DemoTerrain.VIEWPOINT) {
             if (platform.hasPermission(AppPermission.LOCATION)) startGps() else locationDenied()
         }
@@ -342,7 +357,13 @@ class PanoramaViewModel(
 
     /** Leaves online mode; the area that was open before comes back. */
     fun goOffline() = updatePreferences(mutable.value.preferences.copy(onlineMode = false))
-    fun goOnline() = updatePreferences(mutable.value.preferences.copy(onlineMode = true))
+    fun goOnline() = updatePreferences(mutable.value.preferences.copy(onlineMode = true, demoMode = false))
+    /** Looks from [point] online, switching to online mode first: the way in for a spot no download covers. */
+    fun lookOnline(point: GeoPoint, groundHeight: Double?, summit: Boolean, name: String?) {
+        if (mutable.value.isOnline) { standAt(point, groundHeight, summit, name); return }
+        onlineSpot = OnlineSpot(point, groundHeight, summit, name)
+        goOnline()
+    }
 
     fun recalculate() {
         alignment.reset()
@@ -424,7 +445,7 @@ class PanoramaViewModel(
                 val world = worldPeaks?.within(box).orEmpty().filter { peak ->
                     HgtTerrain.tileName(kotlin.math.floor(peak.point.latitude).toInt(), kotlin.math.floor(peak.point.longitude).toInt()) in view.tiles
                 }
-                mergePeaks(local, world)
+                mergePeaks(withoutRespelled(local), world)
             }
             // The area's own radius is fully covered; borrowed terrain extends the view only where it reaches.
             val radius = view?.radiusM ?: 50_000.0
@@ -579,14 +600,14 @@ class PanoramaViewModel(
         catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { null }
     }
 
-    /** Towns, villages and trailheads from the platform geocoder (Google on Android, Apple on iOS); empty offline or on any failure. */
-    suspend fun searchPlaces(query: String): List<AreaPlace> = try { platform.searchPlaces(query) }
-        catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { emptyList() }
+    /** Towns, villages and trailheads from the platform geocoder (Google on Android, Apple on iOS); null offline or on any failure. */
+    suspend fun searchPlaces(query: String): List<AreaPlace>? = try { platform.searchPlaces(query) }
+        catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { null }
 
-    /** OpenStreetMap peaks by name, for "Choose spot" in online mode; empty on any failure. */
-    suspend fun searchOnlinePeaks(query: String): List<AreaPlace> = try {
+    /** OpenStreetMap peaks by name, for "Choose spot" in online mode; null offline or on any failure. */
+    suspend fun searchOnlinePeaks(query: String): List<AreaPlace>? = try {
         withContext(Dispatchers.IO) { val context = currentCoroutineContext(); onlinePeakSearch.find(query) { context.ensureActive() } }
-    } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { emptyList() }
+    } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { null }
 
     /**
      * Stand at [point] from "Choose spot": in the active area when it covers the spot, otherwise in a downloaded area that
@@ -604,7 +625,7 @@ class PanoramaViewModel(
         }
         val pack = SpotSearch.standingArea(point, input.packs, input.activePack) ?: return false
         if (pack.key != input.activePack?.key || input.isDemo) selectRegion(pack)
-        manualViewpoint(point, groundHeight)
+        manualViewpoint(point, groundHeight, name)
         // A peak's listed point can sit on a slope below its top: move up to the high point nearby, unless the
         // spot changed meanwhile.
         if (summit) viewModelScope.launch {
@@ -613,8 +634,26 @@ class PanoramaViewModel(
                     store.viewTerrain(pack, point, mutable.value.packs, maxRadiusM = SpotSearch.SUMMIT_SEARCH_M * 2).terrain.use { SpotSearch.summitNear(it, point) }
                 }
             } catch (cancelled: CancellationException) { throw cancelled } catch (error: Exception) { Telemetry.error("summit search", error); return@launch }
-            if (top != point && mutable.value.point == point && !mutable.value.followingGps && pack.canStand(top)) manualViewpoint(top, null)
+            if (top != point && mutable.value.point == point && !mutable.value.followingGps && pack.canStand(top)) manualViewpoint(top, null, name)
         }
+        return true
+    }
+
+    /**
+     * "My current location" from "Choose spot": the view moves to the last fix at once and follows from there, in either
+     * mode. False when no downloaded area covers it, and nothing changes.
+     */
+    fun standAtMyLocation(): Boolean {
+        val input = mutable.value
+        val here = input.gpsFix?.point ?: return false
+        if (!input.isOnline) {
+            val pack = SpotSearch.standingArea(here, input.packs, input.activePack) ?: return false
+            if (pack.key != input.activePack?.key) openArea(pack, follow = true)
+        }
+        startGps()
+        lastGpsPoint = here
+        mutable.update { it.copy(point = here, groundOverrideM = null) }
+        recalculate()
         return true
     }
 
@@ -643,13 +682,10 @@ class PanoramaViewModel(
      */
     private fun openArea(pack: RegionPack?, follow: Boolean) {
         // Choosing a real area is choosing to leave the made-up one.
-        if (pack != null && mutable.value.preferences.demoMode) {
-            areaBeforeDemo = null
-            updatePreferences(mutable.value.preferences.copy(demoMode = false))
-        }
-        if (pack != null && mutable.value.preferences.onlineMode) {
-            areaBeforeOnline = null
-            updatePreferences(mutable.value.preferences.copy(onlineMode = false))
+        if (pack != null && mutable.value.preferences.let { it.demoMode || it.onlineMode }) {
+            if (mutable.value.preferences.demoMode) areaBeforeDemo = null
+            if (mutable.value.preferences.onlineMode) areaBeforeOnline = null
+            updatePreferences(mutable.value.preferences.copy(demoMode = false, onlineMode = false))
         }
         calculation?.cancel()
         alignment.reset()
@@ -821,9 +857,8 @@ class PanoramaViewModel(
     }
     fun updatePreferences(requested: Preferences) {
         val old = mutable.value.preferences
-        // Demo and online mode exclude each other: switching one on switches the other off.
-        val value = if (requested.onlineMode && !old.onlineMode) requested.copy(demoMode = false)
-            else if (requested.demoMode && !old.demoMode) requested.copy(onlineMode = false) else requested
+        // Going online leaves Demo mode; Demo mode only covers online mode, which is back when it is switched off.
+        val value = if (requested.onlineMode && !old.onlineMode) requested.copy(demoMode = false) else requested
         if (old.onlineMode != value.onlineMode) Telemetry.event("online_mode", "enabled" to value.onlineMode)
         if (old.demoMode != value.demoMode) Telemetry.event("demo_mode", "enabled" to value.demoMode)
         if (old.useFeet != value.useFeet) Telemetry.event("units", "imperial" to value.useFeet)
@@ -1350,6 +1385,13 @@ class PanoramaViewModel(
  */
 internal fun standingPoint(pack: RegionPack?, state: PanoramaState): GeoPoint? =
     state.gpsFix?.point?.takeIf { pack != null && state.followingGps && pack.canStand(it) }
+
+/**
+ * Whether the real location comes back when Demo mode ends: it does when Demo mode was switched off, and not when it was
+ * left for somewhere else, a chosen spot (a map link's) or an area opened from it that doesn't hold the last fix.
+ */
+internal fun PanoramaState.followAfterDemo(areaRestored: Boolean, spotChosen: Boolean): Boolean =
+    !spotChosen && (areaRestored || activePack == null || gpsFix?.point?.let(activePack::canStand) == true)
 
 /** The camera screen and the matcher must refer to a current, tracked observer and pose. */
 internal fun PanoramaState.alignmentBlocker(hfovDeg: Double?): AlignmentProblem? = when {

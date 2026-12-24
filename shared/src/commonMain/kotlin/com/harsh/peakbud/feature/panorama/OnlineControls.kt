@@ -19,6 +19,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.harsh.peakbud.data.online.OnlineView
 import com.harsh.peakbud.data.settings.ONLINE_RANGES_KM
+import com.harsh.peakbud.data.terrain.DemoTerrain
+import com.harsh.peakbud.platform.formatUs
 import com.harsh.peakbud.resources.*
 import com.harsh.peakbud.ui.text.Str
 import com.harsh.peakbud.ui.text.TrailStrings
@@ -27,11 +29,36 @@ import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
 import kotlin.math.roundToInt
 
-/** What the online pill says: the mode, and the chosen spot or that names are still on their way. */
-internal fun onlineTitle(state: PanoramaState, strings: TrailStrings): String = when {
+/** What the online pill says: the mode, and the chosen spot (with [place]) or that names are still on their way. */
+internal fun onlineTitle(state: PanoramaState, strings: TrailStrings, place: Boolean = true): String = when {
     state.scene != null && state.onlineNames == OnlineView.Names.LOADING -> strings(Str.online_with_names_loading)
-    state.spotName != null -> strings(Str.online_with_place, state.spotName)
-    else -> strings(Str.online)
+    else -> chosenPlace(state, strings)?.takeIf { place }?.let { strings(Str.online_with_place, it) } ?: strings(Str.online)
+}
+
+/** What the spot chosen online is called: its name, or short coordinates (to about a kilometre) that fit on one line; null when there is none. */
+internal fun chosenPlace(state: PanoramaState, strings: TrailStrings): String? {
+    if (!state.isOnline || state.followingGps || state.point == DemoTerrain.VIEWPOINT) return null
+    state.spotName?.let { return it }
+    fun degrees(value: Double) = formatUs("%.2f", kotlin.math.abs(value))
+    val (latitude, longitude) = state.point
+    return strings(Str.picker_coordinates_value, degrees(latitude), strings(if (latitude < 0) Str.s else Str.n), degrees(longitude), strings(if (longitude < 0) Str.w else Str.e))
+}
+
+/** Online with nowhere to look from: no location, and no spot chosen yet. */
+internal fun needsSpot(state: PanoramaState): Boolean =
+    state.isOnline && state.scene == null && !state.calculating && !state.followingGps && state.point == DemoTerrain.VIEWPOINT
+
+/** The way on from [needsSpot]: search for a place, in the middle of the empty sky. */
+@Composable
+internal fun ChooseSpotHint(onSearch: () -> Unit, modifier: Modifier = Modifier) {
+    val strings = rememberTrailStrings()
+    Column(modifier.padding(24.dp).widthIn(max = 360.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(strings(Str.online_search_subtitle), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Button(onClick = onSearch) {
+            Icon(painterResource(Res.drawable.ic_search), null, Modifier.padding(end = 8.dp).size(18.dp))
+            Text(strings(Str.online_search_label))
+        }
+    }
 }
 
 /**
@@ -41,9 +68,9 @@ internal fun onlineTitle(state: PanoramaState, strings: TrailStrings): String = 
  */
 @Composable
 internal fun OnlineControls(state: PanoramaState, onLeave: () -> Unit, onRange: (Int) -> Unit, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.surface,
-                            onSearch: (() -> Unit)? = null, onLocate: (() -> Unit)? = null) {
+                            onSearch: (() -> Unit)? = null, onLocate: (() -> Unit)? = null, /** Name the chosen spot here; Classic's header already does. */ place: Boolean = false) {
     val strings = rememberTrailStrings()
-    val title = onlineTitle(state, strings)
+    val title = onlineTitle(state, strings, place)
     val leave = strings(Str.online_leave)
     var choosingRange by remember { mutableStateOf(false) }
     if (choosingRange) RangeDialog(state, onRange) { choosingRange = false }

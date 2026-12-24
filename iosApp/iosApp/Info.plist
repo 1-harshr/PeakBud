@@ -50,7 +50,7 @@
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>PeakBud saves the labelled photos you take to your Photos. It never reads your library.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>PeakBud uses your precise location to work out which peaks you can see and where they sit on the horizon. Your location stays on your phone.</string>
+	<string>PeakBud uses your precise location to work out which peaks you can see and where they sit on the horizon. With internet, it also looks up the name of the place and, in online mode, the mountains around you.</string>
 	<key>UIViewControllerBasedStatusBarAppearance</key>
 	<false/>
 	<key>UIApplicationSceneManifest</key>

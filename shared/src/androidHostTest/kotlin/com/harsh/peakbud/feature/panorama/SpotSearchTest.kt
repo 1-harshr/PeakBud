@@ -192,4 +192,41 @@ class SpotSearchTest {
         assertEquals(2, full.count { it is SpotSearch.Suggestion.Place })
         assertEquals(listOf("Nanda Devi"), names(SpotSearch.downloadSuggestions("nanda devi", listOf(devi), emptyList())))
     }
+
+    @Test fun wellKnownPeaksAreFoundInTheirOtherSpellings() {
+        val entries = listOf(SpotSearch.Entry(peak("a", "Machhapuchhre", 28.495, 83.949, 6993.0), null), SpotSearch.Entry(peak("b", "Kangchenjunga", 27.703, 88.147, 8586.0), null),
+            SpotSearch.Entry(peak("c", "Dhaulagiri", 28.697, 83.49, 8167.0), null), SpotSearch.Entry(peak("d", "Annapurna II", 28.535, 84.122, 7937.0), null))
+        fun find(query: String) = SpotSearch.peaks(query, entries, emptyList(), GeoPoint(28.0, 84.0)).map { it.peak.id }
+        assertEquals(listOf("a"), find("Machapuchare"))
+        assertEquals(listOf("b"), find("kanchenjunga"))
+        assertEquals(listOf("c"), find("Dhawalagiri"))
+        assertEquals(listOf("d"), find("annapoorna"))
+        // Too little to go on, or another name altogether.
+        assertTrue(find("mcp").isEmpty())
+        assertTrue(find("Manaslu").isEmpty())
+        // Online the service resolves the spelling; the row it answers with stays, one that is merely similar does not.
+        val online = listOf(AreaPlace("Kangchenjunga", "India", GeoPoint(27.703, 88.147)), AreaPlace("Kanchi", "India", GeoPoint(12.8, 79.7)))
+        assertEquals(listOf("Kangchenjunga"), SpotSearch.onlineSuggestions("Kanchanjunga", null, online, emptyList()).map { (it as SpotSearch.Suggestion.Place).place.name })
+    }
+
+    @Test fun treksAndTheirStopsAreFoundOnline() {
+        val catalog = com.harsh.peakbud.core.loadCatalog { com.harsh.peakbud.core.sharedAssets.resolve(it).inputStream() }
+        fun names(query: String, places: List<AreaPlace> = emptyList()) = SpotSearch.onlineSuggestions(query, null, emptyList(), places, treks = SpotSearch.trekPlaces(query, catalog))
+            .map { (it as SpotSearch.Suggestion.Place).place.name }
+        val texas = AreaPlace("Roopkund Trail", "Texas, United States", GeoPoint(30.0, -97.0))
+        assertEquals("Roopkund trek", names("Roopkund trek", listOf(texas)).first())
+        assertEquals("Everest Base Camp", names("Everest Base Camp").first())
+        assertTrue("Everest Base Camp trek" in names("Everest Base Camp"))
+        // The geocoder's own row for a stop isn't repeated; one elsewhere is kept.
+        val stop = SpotSearch.trekPlaces("Sankri", catalog).first()
+        assertEquals(listOf("Sankri"), names("Sankri", listOf(AreaPlace("Sankri", "Uttarakhand", stop.point))))
+        assertEquals(2, names("Sankri", listOf(AreaPlace("Sankri", "Gujarat", GeoPoint(22.0, 72.0)))).size)
+        assertTrue(SpotSearch.trekPlaces("ro", catalog).isEmpty())
+    }
+
+    @Test fun aFailedSearchSaysSoInsteadOfNothingFound() {
+        val strings = com.harsh.peakbud.ui.text.TrailStrings.Default
+        assertEquals("Couldn't search. Check your internet connection.", searched(emptyList(), failed = true, strings).problem)
+        assertNull(searched(emptyList(), failed = false, strings).problem)
+    }
 }
