@@ -589,11 +589,8 @@ private fun AppHeader(compact: Boolean, title: String, context: String?, onConte
         Column(Modifier.weight(1f).heightIn(min = TrailSize.touchTarget).clip(MaterialTheme.shapes.small)
             .then(if (onContext != null) Modifier.clickable(onClickLabel = strings(Str.location_details), role = Role.Button, onClick = onContext) else Modifier),
             verticalArrangement = Arrangement.Center) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(title, Modifier.weight(1f, fill = false), style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onBackground, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (onContext != null) Icon(painterResource(Res.drawable.ic_expand_more), null, Modifier.padding(start = TrailSpace.xxs).size(TrailSize.iconMedium), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+            Text(title, style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onBackground, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (!context.isNullOrBlank()) Text(context, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         actions()
