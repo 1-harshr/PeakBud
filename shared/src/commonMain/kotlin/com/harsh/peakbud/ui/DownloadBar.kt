@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -46,6 +45,7 @@ import com.harsh.peakbud.resources.ic_check_circle
 import com.harsh.peakbud.resources.ic_close
 import com.harsh.peakbud.resources.ic_download
 import com.harsh.peakbud.resources.ic_info
+import com.harsh.peakbud.ui.platform.ProgressLine
 import com.harsh.peakbud.ui.text.Str
 import com.harsh.peakbud.ui.text.rememberTrailStrings
 import kotlinx.coroutines.delay
@@ -146,12 +146,5 @@ private fun Bar(icon: DrawableResource, text: String, detail: String? = null, on
 /** The progress itself: filled as far as the download is, or moving while that can't be said. */
 @Composable
 internal fun DownloadLine(state: PanoramaState, modifier: Modifier = Modifier) {
-    val percent = state.importPercent
-    val line = modifier.fillMaxWidth().height(3.dp)
-    val track = MaterialTheme.colorScheme.outlineVariant
-    if (percent == null) LinearProgressIndicator(line, trackColor = track, strokeCap = StrokeCap.Butt, gapSize = 0.dp)
-    else {
-        val shown by animateFloatAsState(percent / 100f, label = "download")
-        LinearProgressIndicator({ shown }, line, trackColor = track, strokeCap = StrokeCap.Butt, gapSize = 0.dp, drawStopIndicator = {})
-    }
+    ProgressLine(state.importPercent?.let { it / 100f }, modifier)
 }

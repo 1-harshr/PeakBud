@@ -254,7 +254,7 @@ private fun MainScreen(state: PanoramaState, model: PanoramaViewModel, view: Sim
             if (!camera && waiting != null) Surface(Modifier.align(Alignment.Center), shape = CircleShape, color = veil) {
                 Row(Modifier.padding(horizontal = SimpleSpace.lg, vertical = SimpleSpace.sm), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(SimpleSpace.sm)) {
-                    CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                    SceneBusy(16.dp)
                     Text(waiting, style = MaterialTheme.typography.labelLarge)
                 }
             }

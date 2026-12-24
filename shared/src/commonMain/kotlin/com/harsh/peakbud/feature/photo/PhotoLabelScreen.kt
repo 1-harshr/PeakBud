@@ -45,6 +45,7 @@ import com.harsh.peakbud.platform.IncomingLinks
 import com.harsh.peakbud.platform.LocalPlatformServices
 import com.harsh.peakbud.platform.PhotoPlaceAccess
 import com.harsh.peakbud.ui.platform.FullScreenPage
+import com.harsh.peakbud.ui.platform.SceneBusy
 import com.harsh.peakbud.platform.rememberPhotoPicker
 import com.harsh.peakbud.platform.rememberPhotoPlaceAccess
 import com.harsh.peakbud.resources.*
@@ -171,7 +172,7 @@ private fun PhotoLabelScreen(session: PhotoLabelState, state: PanoramaState, mod
                             }
                         }
                     }
-                    if (session.step == PhotoStep.OPENING) CircularProgressIndicator(color = Color.White)
+                    if (session.step == PhotoStep.OPENING) SceneBusy(40.dp, Color.White)
                 }
                 Footer(session, model, note, noPeaks = inView?.isEmpty() == true, onPick = pick, onChoose = { choosing = true })
             }

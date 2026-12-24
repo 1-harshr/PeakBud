@@ -475,20 +475,18 @@ private fun CameraTab(state: PanoramaState, model: PanoramaViewModel, cameraFov:
             }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (!simple) SectionLabel(strings(Str.line_up_labels))
             if (!simple) SettingsGroup {
-                Column(Modifier.padding(TrailSpace.lg), verticalArrangement = Arrangement.spacedBy(TrailSpace.md)) {
+                GroupCell { Column(Modifier.padding(TrailSpace.lg), verticalArrangement = Arrangement.spacedBy(TrailSpace.md)) {
                     Text(strings(Str.if_labels_sit_beside_the_real_peaks_shift_them_here_or_drag_the_camera_view), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                        FilledTonalIconButton(onClick = { model.trimCompass(-1.0); haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.SegmentTick) },
-                            modifier = Modifier.size(TrailSize.touchTarget)) { Text(strings(Str.nudge_left), style = MaterialTheme.typography.labelLarge) }
+                        NudgeButton(left = true) { model.trimCompass(-1.0); haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.SegmentTick) }
                         Text(if (state.labelTrim == 0.0) strings(Str.not_shifted) else signedDegrees(state.labelTrim, strings), style = MaterialTheme.typography.titleMedium)
-                        FilledTonalIconButton(onClick = { model.trimCompass(1.0); haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.SegmentTick) },
-                            modifier = Modifier.size(TrailSize.touchTarget)) { Text(strings(Str.nudge_right), style = MaterialTheme.typography.labelLarge) }
+                        NudgeButton(left = false) { model.trimCompass(1.0); haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.SegmentTick) }
                         TextButton(enabled = state.labelTrim != 0.0, onClick = { model.resetTrim(); haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.Confirm) }) { Text(strings(Str.reset)) }
                     }
-                }
+                } }
             }
             SectionLabel(strings(Str.your_position))
-            SettingsGroup { Box(Modifier.padding(TrailSpace.lg)) { LocationDetails(state, cameraMode = true) } }
+            SettingsGroup { GroupCell { Box(Modifier.padding(TrailSpace.lg)) { LocationDetails(state, cameraMode = true) } } }
         }
     }
 }
@@ -712,7 +710,7 @@ private fun PanoramaPanel(state: PanoramaState, model: PanoramaViewModel, layer:
         val waiting = if (state.isOnline) onlineWaiting(state, strings) else strings(Str.tracing_the_ridgelines).takeIf { state.calculating && state.scene == null }
         if (waiting != null) Surface(Modifier.align(Alignment.Center), shape = MaterialTheme.shapes.medium) {
             Row(Modifier.padding(TrailSpace.lg), horizontalArrangement = Arrangement.spacedBy(TrailSpace.md), verticalAlignment = Alignment.CenterVertically) {
-                CircularProgressIndicator(Modifier.size(TrailSize.icon), strokeWidth = TrailStroke.normal)
+                SceneBusy(TrailSize.icon)
                 Text(waiting, style = MaterialTheme.typography.bodySmall)
             }
         }
@@ -794,34 +792,10 @@ private fun NoticeSlot(notice: AppNotice?) {
         transitionSpec = {
             (androidx.compose.animation.fadeIn() + androidx.compose.animation.slideInVertically { it / 3 }) togetherWith
                 (androidx.compose.animation.fadeOut() + androidx.compose.animation.slideOutVertically { it / 3 })
-        }, label = "notice") { current -> if (current != null) NoticeCard(current) }
-}
-
-/**
- * A quiet floating card: small icon, the message (with an optional second line), one text action and close. Errors are
- * told apart by a red icon only, not a red slab.
- */
-@Composable
-private fun NoticeCard(notice: AppNotice) {
-    val strings = rememberTrailStrings()
-    val colors = MaterialTheme.colorScheme
-    // Light: a white card over the sky. Dark: a step lighter than the night sky, so it reads as a card.
-    val dark = colors.background.luminance() < .5f
-    Surface(Modifier.widthIn(max = TrailSize.noticeWidth * 1.4f).fillMaxWidth(), shape = MaterialTheme.shapes.large,
-        color = if (dark) colors.surfaceContainerHighest else colors.surface, contentColor = colors.onSurface, shadowElevation = TrailSpace.xs) {
-        Row(Modifier.padding(start = TrailSpace.lg, top = TrailSpace.xs, bottom = TrailSpace.xs, end = TrailSpace.xxs),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(TrailSpace.sm)) {
-            Icon(painterResource(notice.icon), null, Modifier.size(TrailSize.iconMedium), tint = if (notice.error) colors.error else colors.onSurfaceVariant)
-            Column(Modifier.weight(1f).padding(start = TrailSpace.xs, top = TrailSpace.sm, bottom = TrailSpace.sm)) {
-                Text(notice.title, style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                notice.detail?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant) }
-            }
-            notice.secondAction?.let { (label, go) -> TextButton(onClick = go) { Text(label) } }
-            notice.action?.let { TextButton(onClick = notice.onAction, enabled = notice.actionEnabled) { Text(it) } }
-            notice.onClose?.let { close ->
-                IconButton(onClick = close) { Icon(painterResource(Res.drawable.ic_close), strings(Str.dismiss), Modifier.size(TrailSize.iconMedium), tint = colors.onSurfaceVariant) }
-            }
-        }
+        }, label = "notice") { current ->
+        if (current != null) NoticeCard(current.title, current.detail, current.icon, current.error, listOfNotNull(
+            current.secondAction?.let { (label, go) -> NoticeAction(label, true, go) },
+            current.action?.let { NoticeAction(it, current.actionEnabled, current.onAction) }), current.onClose)
     }
 }
 
