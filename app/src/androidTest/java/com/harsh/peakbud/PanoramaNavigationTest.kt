@@ -46,11 +46,8 @@ class PanoramaNavigationTest {
     }
     private fun tab(id: StringRes) { compose.onNodeWithContentDescription(id.value).performClick() }
 
-    /** Choose spot, Share and the skyline guide live in Home's ⋮ menu. */
-    private fun chooseSpot() {
-        compose.onNodeWithContentDescription(Str.more_view_options.value).performClick()
-        compose.onNodeWithText(Str.choose_spot.value).performClick()
-    }
+    /** Search is in Home's header. */
+    private fun chooseSpot() { compose.onNodeWithContentDescription(Str.online_search_label.value).performClick() }
 
     @Test fun homeIsDefaultAndCameraRemainsAvailable() {
         compose.onNodeWithContentDescription(Str.home.value).assertIsDisplayed()

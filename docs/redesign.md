@@ -121,7 +121,9 @@ buttons have a 2 dp shadow.
   appears bottom-right, to take it back.
 - **Zoom chip (Skyline only):** shown only while pinched away from the starting view (100° = 1×, `SimpleZoom`): how far
   ("0.8×", "1.5×", "2×"), and a tap goes back to 1×. Camera has none: its preview does not zoom.
-- **Online:** a search button (look from another place) at the bottom left, clear of the names; after choosing one, a pill with its name whose
+- **Search:** a magnifier at the top of the skyline in both modes, online or not (Basic: beside Settings, or first on the
+  Android rail; Classic: in Home's header). It opens "Choose a spot". Not on the camera, in Demo mode or in full screen.
+- **Online:** after choosing a place, a pill with its name at the bottom left, clear of the names, whose
   ✕ goes back to where you are. Turning online off and the view distance are in Settings.
 - **Notices:** one at a time, most important first; the next shows when it goes.
 - **Compass letters (Skyline):** N, NE, E … NW at their true bearings along the top edge, in the eye-line label's

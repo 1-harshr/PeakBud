@@ -29,7 +29,6 @@ import com.harsh.peakbud.resources.*
 import com.harsh.peakbud.ui.text.Str
 import com.harsh.peakbud.ui.text.TrailStrings
 import com.harsh.peakbud.ui.text.rememberTrailStrings
-import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
 
 /** What the spot chosen online is called: its name, or short coordinates (to about a kilometre) that fit on one line; null when there is none. */
@@ -60,17 +59,16 @@ internal fun ChooseSpotHint(onSearch: () -> Unit, modifier: Modifier = Modifier)
 
 /**
  * Online mode over the view, shared by Simple and Classic: nothing while it shows where you are. Looking from another
- * place shows that place, with ✕ to come back ([onLocate]); names still on their way say so; [onSearch] looks from
- * somewhere else. Going offline and the view distance are in Settings ([OnlineChoice]).
+ * place shows that place, with ✕ to come back ([onLocate]); names still on their way say so. Searching for
+ * somewhere else is at the top of the view ([SearchButton]). Going offline and the view distance are in Settings ([OnlineChoice]).
  */
 @Composable
 internal fun OnlineControls(state: PanoramaState, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.surface,
-                            onSearch: (() -> Unit)? = null, onLocate: (() -> Unit)? = null) {
+                            onLocate: (() -> Unit)? = null) {
     val strings = rememberTrailStrings()
     val away = chosenPlace(state, strings)?.takeIf { onLocate != null }
     val loading = state.scene != null && state.onlineNames == OnlineView.Names.LOADING
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        onSearch?.let { RoundButton(Res.drawable.ic_search, strings(Str.choose_a_spot), color, it) }
         if (away != null) Surface(onClick = onLocate!!, shape = CircleShape, color = color, contentColor = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.weight(1f, fill = false).semantics { contentDescription = "$away. ${strings(Str.online_back_to_me)}" }) {
             Row(Modifier.heightIn(min = 40.dp).padding(start = 16.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically,
@@ -109,11 +107,10 @@ private fun RangeDialog(state: PanoramaState, onRange: (Int) -> Unit, onDismiss:
         })
 }
 
+/** Search for a mountain or a place to look from, at the top of the main view in both modes, online or not. */
 @Composable
-private fun RoundButton(icon: DrawableResource, description: String, color: Color, onClick: () -> Unit) {
-    FilledTonalIconButton(onClick, colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = color, contentColor = MaterialTheme.colorScheme.onSurface)) {
-        Icon(painterResource(icon), description)
-    }
+internal fun SearchButton(tint: Color = LocalContentColor.current, onClick: () -> Unit) {
+    IconButton(onClick) { Icon(painterResource(Res.drawable.ic_search), rememberTrailStrings()(Str.online_search_label), tint = tint) }
 }
 
 /** What is still to come before there is any view online: the position, or the mountains; null when a view shows or loading failed. */
