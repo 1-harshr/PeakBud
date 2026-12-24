@@ -505,7 +505,14 @@
     <string name="picker_area_subtitle">Get terrain and peaks for a place, then use it offline.</string>
     <string name="picker_mode_place">Place</string>
     <string name="picker_mode_coordinates">Coordinates</string>
-    <string name="picker_spot_search">Peak, area or place</string>
+    <string name="picker_spot_search">Peak, place or map link</string>
+    <string name="picker_short_link">Google Maps link</string>
+    <string name="picker_short_link_detail">Short links need the internet to find the place</string>
+    <string name="picker_find_link">Find this place</string>
+    <string name="picker_finding_link">Asking Google Maps…</string>
+    <string name="picker_link_failed">Couldn\'t open this link. Check your connection, or paste the coordinates instead.</string>
+    <string name="picker_link_unsupported">This link doesn\'t say where the place is. Paste its coordinates or type its name instead.</string>
+    <string name="open_in_maps">Open in Maps</string>
     <string name="picker_area_search">Town, trek or place</string>
     <string name="picker_my_location">My current location</string>
     <string name="picker_latitude">Latitude</string>

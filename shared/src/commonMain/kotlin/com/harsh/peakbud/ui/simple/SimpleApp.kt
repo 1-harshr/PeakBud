@@ -121,6 +121,19 @@ fun SimpleApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, read
         }, onCamera = { model.focus(peak.peak.id); selected = null; view = SimpleView.CAMERA })
     }
     if (tutorial) com.harsh.peakbud.feature.tutorial.TutorialScreen(state.preferences) { tutorial = false; model.markTutorialSeen() }
+    // A place another app sent: "Choose a spot" with it filled in. Simple mode has no way in of its own.
+    var sent by rememberSaveable { mutableStateOf<String?>(null) }
+    val incoming by IncomingLinks.pending.collectAsStateWithLifecycle()
+    LaunchedEffect(incoming, state.initialized, state.tutorialSeen) {
+        if (incoming != null && state.initialized && state.tutorialSeen == true) {
+            sent = incoming; IncomingLinks.taken()
+            selected = null; page = SimplePage.MAIN; view = SimpleView.SKYLINE
+        }
+    }
+    sent?.let { text ->
+        SpotPicker(state, model, sent = text, onDismiss = { sent = null }, onShowPeak = { peak ->
+            model.focus(peak.peak.id); model.pan(Geography.wrap180(peak.bearingDeg - state.heading)); sent = null })
+    }
 }
 
 @Composable
@@ -343,6 +356,9 @@ private fun PeakDetails(peak: PeakView, state: PanoramaState, view: SimpleView, 
             Spacer(Modifier.height(SimpleSpace.sm))
             if (view == SimpleView.CAMERA) Button(onClick = onSkyline, Modifier.fillMaxWidth().heightIn(min = SimpleSize.touchTarget)) { Text(strings(Str.simple_show_on_skyline)) }
             else Button(onClick = onCamera, Modifier.fillMaxWidth().heightIn(min = SimpleSize.touchTarget)) { Text(strings(Str.find_in_camera)) }
+            val platform = LocalPlatformServices.current
+            TextButton(onClick = { Telemetry.event("open_in_maps"); platform.openInMaps(peak.peak.point, peak.peak.name) },
+                Modifier.fillMaxWidth().heightIn(min = SimpleSize.touchTarget)) { Text(strings(Str.open_in_maps)) }
         }
     }
 }

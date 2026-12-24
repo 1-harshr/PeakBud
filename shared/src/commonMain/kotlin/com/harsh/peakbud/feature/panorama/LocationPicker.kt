@@ -46,6 +46,7 @@ import com.harsh.peakbud.ui.theme.TrailSpace
 import com.harsh.peakbud.ui.theme.TrailSystemBars
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
 
@@ -56,6 +57,8 @@ internal sealed interface Picked {
     data class Spot(val point: GeoPoint, override val title: String, val groundM: Double? = null, val summit: Boolean = false) : Picked
     /** A ready-made area: open it if it is on the phone, otherwise download it. */
     data class Area(val hit: SpotSearch.AreaHit) : Picked { override val title get() = hit.name }
+    /** A shortened map link: looked up online when the button is tapped, not before. */
+    data class ShortLink(val link: MapLinks.Found.Short, override val title: String) : Picked
 }
 
 /** One search result row. [key] keeps the selection when the list refreshes as you type. */
@@ -79,7 +82,7 @@ private enum class PickMode { PLACE, COORDINATES }
 @Composable
 private fun LocationPicker(title: String, subtitle: String, searchLabel: String, myLocation: GeoPoint?,
                            search: suspend (query: String, show: (PickerResults) -> Unit) -> Unit,
-                           action: @Composable (Picked) -> PickerAction, onBack: () -> Unit) {
+                           action: @Composable (Picked) -> PickerAction, onBack: () -> Unit, filled: String? = null) {
     val strings = rememberTrailStrings()
     var mode by rememberSaveable { mutableStateOf(PickMode.PLACE) }
     var query by rememberSaveable { mutableStateOf("") }
@@ -90,6 +93,12 @@ private fun LocationPicker(title: String, subtitle: String, searchLabel: String,
     var south by rememberSaveable { mutableStateOf(false) }
     var west by rememberSaveable { mutableStateOf(false) }
 
+    // Text put in for the person (a place another app sent, or what a short link stood for): picked when only one thing matches.
+    var pickOnly by remember { mutableStateOf(false) }
+    LaunchedEffect(filled) { if (filled != null) { mode = PickMode.PLACE; query = filled; results = PickerResults(); chosenKey = null; pickOnly = true } }
+    LaunchedEffect(results, pickOnly) {
+        if (pickOnly && query == filled && !results.searching) results.options.singleOrNull()?.let { chosenKey = it.key; pickOnly = false }
+    }
     LaunchedEffect(query) {
         if (query.isBlank()) { results = PickerResults(); return@LaunchedEffect }
         search(query.trim()) { results = it }
@@ -130,8 +139,8 @@ private fun LocationPicker(title: String, subtitle: String, searchLabel: String,
                 }
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     when (mode) {
-                        PickMode.PLACE -> PlacePane(query, { query = it.take(100) }, searchLabel, options, results, chosenKey,
-                            onPick = { chosenKey = it.key })
+                        PickMode.PLACE -> PlacePane(query, { query = it.take(MapLinks.MAX_LENGTH); pickOnly = false }, searchLabel, options, results, chosenKey,
+                            typing = filled == null, onPick = { chosenKey = it.key })
                         PickMode.COORDINATES -> CoordinatesPane(latitude, longitude, south, west,
                             onLatitude = { text -> fillCoordinates(text)?.let { (lat, lon) -> latitude = lat.first; south = lat.second; longitude = lon.first; west = lon.second }
                                 ?: run { latitude = digitsOnly(text); if (text.trimStart().startsWith("-")) south = true } },
@@ -148,14 +157,15 @@ private fun LocationPicker(title: String, subtitle: String, searchLabel: String,
 
 @Composable
 private fun PlacePane(query: String, onQuery: (String) -> Unit, label: String, options: List<PickerOption>, results: PickerResults,
-                      chosenKey: String?, onPick: (PickerOption) -> Unit) {
+                      chosenKey: String?, typing: Boolean, onPick: (PickerOption) -> Unit) {
     val strings = rememberTrailStrings()
     // Read inside the dialog's window: picking a row puts the keyboard away so the button shows.
     val focus = LocalFocusManager.current
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     val onChoose: (PickerOption) -> Unit = { focus.clearFocus(); keyboard?.hide(); onPick(it) }
     val focusRequester = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { focusRequester.requestFocus() } }
+    // With a place already filled in there is nothing to type, and in landscape the keyboard would cover it.
+    LaunchedEffect(Unit) { if (typing) runCatching { focusRequester.requestFocus() } }
     Column(Modifier.fillMaxSize()) {
         OutlinedTextField(query, onQuery, singleLine = true, label = { Text(label) },
             leadingIcon = { Icon(painterResource(Res.drawable.ic_search), null) },
@@ -291,11 +301,47 @@ private fun coordinatesText(point: GeoPoint, strings: TrailStrings) = strings(St
  */
 @Composable
 internal fun SpotPicker(state: PanoramaState, model: PanoramaViewModel, onDismiss: () -> Unit, onShowPeak: ((PeakView) -> Unit)?,
+                        /** A place or link sent from another app, filled into the search box. */ sent: String? = null,
                         /** Only asks where: the answer goes here instead of moving Home's viewpoint. */ onPick: ((GeoPoint) -> Unit)? = null) {
     val strings = rememberTrailStrings()
+    val scope = rememberCoroutineScope()
+    var filled by rememberSaveable(sent) { mutableStateOf(sent) }
+    var resolving by remember { mutableStateOf(false) }
+    var linkProblem by remember { mutableStateOf<String?>(null) }
+    /** What a short link stood for goes into the search box, like a full link pasted there. */
+    fun open(link: MapLinks.Found.Short) {
+        if (resolving) return
+        resolving = true; linkProblem = null
+        scope.launch {
+            when (val found = model.resolveLink(link)) {
+                is MapLinks.Found.Spot -> filled = MapLinks.asText(found)
+                is MapLinks.Found.Name -> filled = found.name
+                else -> linkProblem = strings(Str.picker_link_failed)
+            }
+            resolving = false
+        }
+    }
     LocationPicker(strings(if (onPick == null) Str.choose_a_spot else Str.photo_where), strings(if (onPick == null) Str.picker_spot_subtitle else Str.photo_where_detail),
         strings(Str.picker_spot_search), state.gpsFix?.point,
-        search = { q, show ->
+        search = { typed, show ->
+            linkProblem = null
+            // A link from a map app: its point, or the name to look for.
+            val q = when (val link = MapLinks.parse(typed)) {
+                is MapLinks.Found.Spot -> {
+                    val at = coordinatesText(link.point, strings)
+                    show(PickerResults(listOf(PickerOption("link:${link.point}", Res.drawable.ic_pin_drop, link.name ?: at, at.takeIf { link.name != null },
+                        Picked.Spot(link.point, link.name ?: at)))))
+                    return@LocationPicker
+                }
+                is MapLinks.Found.Short -> {
+                    show(PickerResults(listOf(PickerOption("link:short", Res.drawable.ic_pin_drop, strings(Str.picker_short_link),
+                        strings(Str.picker_short_link_detail), Picked.ShortLink(link, strings(Str.picker_short_link))))))
+                    return@LocationPicker
+                }
+                MapLinks.Found.Unsupported -> { show(PickerResults(problem = strings(Str.picker_link_unsupported))); return@LocationPicker }
+                is MapLinks.Found.Name -> link.name
+                null -> typed.take(100)
+            }
             // Peaks and areas are on the phone: shown at once. Places are looked up once typing pauses.
             val found = model.searchSpots(q)
             fun options(places: List<AreaPlace>) = SpotSearch.suggestions(found.coordinates, found.peaks, found.areas, places)
@@ -307,11 +353,16 @@ internal fun SpotPicker(state: PanoramaState, model: PanoramaViewModel, onDismis
             show(PickerResults(options(SpotSearch.places(model.searchPlaces(q), found.peaks))))
         },
         action = { picked ->
-            if (onPick == null) spotAction(picked, state, model, onDismiss) else {
-                val point = when (picked) { is Picked.Spot -> picked.point; is Picked.Area -> picked.hit.pack?.viewpoint }
-                PickerAction(null, strings(Str.photo_use_place), point != null) { point?.let(onPick) }
+            when {
+                picked is Picked.ShortLink -> PickerAction(linkProblem ?: if (resolving) strings(Str.picker_finding_link) else strings(Str.picker_short_link_detail),
+                    strings(Str.picker_find_link), !resolving) { open(picked.link) }
+                onPick == null -> spotAction(picked, state, model, onDismiss)
+                else -> {
+                    val point = when (picked) { is Picked.Spot -> picked.point; is Picked.Area -> picked.hit.pack?.viewpoint; is Picked.ShortLink -> null }
+                    PickerAction(null, strings(Str.photo_use_place), point != null) { point?.let(onPick) }
+                }
             }
-        }, onBack = onDismiss)
+        }, onBack = onDismiss, filled = filled)
 }
 
 private fun spotOption(suggestion: SpotSearch.Suggestion, state: PanoramaState, strings: TrailStrings, onShowPeak: ((PeakView) -> Unit)?, onDismiss: () -> Unit): PickerOption =
@@ -377,6 +428,7 @@ private fun spotAction(picked: Picked, state: PanoramaState, model: PanoramaView
                 else -> PickerAction(null, strings(Str.picker_not_covered), false) {}
             }
         }
+        is Picked.ShortLink -> PickerAction(null, strings(Str.picker_find_link), false) {}  // handled by SpotPicker
         is Picked.Spot -> {
             val standing = remember(picked, state.packs, state.activePack) { SpotSearch.standingArea(picked.point, state.packs, state.activePack) }
             val covering = remember(picked, state.catalog, state.packs) { coveringAreas(picked.point, state).firstOrNull() }

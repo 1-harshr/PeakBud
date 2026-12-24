@@ -72,6 +72,27 @@ class AndroidPlatformServices(context: Context) : PlatformServices {
         })
     }.isSuccess
 
+    /** A geo: link for whichever map app is installed; the browser when there is none. PeakBud opens geo: links too, so it leaves itself out. */
+    override fun openInMaps(point: GeoPoint, name: String) {
+        val at = "${formatUs("%.6f", point.latitude)},${formatUs("%.6f", point.longitude)}"
+        // Brackets end the label in "lat,lon(label)".
+        val geo = Intent(Intent.ACTION_VIEW, Uri.parse("geo:$at?q=" + Uri.encode("$at(${name.replace('(', ' ').replace(')', ' ').trim()})")))
+        val manager = context.packageManager
+        val own = context.packageName
+        val others = manager.queryIntentActivities(geo, 0).map { it.activityInfo }.filter { it.packageName != own }
+        val usual = manager.resolveActivity(geo, android.content.pm.PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName
+        when {
+            others.isEmpty() -> start(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/maps/search/?api=1&query=" + Uri.encode(at))))
+            others.size == 1 -> start(geo.setPackage(others.single().packageName))
+            others.any { it.packageName == usual } -> start(geo.setPackage(usual))
+            else -> {
+                val mine = manager.queryIntentActivities(geo, 0).map { it.activityInfo }.filter { it.packageName == own }
+                    .map { android.content.ComponentName(it.packageName, it.name) }.toTypedArray()
+                start(Intent.createChooser(geo, null).putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, mine))
+            }
+        }
+    }
+
     private fun start(intent: Intent) {
         try { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: ActivityNotFoundException) {}
     }

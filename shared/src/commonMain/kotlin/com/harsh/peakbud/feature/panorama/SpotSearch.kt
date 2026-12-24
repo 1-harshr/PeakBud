@@ -97,9 +97,10 @@ object SpotSearch {
     /**
      * "31.02, 78.17", "31.02 78.17", "31.02N 78.17E", "N31.02 E78.17", "31.02° S, 70.5° W", optionally followed by a ground
      * height ("…, 3800" or "3800 m"); null for anything else. With semicolons between the numbers, commas are decimal
-     * commas ("31,02; 78,17"), as they are in "31,02 78,17".
+     * commas ("31,02; 78,17"), as they are in "31,02 78,17". Degrees, minutes and seconds too: 30°44'06.7"N 79°04'00.8"E.
      */
     fun parseCoordinates(text: String): Coordinates? {
+        degreesMinutesSeconds(text)?.let { return Coordinates(it) }
         var input = text.trim().uppercase().replace('−', '-')
         if (input.isEmpty() || input.length > 80) return null
         if (input.any { !(it.isDigit() || it in ".,;+-° \tNSEWM") }) return null
@@ -136,6 +137,32 @@ object SpotSearch {
         if (metres != null && ground == null) return null
         val point = runCatching { GeoPoint(a, b) }.getOrNull() ?: return null
         return Coordinates(point, ground)
+    }
+
+    private const val ANGLE = """([0-9]{1,3})\s*°\s*([0-9]{1,2}(?:\.[0-9]{1,8})?)\s*'(?:\s*([0-9]{1,2}(?:\.[0-9]{1,8})?)\s*(?:"|''))?"""
+    private val LETTER_FIRST = Regex("""([NSEW])\s*$ANGLE""")
+    private val LETTER_LAST = Regex("""$ANGLE\s*([NSEW])""")
+
+    /** 30°44'06.7"N 79°04'00.8"E, or without seconds, with the letters before or after; both parts need one. */
+    private fun degreesMinutesSeconds(text: String): GeoPoint? {
+        if (text.length > 80 || '°' !in text) return null
+        val input = text.trim().uppercase().map { when (it) { '′', '’', '‘', 'ʹ' -> '\''; '″', '”', '“', 'ʺ' -> '"'; else -> it } }.joinToString("")
+        // All letters before their numbers or all after: in between, a letter could belong to either.
+        val first = input.first().isLetter()
+        val form = if (first) LETTER_FIRST else LETTER_LAST
+        val parts = form.findAll(input).toList()
+        if (parts.size != 2 || form.replace(input, "").any { it !in " ,;" }) return null
+        val values = parts.map { m ->
+            val (a, b, c, d) = m.destructured
+            val letter = if (first) a else d
+            val (degrees, minutes, seconds) = if (first) listOf(b, c, d) else listOf(a, b, c)
+            val min = minutes.toDouble(); val sec = seconds.ifEmpty { "0" }.toDouble()
+            if (min >= 60 || sec >= 60) return null
+            letter to (degrees.toInt() + min / 60 + sec / 3600) * if (letter in "SW") -1 else 1
+        }
+        val latitude = values.singleOrNull { it.first in "NS" } ?: return null
+        val longitude = values.singleOrNull { it.first in "EW" } ?: return null
+        return runCatching { GeoPoint(latitude.second, longitude.second) }.getOrNull()
     }
 
     /** A peak name ready for matching: folded once, as the world list alone holds some 40,000. */
