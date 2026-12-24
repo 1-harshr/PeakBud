@@ -274,6 +274,7 @@
     <string name="tutorial_back">Back</string>
     <string name="tutorial_next">Next</string>
     <string name="tutorial_done">Done</string>
+    <string name="tutorial_continue">Continue</string>
     <string name="tutorial_step">Step %1$d of %2$d</string>
     <string name="tutorial_demo_footage">Demo footage</string>
     <string name="tutorial_demo_footage_description">Demo camera view of a made-up mountain range with peak names</string>

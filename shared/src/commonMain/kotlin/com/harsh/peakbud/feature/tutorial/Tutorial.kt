@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.window.Dialog
+import com.harsh.peakbud.platform.LocalNativeUi
 import com.harsh.peakbud.platform.NativeCover
 import com.harsh.peakbud.platform.fullScreenDialogProperties
 import com.harsh.peakbud.ui.text.Str
@@ -125,10 +126,12 @@ fun TutorialScreen(preferences: Preferences, firstRun: Boolean = false, onClose:
                             words(Modifier.fillMaxWidth().heightIn(max = this@BoxWithConstraints.maxHeight * .4f))
                         }
                     }
+                    // iOS asks for location right after this page, which then has one way on: Continue.
+                    val asksNext = LocalNativeUi.current != null && firstRun && pager.currentPage == pages.lastIndex
                     Row(Modifier.fillMaxWidth().padding(horizontal = TrailSpace.lg, vertical = if (wide) TrailSpace.sm else TrailSpace.lg),
                         verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.widthIn(min = TrailSize.sidePanel / 3)) {
-                            if (pager.currentPage > 0) TextButton(onClick = { scope.launch { pager.animateScrollToPage(pager.currentPage - 1) } }) { Text(strings(Str.tutorial_back)) }
+                            if (pager.currentPage > 0 && !asksNext) TextButton(onClick = { scope.launch { pager.animateScrollToPage(pager.currentPage - 1) } }) { Text(strings(Str.tutorial_back)) }
                         }
                         Row(Modifier.weight(1f).semantics { contentDescription = strings(Str.tutorial_step, pager.currentPage + 1, pages.size) },
                             horizontalArrangement = Arrangement.Center) {
@@ -141,7 +144,7 @@ fun TutorialScreen(preferences: Preferences, firstRun: Boolean = false, onClose:
                         Box(Modifier.widthIn(min = TrailSize.sidePanel / 3), contentAlignment = Alignment.CenterEnd) {
                             val last = pager.currentPage == pages.lastIndex
                             Button(onClick = { if (last) onClose() else scope.launch { pager.animateScrollToPage(pager.currentPage + 1) } }) {
-                                Text(strings(if (last) Str.tutorial_done else Str.tutorial_next))
+                                Text(strings(if (asksNext) Str.tutorial_continue else if (last) Str.tutorial_done else Str.tutorial_next))
                             }
                         }
                     }
