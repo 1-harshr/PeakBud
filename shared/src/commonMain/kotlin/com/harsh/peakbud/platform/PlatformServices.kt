@@ -59,11 +59,11 @@ interface PlatformServices {
     fun openInMaps(point: GeoPoint, name: String) {}
     /** Opens the mail app; false when there is none. */
     fun openEmail(address: String, subject: String): Boolean
-    /** Saves [image] with a caption strip and opens the share sheet. */
+    /** Opens the share sheet for a finished drawing as it is (PNG), with [caption] as its text. */
     suspend fun shareImage(image: ImageBitmap, caption: String)
     /** Saves a finished camera photo to the phone's gallery (Photos on iOS); false when it could not. */
     suspend fun savePhoto(image: ImageBitmap): Boolean = false
-    /** Opens the share sheet for a finished camera photo as it is (it carries its own footer). */
+    /** The same for a camera photo (JPEG). */
     suspend fun sharePhoto(image: ImageBitmap, caption: String) = shareImage(image, caption)
 }
 

@@ -28,6 +28,13 @@ class StandingAreaTest {
         assertTrue(pack.canStand(pack.viewpoint))
     }
 
+    @Test fun sharedPicturesNeverCarryALocationStatus() {
+        val searching = PanoramaState(followingGps = true)
+        assertEquals("Zermatt" to "0° N", shareDetails(searching.copy(activePack = zermatt()), strings, "0° N"))
+        assertEquals("0° N" to "", shareDetails(searching, strings, "0° N"))
+        assertEquals("Zermatt" to "0° N", shareDetails(searching.copy(activePack = zermatt(), followingGps = false), strings, "0° N"))
+    }
+
     @Test fun spotWhoseViewLeavesTheTerrainIsRefused() {
         val pack = zermatt()
         // 15 km is about 0.135° of latitude and, at 47°N, about 0.2° of longitude.

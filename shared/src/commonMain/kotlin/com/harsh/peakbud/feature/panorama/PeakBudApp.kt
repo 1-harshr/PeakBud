@@ -167,11 +167,20 @@ fun PeakBudApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, rea
     // The skyline is recorded into a layer so Share (in Home's menu) saves exactly what is on screen.
     val viewLayer = androidx.compose.ui.graphics.rememberGraphicsLayer()
     var homeInfo by rememberSaveable { mutableStateOf(false) }
+    val shareBrand = com.harsh.peakbud.feature.share.ShareBrand(strings(Str.app_name), painterResource(Res.drawable.ic_logo_mark))
+    val shareText = com.harsh.peakbud.ui.theme.rememberCanvasText()
+    val shareDensity = androidx.compose.ui.platform.LocalDensity.current
     fun shareView() {
         Telemetry.event("share_view")
-        val caption = listOf(strings(Str.app_name), currentPlace(state, strings), strings(Str.bearing_with_cardinal, state.heading.toInt(), cardinal(state.heading, strings)),
-            platform.formatDate(currentTimeMillis())).joinToString(" · ")
-        scope.launch { runCatching { platform.shareImage(viewLayer.toImageBitmap(), caption) }.onFailure { Telemetry.error("share view", it) } }
+        val directionAndDate = strings(Str.bearing_with_cardinal, state.heading.toInt(), cardinal(state.heading, strings)) + " · " + platform.formatDate(currentTimeMillis())
+        val details = shareDetails(state, strings, directionAndDate)
+        scope.launch {
+            runCatching {
+                val view = com.harsh.peakbud.platform.softwareCopy(viewLayer.toImageBitmap())
+                val image = com.harsh.peakbud.feature.share.composeSharedView(view, details, shareBrand, shareText, shareDensity)
+                platform.shareImage(image, listOf(shareBrand.name, details.first, details.second).filter { it.isNotEmpty() }.joinToString(" · "))
+            }.onFailure { Telemetry.error("share view", it) }
+        }
     }
     val homeSubtitle = homeSubtitle(state)
     // Light status-bar icons over the camera, dark ones over the paper background.
@@ -1534,6 +1543,15 @@ internal fun currentPlace(state: PanoramaState, strings: TrailStrings): String {
     // Height of the ground the view is worked out from, so the subtitle reads like a trail sign: "Dhanaulti · 2245 m".
     val ground = state.scene?.observer?.takeIf { Geography.distance(it.point, fix.point) < 500 }?.groundHeightM
     return ground?.let { strings(Str.place_with_height, where, height(it, state, strings)) } ?: where
+}
+/**
+ * The two lines on a shared picture: the place, then [second] (direction, date). A picture outlives the moment, so it
+ * never says "Finding your location…": without a fix it names the open area the view is from, or has no place line.
+ */
+internal fun shareDetails(state: PanoramaState, strings: TrailStrings, second: String): Pair<String, String> {
+    val located = state.isDemo || state.followingGps && state.gpsFix != null
+    val place = if (located) currentPlace(state, strings) else state.activePack?.let { currentPlace(state.copy(followingGps = false), strings) }
+    return if (place != null) place to second else second to ""
 }
 /**
  * Home's header line: where you are ([currentPlace]) while location is fine, also while a good fix is being refreshed
