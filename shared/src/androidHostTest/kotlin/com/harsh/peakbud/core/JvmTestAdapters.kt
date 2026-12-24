@@ -22,7 +22,7 @@ import okio.source
 fun RegionStore(root: File) = RegionStore(root.toOkioPath())
 fun HgtTerrain(directory: File, bounds: GeoBounds) = HgtTerrain(directory.toOkioPath(), bounds)
 fun RegionDownloader(directory: File, connect: (URL) -> HttpURLConnection = { it.openConnection() as HttpURLConnection }) =
-    RegionDownloader(directory.toOkioPath(), JvmHttpConnector(connect))
+    RegionDownloader(directory.toOkioPath(), JvmHttpConnector(connect = connect))
 fun CatalogInstaller(workRoot: File, store: RegionStore, downloader: RegionDownloader, openAsset: (String) -> InputStream) =
     CatalogInstaller(workRoot.toOkioPath(), store, downloader) { openAsset(it).source().buffer() }
 fun AreaInstaller(workRoot: File, store: RegionStore, downloader: RegionDownloader, fetchText: (String, Int, () -> Unit) -> String) =

@@ -56,12 +56,13 @@ internal fun recommendationView(state: PanoramaState, strings: TrailStrings): Re
 }
 
 /**
- * The recommendation as rows: each area with one Download button, then "More areas". Used on the main view (inside a
+ * The recommendation as rows: each area with one Download button, then "More areas" and, with [onOnline], "View online". Used on the main view (inside a
  * card, when there is nothing to show) and at the top of Settings › Hiking areas.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun RecommendationContent(view: RecommendationView, state: PanoramaState, model: PanoramaViewModel, onMore: () -> Unit, modifier: Modifier = Modifier,
-                                   onTreks: (() -> Unit)? = null) {
+                                   onTreks: (() -> Unit)? = null, onOnline: (() -> Unit)? = null) {
     val strings = rememberTrailStrings()
     Column(modifier, verticalArrangement = Arrangement.spacedBy(SimpleSpace.xs)) {
         Text(view.heading, style = MaterialTheme.typography.titleMedium)
@@ -76,10 +77,12 @@ internal fun RecommendationContent(view: RecommendationView, state: PanoramaStat
                 else FilledTonalButton(enabled = state.importing == null, onClick = { area.download(model) }) { Text(strings(Str.download_action)) }
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(SimpleSpace.md)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(SimpleSpace.md), itemVerticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = onMore, contentPadding = PaddingValues(horizontal = SimpleSpace.none)) { Text(strings(Str.recommend_more_areas)) }
             // Going somewhere else: download a trek's whole route from here (TrekDialog).
             onTreks?.let { TextButton(onClick = it, contentPadding = PaddingValues(horizontal = SimpleSpace.none)) { Text(strings(Str.trek_question)) } }
+            // The same mountains without a download.
+            onOnline?.let { TextButton(onClick = it, contentPadding = PaddingValues(horizontal = SimpleSpace.none)) { Text(strings(Str.online_open)) } }
         }
     }
 }

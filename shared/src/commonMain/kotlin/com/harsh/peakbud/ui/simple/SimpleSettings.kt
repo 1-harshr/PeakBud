@@ -20,6 +20,7 @@ import com.harsh.peakbud.data.regions.PackKind
 import com.harsh.peakbud.data.regions.RegionPack
 import com.harsh.peakbud.data.regions.Vicinity
 import com.harsh.peakbud.data.settings.ThemeMode
+import com.harsh.peakbud.feature.panorama.OnlineChoice
 import com.harsh.peakbud.feature.panorama.PanoramaState
 import com.harsh.peakbud.feature.panorama.PanoramaViewModel
 import com.harsh.peakbud.feature.panorama.roundedDistance
@@ -50,8 +51,11 @@ internal fun SimpleSettings(state: PanoramaState, model: PanoramaViewModel, onBa
     PageScaffold(strings(Str.settings), onBack) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = SimpleSpace.screen).padding(bottom = SimpleSpace.section),
             verticalArrangement = Arrangement.spacedBy(SimpleSpace.sm)) {
-            SectionTitle(strings(Str.simple_hiking_areas))
-            Group {
+            Spacer(Modifier.height(SimpleSpace.xs))
+            Group { OnlineChoice(prefs.onlineMode, { model.updatePreferences(prefs.copy(onlineMode = it)) }, Modifier.padding(SimpleSpace.lg)) }
+            // Areas are for offline use; online mode has nothing to download.
+            if (!prefs.onlineMode) SectionTitle(strings(Str.simple_hiking_areas))
+            if (!prefs.onlineMode) Group {
                 state.importing?.let { ImportRow(it, model::cancelImport); Divider() }
                 // What to download from here first (AreaRecommendation): the area you're in, the area around you, or the nearest.
                 recommendationView(state, strings)?.let {
