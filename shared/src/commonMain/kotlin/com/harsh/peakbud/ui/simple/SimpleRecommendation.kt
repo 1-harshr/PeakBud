@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import com.harsh.peakbud.data.regions.AreaRecommendation
 import com.harsh.peakbud.data.regions.CatalogRegion
 import com.harsh.peakbud.feature.panorama.PanoramaState
@@ -17,11 +18,11 @@ import com.harsh.peakbud.ui.text.Str
 import com.harsh.peakbud.ui.text.TrailStrings
 import com.harsh.peakbud.ui.text.rememberTrailStrings
 
-/** One downloadable choice of a recommendation: what to call it, a detail line, and the area to download. */
-internal data class RecommendedArea(val title: String, val detail: String, /** Its download stopped part-way. */ val paused: Boolean = false, val download: (PanoramaViewModel) -> Unit)
+/** One downloadable choice of a recommendation: what to call it, a detail line, its download size, whether its download stopped part-way, and the area to download. */
+internal data class RecommendedArea(val title: String, val detail: String, val size: String, val paused: Boolean, val download: (PanoramaViewModel) -> Unit)
 
-/** What the recommendation says: a heading, an optional line under it, and one or more areas (nearest first). */
-internal data class RecommendationView(val heading: String, val body: String?, val areas: List<RecommendedArea>)
+/** The areas worth downloading from here; [flat] when there are no mountains to see, so they are only the nearest ones. */
+internal data class RecommendationView(val areas: List<RecommendedArea>, val flat: Boolean = false)
 
 /**
  * The recommendation to show for [state], or null when there is nothing to recommend: no location yet, or the user
@@ -35,55 +36,62 @@ internal fun recommendationView(state: PanoramaState, strings: TrailStrings): Re
     return when (val r = state.recommendation) {
         null, AreaRecommendation.Result.Unknown -> null
         is AreaRecommendation.Result.Catalogue -> r.region.takeUnless(::installed)?.let {
-            RecommendationView(strings(Str.recommend_here_title, it.name), strings(Str.recommend_here_body), listOf(RecommendedArea(it.name, size(it), state.isPaused(it)) { m -> m.downloadRegion(it) }))
+            RecommendationView(listOf(RecommendedArea(it.name, size(it), size(it), state.isPaused(it)) { m -> m.downloadRegion(it) }))
         }
         is AreaRecommendation.Result.AroundYou -> r.plan.takeUnless(::installed)?.let {
             val detail = listOfNotNull(r.peakCount?.takeIf { n -> n > 0 }?.let { n -> strings(Str.recommend_named_peaks, n) }, size(it)).joinToString(" · ")
-            RecommendationView(strings(Str.recommend_around_title), strings(Str.recommend_around_body), listOf(RecommendedArea(strings(Str.simple_download_around_you), detail, state.isPaused(it)) { m -> m.downloadRegion(it) }))
+            RecommendationView(listOf(RecommendedArea(strings(Str.simple_download_around_you), detail, size(it), state.isPaused(it)) { m -> m.downloadRegion(it) }))
         }
         is AreaRecommendation.Result.DistantView -> r.plan.takeUnless(::installed)?.let {
             val detail = listOfNotNull(r.peakCount?.takeIf { n -> n > 0 }?.let { n -> strings(Str.recommend_named_peaks, n) },
                 storageSize(r.downloadBytes, strings)).joinToString(" · ")
-            RecommendationView(strings(Str.recommend_view_title, roundedDistance(r.reachM, state, strings)), strings(Str.recommend_view_body),
-                listOf(RecommendedArea(strings(Str.recommend_view_action), detail, state.isPaused(it)) { m -> m.downloadView(r) }))
+            RecommendationView(listOf(RecommendedArea(strings(Str.recommend_view_action), detail, storageSize(r.downloadBytes, strings), state.isPaused(it)) { m -> m.downloadView(r) }))
         }
         is AreaRecommendation.Result.Nearest -> r.areas.filterNot { installed(it.region) }.takeIf { it.isNotEmpty() }?.let { list ->
-            RecommendationView(strings(Str.recommend_nearest_title), strings(Str.recommend_nearest_body), list.map {
-                RecommendedArea(it.region.name, listOf(roundedDistance(it.distanceM, state, strings), size(it.region)).joinToString(" · "), state.isPaused(it.region)) { m -> m.downloadRegion(it.region) }
-            })
+            RecommendationView(list.map {
+                RecommendedArea(it.region.name, listOf(roundedDistance(it.distanceM, state, strings), size(it.region)).joinToString(" · "), size(it.region), state.isPaused(it.region)) { m -> m.downloadRegion(it.region) }
+            }, flat = true)
         }
     }
 }
 
 /**
- * The recommendation as rows: each area with one Download button, then "More areas" and, with [onOnline], "View online". Used on the main view (inside a
- * card, when there is nothing to show) and at the top of Settings › Hiking areas.
+ * The empty main view, shared by Simple and Classic: one thing to do, and one alternative. With mountains to see, look
+ * at them now online, or download them first ([view]'s area) for places without signal. Where there are none
+ * ([RecommendationView.flat]), pick a hiking area. Without a location ([view] null) the download is a list.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun RecommendationContent(view: RecommendationView, state: PanoramaState, model: PanoramaViewModel, onMore: () -> Unit, modifier: Modifier = Modifier,
-                                   onTreks: (() -> Unit)? = null, onOnline: (() -> Unit)? = null) {
+internal fun EmptyViewCard(view: RecommendationView?, state: PanoramaState, model: PanoramaViewModel, onAreas: () -> Unit, modifier: Modifier = Modifier) {
     val strings = rememberTrailStrings()
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(SimpleSpace.xs)) {
-        Text(view.heading, style = MaterialTheme.typography.titleMedium)
-        view.body?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-        view.areas.forEach { area ->
-            Row(Modifier.fillMaxWidth().padding(top = SimpleSpace.xs), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(area.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(area.detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-                }
-                if (view.areas.size == 1) Button(enabled = state.importing == null, onClick = { area.download(model) }) { Text(strings(if (area.paused) Str.resume else Str.download_action)) }
-                else FilledTonalButton(enabled = state.importing == null, onClick = { area.download(model) }) { Text(strings(if (area.paused) Str.resume else Str.download_action)) }
+    val flat = view?.flat == true
+    val area = view?.areas?.firstOrNull()
+    Surface(modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surface, shadowElevation = 2.dp) {
+        Column(Modifier.padding(SimpleSpace.lg), verticalArrangement = Arrangement.spacedBy(SimpleSpace.xs)) {
+            Text(strings(if (flat) Str.recommend_nearest_title else Str.simple_no_area_title), style = MaterialTheme.typography.titleMedium)
+            Text(strings(if (flat) Str.empty_flat_body else Str.empty_online_body), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.height(SimpleSpace.xs))
+            Button(onClick = if (flat) onAreas else model::goOnline, Modifier.fillMaxWidth()) { Text(strings(if (flat) Str.simple_browse_areas else Str.empty_see_now)) }
+            TextButton(enabled = flat || state.importing == null, onClick = { if (flat) model.goOnline() else if (area != null) area.download(model) else onAreas() }, modifier = Modifier.fillMaxWidth()) {
+                Text(when {
+                    flat -> strings(Str.online_open)
+                    area?.paused == true -> strings(Str.resume) + " · " + area.size
+                    area != null -> strings(Str.empty_download_first, area.size)
+                    else -> strings(Str.simple_choose_area)
+                }, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(SimpleSpace.md), itemVerticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = onMore, contentPadding = PaddingValues(horizontal = SimpleSpace.none)) { Text(strings(Str.recommend_more_areas)) }
-            // Going somewhere else: download a trek's whole route from here (TrekDialog).
-            onTreks?.let { TextButton(onClick = it, contentPadding = PaddingValues(horizontal = SimpleSpace.none)) { Text(strings(Str.trek_question)) } }
-            // The same mountains without a download.
-            onOnline?.let { TextButton(onClick = it, contentPadding = PaddingValues(horizontal = SimpleSpace.none)) { Text(strings(Str.online_open)) } }
+    }
+}
+
+/** Settings › Hiking areas: the one area worth downloading from here, as a row. Nothing when there is no single one. */
+@Composable
+internal fun RecommendedAreaRow(view: RecommendationView, state: PanoramaState, model: PanoramaViewModel, modifier: Modifier = Modifier) {
+    val area = view.areas.firstOrNull().takeUnless { view.flat } ?: return
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(area.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(area.detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
         }
-        if (onOnline != null) Text(strings(Str.online_shares), Modifier.padding(bottom = SimpleSpace.md), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Button(enabled = state.importing == null, onClick = { area.download(model) }) { Text(rememberTrailStrings()(if (area.paused) Str.resume else Str.download_action)) }
     }
 }

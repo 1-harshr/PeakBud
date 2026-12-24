@@ -164,3 +164,6 @@ room { schemaDirectory("$projectDir/schemas") }
 dependencies {
     listOf("kspAndroid", "kspIosArm64", "kspIosSimulatorArm64").forEach { add(it, libs.androidx.room.compiler) }
 }
+
+// The online tests build whole map tiles in memory; Gradle's default 512 MB sometimes runs out.
+tasks.withType<Test>().configureEach { maxHeapSize = "2g" }

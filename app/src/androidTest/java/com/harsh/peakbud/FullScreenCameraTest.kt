@@ -36,15 +36,15 @@ class FullScreenCameraTest {
 
     @Test fun fullScreenExitsWithButtonAndBack() {
         compose.onNodeWithContentDescription(text(Str.camera)).performClick()
-        compose.onNodeWithContentDescription(text(Str.enter_full_screen)).performClick()
+        compose.onNodeWithContentDescription(text(Str.camera_take_photo_mode)).performClick()
         compose.onNodeWithContentDescription(text(Str.exit_full_screen)).assertIsDisplayed()
         compose.onNodeWithContentDescription(text(Str.home)).assertDoesNotExist()
         compose.onNodeWithContentDescription(text(Str.exit_full_screen)).performClick()
-        compose.onNodeWithContentDescription(text(Str.enter_full_screen)).assertIsDisplayed()
+        compose.onNodeWithContentDescription(text(Str.camera_take_photo_mode)).assertIsDisplayed()
         compose.onNodeWithContentDescription(text(Str.home)).assertIsDisplayed()
-        compose.onNodeWithContentDescription(text(Str.enter_full_screen)).performClick()
+        compose.onNodeWithContentDescription(text(Str.camera_take_photo_mode)).performClick()
         Espresso.pressBack()
-        compose.onNodeWithContentDescription(text(Str.enter_full_screen)).assertIsDisplayed()
+        compose.onNodeWithContentDescription(text(Str.camera_take_photo_mode)).assertIsDisplayed()
     }
 
     /** The camera's coordinates moved from an overlay into Location details (the compass sheet and Home's header). */

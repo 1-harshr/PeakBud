@@ -117,36 +117,19 @@ internal fun locating(state: PanoramaState, strings: TrailStrings): Locating? {
     return if (text in listOf(finding, strings(Str.finding_your_location_open_sky_helps), strings(Str.location_is_out_of_date_updating))) Locating(finding, true) else Locating(text, false)
 }
 
-/**
- * The Skyline's zoom as a camera-style factor. 1× is the phone camera's horizontal field of view as shown on screen
- * (so Skyline at 1× spans the same width as Camera); [DEFAULT_REFERENCE_FOV] until the camera has reported one.
- */
+/** The Skyline's zoom as a camera-style factor: 1× is the view it starts with. */
 object SimpleZoom {
-    /** The skyline's own default field of view; the reference until the camera reports its own. */
-    const val DEFAULT_REFERENCE_FOV = 100.0
-    /** The skyline's field-of-view limits (PanoramaViewModel.setFov / zoomBy). */
-    const val MIN_FOV = 35.0
-    const val MAX_FOV = 120.0
-    val STOPS = listOf(.5, 1.0, 2.0)
+    /** The skyline's own default field of view. */
+    const val DEFAULT_FOV = 100.0
 
-    fun factor(fovDeg: Double, referenceFovDeg: Double): Double = referenceFovDeg / fovDeg
-    fun fovFor(factor: Double, referenceFovDeg: Double): Double = (referenceFovDeg / factor).coerceIn(MIN_FOV, MAX_FOV)
+    fun factor(fovDeg: Double): Double = DEFAULT_FOV / fovDeg
+    /** Whether the view is zoomed enough to show it, with the way back. */
+    fun zoomed(fovDeg: Double): Boolean = label(factor(fovDeg)) != label(1.0)
 
-    /** "0.5×", "0.7×", "1×", "1.5×" below 2×; whole numbers from 2× ("2×", "3×"). */
+    /** "0.8×", "1×", "1.5×" below 2×; whole numbers from 2× ("2×", "3×"). */
     fun label(factor: Double): String {
         if (factor >= 1.95) return "${kotlin.math.round(factor).toInt()}×"
         val tenths = kotlin.math.round(factor * 10).toInt()
         return if (tenths % 10 == 0) "${tenths / 10}×" else "${tenths / 10}.${tenths % 10}×"
-    }
-
-    /**
-     * The field of view a tap on the chip goes to: the next preset stop above the current zoom (stops clamped to what
-     * the skyline can show), wrapping to the smallest after the largest.
-     */
-    fun nextStopFov(fovDeg: Double, referenceFovDeg: Double): Double {
-        val current = factor(fovDeg, referenceFovDeg)
-        val reachable = STOPS.map { factor(fovFor(it, referenceFovDeg), referenceFovDeg) }.distinctBy { kotlin.math.round(it * 100) }
-        val next = reachable.firstOrNull { it > current * 1.04 } ?: reachable.first()
-        return fovFor(next, referenceFovDeg)
     }
 }

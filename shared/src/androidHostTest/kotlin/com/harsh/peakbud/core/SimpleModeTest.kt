@@ -8,7 +8,6 @@ import com.harsh.peakbud.core.projection.simplePeakList
 import com.harsh.peakbud.core.projection.simplePeaks
 import com.harsh.peakbud.core.projection.toLabel
 import com.harsh.peakbud.data.settings.AppSettings
-import com.harsh.peakbud.data.settings.simpleModeFor
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -88,13 +87,6 @@ class SimpleModeTest {
         assertTrue(emptyList<PeakView>().simplePeakList().isEmpty())
     }
 
-    @Test fun newInstallsStartSimpleAndExistingUsersKeepFull() {
-        assertTrue(simpleModeFor(stored = null, tutorialSeen = false))
-        assertFalse(simpleModeFor(stored = null, tutorialSeen = true))
-        assertTrue(simpleModeFor(stored = true, tutorialSeen = true))
-        assertFalse(simpleModeFor(stored = false, tutorialSeen = false))
-    }
-
     private fun <T> withSettings(block: suspend (AppSettings, androidx.datastore.core.DataStore<androidx.datastore.preferences.core.Preferences>) -> T): T {
         val dir = kotlin.io.path.createTempDirectory("settings").toFile()
         val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
@@ -110,10 +102,11 @@ class SimpleModeTest {
         assertTrue(settings.preferences.first().simpleMode)
     }
 
-    @Test fun anExistingUserWhoSawTheTutorialGetsFull() = withSettings { settings, store ->
-        store.edit { it[booleanPreferencesKey("tutorial-seen")] = true }
-        assertFalse(settings.preferences.first().simpleMode)
-        settings.markTutorialSeen()  // seeing it again does not change the mode
+    /** Earlier versions saved the old mode as off along with any other setting, so it doesn't count as a choice. */
+    @Test fun someoneUpdatingStartsInSimpleAndCanLeaveIt() = withSettings { settings, store ->
+        store.edit { it[booleanPreferencesKey("tutorial-seen")] = true; it[booleanPreferencesKey("simple-mode")] = false }
+        assertTrue(settings.preferences.first().simpleMode)
+        settings.update(settings.preferences.first().copy(simpleMode = false))
         assertFalse(settings.preferences.first().simpleMode)
     }
 

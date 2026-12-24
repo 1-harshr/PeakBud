@@ -7,8 +7,8 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.Dp
 
-/** One item of the platform's tab bar: its label, an SF Symbol name (iOS), and whether it can be chosen now. */
-data class NativeTab(val title: String, val symbol: String, val enabled: Boolean = true)
+/** One item of the platform's tab bar: its label, an SF Symbol name (iOS), and whether it can be chosen now. An [action] opens something over the screen, so the selection stays where it was. */
+data class NativeTab(val title: String, val symbol: String, val enabled: Boolean = true, val action: Boolean = false)
 
 /**
  * A tab bar drawn by the platform over the Compose UI instead of a Compose one: on iOS the system `UITabBar` (Liquid

@@ -55,11 +55,12 @@ import kotlin.math.*
  * Walkthrough opened from Settings. Every illustration is demo material: a rendered "camera" scene and the real skyline
  * renderer fed by the built-in fictional terrain, so nothing depends on the phone's camera, location or downloads.
  * Simple mode gets its own shorter walk through only what Simple has (no alignment, Peaks list or Regions tab).
+ * On the [firstRun] the last page says why location is asked for next.
  * Landscape (Simple's default) puts the illustration and the text side by side; portrait stacks them. The text scrolls
  * if it ever runs out of room, so it is never cut off.
  */
 @Composable
-fun TutorialScreen(preferences: Preferences, onClose: () -> Unit) {
+fun TutorialScreen(preferences: Preferences, firstRun: Boolean = false, onClose: () -> Unit) {
     val strings = rememberTrailStrings()
     val scene = rememberDemoScene().let { demo ->
         // The made-up summits are smooth domes, so the engine calls every one "maybe". Simple names only peaks in view,
@@ -72,15 +73,11 @@ fun TutorialScreen(preferences: Preferences, onClose: () -> Unit) {
     val pages = if (preferences.simpleMode) listOf(
         TutorialPage(TutorialArt.CAMERA, Str.tutorial_camera_title, Str.tutorial_camera_body),
         TutorialPage(TutorialArt.SKYLINE, Str.tutorial_skyline_title_simple, Str.tutorial_skyline_body_simple),
-        TutorialPage(TutorialArt.AREAS, Str.tutorial_regions_title, Str.tutorial_areas_body_simple),
-        TutorialPage(TutorialArt.READY, Str.tutorial_ready_title, Str.tutorial_ready_body),
     ) else listOf(
         TutorialPage(TutorialArt.CAMERA, Str.tutorial_camera_title, Str.tutorial_camera_body),
         TutorialPage(TutorialArt.ALIGN, Str.tutorial_align_title, Str.tutorial_align_body),
         TutorialPage(TutorialArt.SKYLINE, Str.tutorial_home_title, Str.tutorial_home_body),
-        TutorialPage(TutorialArt.PEAKS, Str.tutorial_peaks_title, Str.tutorial_peaks_body),
         TutorialPage(TutorialArt.AREAS, Str.tutorial_regions_title, Str.tutorial_regions_body),
-        TutorialPage(TutorialArt.READY, Str.tutorial_ready_title, Str.tutorial_ready_body),
     )
     val pager = rememberPagerState { pages.size }
     val scope = rememberCoroutineScope()
@@ -105,9 +102,7 @@ fun TutorialScreen(preferences: Preferences, onClose: () -> Unit) {
                                     TutorialArt.CAMERA -> DemoCamera(scene, Modifier.fillMaxSize(), mode = CameraDemo.LABELS, useFeet = preferences.useFeet, pinTop = TrailSpace.sm)
                                     TutorialArt.ALIGN -> DemoCamera(scene, Modifier.fillMaxSize(), mode = CameraDemo.ALIGN, useFeet = preferences.useFeet, pinTop = TrailSpace.sm)
                                     TutorialArt.SKYLINE -> DemoHome(scene, preferences, Modifier.fillMaxSize())
-                                    TutorialArt.PEAKS -> DemoPeaks(scene, preferences, Modifier.fillMaxSize())
-                                    TutorialArt.AREAS -> DemoRegions(preferences.simpleMode, Modifier.fillMaxSize())
-                                    TutorialArt.READY -> DemoReady(preferences.simpleMode, Modifier.fillMaxSize())
+                                    TutorialArt.AREAS -> DemoRegions(Modifier.fillMaxSize())
                                 }
                             }
                         }
@@ -115,6 +110,7 @@ fun TutorialScreen(preferences: Preferences, onClose: () -> Unit) {
                             Column(modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(TrailSpace.sm)) {
                                 Text(strings(page.title), style = MaterialTheme.typography.headlineSmall)
                                 Text(strings(page.body), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                if (firstRun && index == pages.lastIndex) Text(strings(Str.tutorial_location_next), style = MaterialTheme.typography.bodyLarge)
                             }
                         }
                         if (wide) Row(Modifier.fillMaxSize().padding(horizontal = TrailSpace.lg), horizontalArrangement = Arrangement.spacedBy(TrailSpace.xl)) {
@@ -152,7 +148,7 @@ fun TutorialScreen(preferences: Preferences, onClose: () -> Unit) {
     }
 }
 
-private enum class TutorialArt { CAMERA, ALIGN, SKYLINE, PEAKS, AREAS, READY }
+private enum class TutorialArt { CAMERA, ALIGN, SKYLINE, AREAS }
 
 private class TutorialPage(val art: TutorialArt, val title: StringRes, val body: StringRes)
 
@@ -310,56 +306,18 @@ private fun DemoHome(scene: MountainScene?, preferences: Preferences, modifier: 
 /** Room the demo skyline keeps above its highest summit: the compass strip plus a tilted name and height. */
 private val HomeNameRoom = 190.dp
 
-/** Peaks as Full's Peaks tab lists them, from the demo landscape: as many rows as fit, up to five. */
-@Composable
-private fun DemoPeaks(scene: MountainScene?, preferences: Preferences, modifier: Modifier) {
-    val strings = rememberTrailStrings()
-    val state = PanoramaState(preferences = preferences)
-    BoxWithConstraints(modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
-        val rows = ((maxHeight - TrailSpace.md * 2) / PeakRowHeight).toInt().coerceIn(1, 5)
-        Column(Modifier.fillMaxSize().padding(TrailSpace.md), verticalArrangement = Arrangement.spacedBy(TrailSpace.xxs, Alignment.CenterVertically)) {
-            scene?.peaks?.sortedWith(compareBy<PeakView> { it.visibility.ordinal }.thenBy { it.distanceM })
-                ?.take(rows)?.forEach { peak ->
-                Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
-                    Row(Modifier.padding(horizontal = TrailSpace.lg, vertical = TrailSpace.md), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(peak.peak.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-                            Text(listOfNotNull(peak.peak.publishedHeightM?.let { height(it, state, strings) }, distance(peak.distanceM, state, strings)).joinToString(" · "),
-                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        // As on the Peaks tab, only exceptions get a pill; peaks in view need none.
-                        val pill = when (peak.visibility) {
-                            Visibility.TERRAIN_VISIBLE -> null
-                            Visibility.UNCERTAIN -> strings(Str.maybe) to MaterialTheme.colorScheme.tertiary
-                            else -> strings(Str.hidden) to MaterialTheme.colorScheme.onSurfaceVariant
-                        }
-                        pill?.let { (label, tone) ->
-                            Surface(shape = CircleShape, color = tone.copy(alpha = .12f), contentColor = tone) {
-                                Text(label, Modifier.padding(horizontal = TrailSpace.sm, vertical = TrailSpace.xxs), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-/** One row of [DemoPeaks] with its gap: two lines of text and their padding. */
-private val PeakRowHeight = 68.dp
-
 /**
- * An example of the Regions tab (Simple: Settings › Hiking areas): a small download around you, then other areas.
+ * An example of the Regions tab: a small download around you, then other areas.
  * Centred, and scrolls rather than cuts a card off if the frame is very short.
  */
 @Composable
-private fun DemoRegions(simple: Boolean, modifier: Modifier) {
+private fun DemoRegions(modifier: Modifier) {
     val strings = rememberTrailStrings()
     Box(modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh), contentAlignment = Alignment.Center) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(TrailSpace.md), verticalArrangement = Arrangement.spacedBy(TrailSpace.sm)) {
-            Text(strings(if (simple) Str.simple_download_around_you else Str.near_you).uppercase(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(strings(Str.near_you).uppercase(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             DemoRegionCard(strings(Str.tutorial_example_nearby), strings(Str.tutorial_example_nearby_detail), highlighted = true)
-            Text(strings(if (simple) Str.simple_browse_areas else Str.closest_first).uppercase(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(strings(Str.closest_first).uppercase(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             DemoRegionCard(strings(Str.tutorial_example_area), strings(Str.tutorial_example_area_detail), highlighted = false)
         }
     }
@@ -379,28 +337,6 @@ private fun DemoRegionCard(title: String, detail: String, highlighted: Boolean) 
             // Never squeezed: the button keeps its whole label and the text beside it wraps instead.
             if (highlighted) Button(onClick = {}, contentPadding = PaddingValues(horizontal = TrailSpace.lg)) { Text(strings(Str.download_action), maxLines = 1, softWrap = false) }
             else FilledTonalIconButton(onClick = {}) { Icon(painterResource(Res.drawable.ic_download), null) }
-        }
-    }
-}
-
-/** A few tips. Simple's only mention what Simple has; centred, and they scroll rather than get cut off. */
-@Composable
-private fun DemoReady(simple: Boolean, modifier: Modifier) {
-    val strings = rememberTrailStrings()
-    val tips = if (simple) listOf(Res.drawable.ic_landscape to Str.tutorial_tip_tap_simple, Res.drawable.ic_tune to Str.tutorial_tip_peaks_to_show_simple,
-        Res.drawable.ic_settings to Str.tutorial_tip_classic_simple)
-    else listOf(Res.drawable.ic_photo_camera to Str.tutorial_tip_nudge, Res.drawable.ic_landscape to Str.tutorial_tip_tap,
-        Res.drawable.ic_settings to Str.tutorial_tip_demo)
-    Box(modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh), contentAlignment = Alignment.Center) {
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(TrailSpace.lg), verticalArrangement = Arrangement.spacedBy(TrailSpace.md)) {
-            tips.forEach { (icon, text) ->
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(TrailSpace.md)) {
-                    Box(Modifier.size(TrailSize.touchTarget).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
-                        Icon(painterResource(icon), null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
-                    }
-                    Text(strings(text), style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Start)
-                }
-            }
         }
     }
 }

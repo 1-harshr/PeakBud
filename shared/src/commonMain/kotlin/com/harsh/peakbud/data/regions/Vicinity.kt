@@ -31,12 +31,13 @@ object Vicinity {
     /**
      * Catalogue areas ordered by distance from [point] to their supported viewpoints: 0 inside the observer box or
      * anywhere a full view fits on the area's terrain (see [RegionPack.canStand]), so the area you are in reads "You're here".
+     * Ties go to areas before treks: a trek's wide terrain covers towns far from its route (Mussoorie is not "Kedarkantha trek").
      */
     fun suggestions(point: GeoPoint, catalog: List<CatalogRegion>, limit: Int = 3): List<Suggestion> =
         catalog.filter { it.offered }.map { region ->
             val distance = distanceTo(point, observerBounds(region))
             Suggestion(region, if (distance > 0 && standingBounds(region)?.contains(point) == true) 0.0 else distance)
-        }.sortedBy { it.distanceM }.take(limit)
+        }.sortedWith(compareBy({ it.distanceM }, { it.region.trek != null })).take(limit)
 
     /** A plan for a pack centred on [point], or null if any needed tile is not pinned in the catalogue. */
     /** [readAsset] reads a bundled text asset such as "regions/jharkhand/peaks.json". */

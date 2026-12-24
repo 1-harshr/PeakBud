@@ -17,11 +17,11 @@ import kotlinx.coroutines.flow.map
 fun PeakBudRoot(readings: DeviceReadings? = null) {
     val settings = AppGraph.settings
     val appearance = remember(settings) {
-        settings.preferences.map<Preferences, Preferences?> { it }.catch { emit(Preferences()) }
+        settings.preferences.map<Preferences, Preferences?> { it }.catch { emit(Preferences(simpleMode = true)) }
     }
     val preferences by appearance.collectAsStateWithLifecycle(initialValue = null)
     val saved = preferences ?: return
-    // Simple mode is a whole second interface with its own theme (docs/redesign.md); Full keeps the Classic UI.
+    // Simple mode is a whole second interface with its own theme (docs/redesign.md); otherwise the Classic UI.
     if (saved.simpleMode) SimpleTheme(themeMode = saved.themeMode) { SimpleApp(readings = readings) }
     else PeakBudTheme(themeMode = saved.themeMode) { PeakBudApp(readings = readings) }
 }

@@ -47,7 +47,6 @@
     <string name="undo">Undo</string>
     <string name="demo_landscape">Demo landscape</string>
     <string name="demo_subtitle">Made-up mountains to try PeakBud</string>
-    <string name="choose_a_hiking_area">Choose a hiking area</string>
     <string name="pointing">Pointing %1$s° %2$s</string>
     <string name="compass">Compass</string>
     <string name="the_compass_is_off_turn_it_on_so_labels_follow_where_you_point">The compass is off. Turn it on so labels follow where you point.</string>
@@ -58,9 +57,6 @@
     <string name="not_shifted">Not shifted</string>
     <string name="reset">Reset</string>
     <string name="your_position">Your position</string>
-    <string name="off">Off</string>
-    <string name="finding">Finding…</string>
-    <string name="location_show_details">Location: %1$s. Show details</string>
     <string name="unknown">unknown</string>
     <string name="heading_degrees_compass_and_label_settings">Heading %1$s degrees. Compass and label settings</string>
     <string name="heading_pending">Pointing…</string>
@@ -119,10 +115,8 @@
     <string name="choose_a_spot">Choose a spot</string>
     <string name="display">Display</string>
     <string name="feet_and_miles">Feet and miles</string>
-    <string name="show_heights_and_distances_in_imperial_units">Show heights and distances in imperial units</string>
     <string name="follow_phone_tilt">Follow phone tilt</string>
     <string name="true_heights">True heights</string>
-    <string name="true_heights_detail">Draw mountains as tall as they look from here, without stretching the view to fill the screen. Gentle hills can look flat.</string>
     <string name="follow_phone_tilt_detail">While Home follows your phone, hold it up and tilt it to look higher or lower</string>
     <string name="show_maybe_visible_peaks">Show maybe-visible peaks</string>
     <string name="include_peaks_that_terrain_might_hide">Include peaks that terrain might hide</string>
@@ -130,27 +124,18 @@
     <string name="demo">Demo</string>
     <string name="demo_mode">Demo mode</string>
     <string name="adds_a_made_up_landscape_so_you_can_try_peakbud_without_downloading">Try PeakBud anywhere with a made-up mountain range. Uses demo camera footage and a demo spot instead of your camera and location.</string>
-    <string name="online">Online</string>
-    <string name="offline">Offline</string>
-    <string name="online_title">Offline or online</string>
-    <string name="offline_detail">Uses areas you download. Works without internet.</string>
     <string name="online_open">View online</string>
-    <!-- Beside every "View online": what it shares. -->
+    <!-- Beside "View online": what it shares. -->
     <string name="online_shares">Online needs internet, and shares roughly where you look from.</string>
-    <string name="online_with_place">Online · %1$s</string>
-    <string name="online_with_names_loading">Online · Loading names…</string>
     <string name="online_leave">Go offline</string>
     <string name="online_range_title">View distance</string>
-    <string name="online_range_max">Max</string>
     <string name="online_range_max_long">As far as you can see</string>
-    <string name="online_range_description">View distance: %1$s</string>
     <string name="online_loading">Loading mountains…</string>
     <string name="online_finding_you">Finding your location…</string>
     <string name="online_names_missing">Couldn\'t load peak names.</string>
     <string name="online_some_names_missing">Some peak names couldn\'t load.</string>
     <string name="online_search_label">Search a peak or place</string>
     <string name="online_search_subtitle">Look from anywhere in the world.</string>
-    <string name="online_mode_detail">Shows the mountains anywhere, with nothing to download. Needs internet, and shares roughly where you look from.</string>
     <string name="online_view">Online view</string>
     <string name="online_unavailable">Couldn\'t load the mountains. Check your internet connection.</string>
     <string name="online_partial">Some terrain couldn\'t load, so parts of this view are less detailed.</string>
@@ -229,7 +214,6 @@
     <string name="theme_system">Device</string>
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>
-    <string name="appearance_description">Choose the app appearance. Camera labels stay readable in every mode.</string>
     <string name="height_metres">%1$,d m</string>
     <string name="height_feet">%1$,d ft</string>
     <string name="distance_kilometres">%1$.1f km</string>
@@ -294,38 +278,19 @@
     <string name="tutorial_demo_footage">Demo footage</string>
     <string name="tutorial_demo_footage_description">Demo camera view of a made-up mountain range with peak names</string>
     <string name="tutorial_camera_title">Point at the mountains</string>
-    <string name="tutorial_camera_body">Open Camera and hold your phone up. PeakBud puts the names of the peaks you can see over the view, using your location, compass and the downloaded map.</string>
+    <string name="tutorial_camera_body">Hold your phone up in Camera, and PeakBud puts names on the peaks you can see. Tap a name for its height and distance.</string>
     <string name="tutorial_align_title">Line labels up with the camera</string>
     <string name="tutorial_align_body">Compasses drift. Tap Align with camera and PeakBud matches the skyline it sees to the one the map predicts, then snaps the labels onto the real summits. Green rings mean the camera confirmed them.</string>
     <string name="tutorial_home_title">See the skyline on Home</string>
-    <string name="tutorial_home_body">Home draws the mountains around you from the map. Drag to look around, even indoors or without the camera.</string>
-    <string name="tutorial_peaks_title">Check what is in view</string>
-    <string name="tutorial_peaks_body">Peaks lists every summit nearby with its height and distance. In view means nothing in the landscape blocks it; Maybe means it sits close to the skyline.</string>
+    <string name="tutorial_home_body">Cloudy, or indoors? Home draws the mountains around you. Drag to look around, pinch to zoom.</string>
     <string name="tutorial_regions_title">Download before you go</string>
     <string name="tutorial_regions_body">Regions suggests a small download around where you are and lists hiking areas closest first. Once downloaded, everything works offline on the trail.</string>
-    <string name="tutorial_ready_title">You\'re ready</string>
-    <string name="tutorial_ready_body">You can open this tutorial again any time from Settings.</string>
-    <string name="tutorial_tip_nudge">Labels a little off? Drag the camera view sideways, or shift them under Line up labels.</string>
-    <string name="tutorial_tip_tap">Tap any label for the peak\'s height, distance and why it is visible.</string>
-    <string name="tutorial_tip_demo">Turn on Demo mode in Settings to try PeakBud without a download.</string>
     <string name="tutorial_example_nearby">Around Demo Valley</string>
     <string name="tutorial_example_nearby_detail">You\'re here · 32 MB · peaks up to 30 km away</string>
     <string name="tutorial_example_area">Silver Crown Lookout</string>
     <string name="tutorial_example_area_detail">12 km away · 18 MB · peaks up to 25 km away</string>
-    <string name="advanced">Advanced</string>
     <string name="standing_height_detail">How high your phone is above the ground. Raise it if you\'re on a viewing tower or rooftop; it can change which nearby peaks count as in view.</string>
     <!-- Home explainer -->
-    <string name="home_info_title">What you\'re seeing</string>
-    <string name="home_info_intro">A drawing of the mountains around you, made from map data. It is not a photo, so it works indoors and without the camera.</string>
-    <string name="home_info_strip_title">Strip along the top</string>
-    <string name="home_info_strip">The direction you\'re looking. N is north and the numbers are compass bearings; the small mark in the middle is straight ahead.</string>
-    <string name="home_info_lines_title">Lines on the left</string>
-    <string name="home_info_lines">How high above level something appears. 0° is eye level; 10° is about a fist held at arm\'s length. On gentle terrain heights are stretched so hills stay visible; the angle lines always show true angles.</string>
-    <string name="home_info_labels_title">Peak labels</string>
-    <string name="home_info_labels">Name and height. An amber label on a dashed line means a nearer ridge might hide the peak. An outlined height is estimated from the map because no published height is known. Tap a label for details.</string>
-    <string name="home_info_controls_title">Controls</string>
-    <string name="home_info_controls">Drag sideways to look around, drag up or down to move the view, and pinch to zoom in or out. The round buttons: locate puts you at your GPS position (tap it again to find yourself anew), and the compass turns the view as you turn your phone (and, held up, tilts it as you tilt the phone). A filled button is on. The icon left of ⋮ switches between the skyline and the circle (every peak around you, the way you face at the top; hollow dots are peaks a nearer ridge hides). The ⋮ button holds Full screen, Share, Choose spot to look from another spot in the area, and this guide. Tap your place at the top for location details.</string>
-    <string name="got_it">Got it</string>
     <string name="use_my_location_chip">Use my location</string>
     <string name="follow_phone">Follow phone</string>
     <string name="demo_viewpoint">Demo viewpoint · your real location isn\'t used</string>
@@ -347,8 +312,6 @@
     <string name="extend_view_action">Download</string>
     <!-- Home notice offering distant terrain: title, then the download size on its own line. -->
     <string name="far_offer_title">See mountains up to %1$s away</string>
-    <string name="see_farther">See farther</string>
-    <string name="far_view_nothing_more">Everything that may be in view from here is already on this phone.</string>
     <string name="far_view_not_needed">From %1$s, nearer ridges hide everything beyond the area, so no distant terrain was needed.</string>
     <string name="far_offer_detail">%1$s of distant terrain</string>
     <string name="far_view_name">Far view · %1$s</string>
@@ -394,7 +357,6 @@
         <item quantity="other">%1$d tiles selected</item>
     </plurals>
     <string name="location_details">Location details</string>
-    <string name="more_view_options">More view options</string>
     <string name="outside_area">This spot is outside %1$s. Choose an area that covers it, or a spot inside this one.</string>
     <string name="peaks_up_to">Peaks up to %1$s</string>
     <!-- Tapping a ridge in the drawn landscape: how far away its crest is, e.g. "18 km away". -->
@@ -405,36 +367,25 @@
     <string name="legend">Legend</string>
     <string name="area_country_and_range">%1$s · peaks up to %2$s</string>
     <string name="mode">Mode</string>
-    <string name="mode_simple">Simple</string>
-    <string name="mode_full">Classic</string>
-    <string name="mode_description">Simple shows the main peaks you can see. Classic shows every peak, including hidden ones, plus map tools and more settings.</string>
+    <string name="mode_basic">Basic</string>
+    <string name="mode_classic">Classic</string>
     <string name="peaks_in_view_from_here">Main peaks you can see</string>
     <string name="no_peaks_in_view_from_this_spot">No peaks in view from this spot.</string>
-    <string name="home_info_labels_simple">Name and height of the main peaks you can see: those that rise above eye level. An outlined height is estimated from the map because no published height is known. Tap a label for details.</string>
-    <string name="home_info_controls_simple">Drag sideways to look around, drag up or down to move the view, and pinch to zoom in or out. The round buttons: locate puts you at your GPS position, and the compass turns the view as you turn your phone. A filled button is on. The ⋮ button holds Share and this guide. Tap your place at the top for location details.</string>
-    <!-- The Simple tutorial: only what Simple has (Skyline, Camera, Settings › Hiking areas), and "Classic" for the other mode. -->
+    <!-- The Simple tutorial: only what Simple has (Skyline, Camera, Settings › Hiking areas). -->
     <string name="tutorial_skyline_title_simple">See the skyline</string>
-    <string name="tutorial_skyline_body_simple">Skyline draws the mountains around you from the map and names the main peaks you can see. Drag to look around and pinch to zoom, even indoors or without the camera.</string>
-    <string name="tutorial_areas_body_simple">In Settings, Hiking areas offers a download of the area around you and lets you browse more. Once downloaded, everything works offline on the trail.</string>
-    <string name="tutorial_tip_tap_simple">Tap any name for the peak\'s height, distance and how far above you it is.</string>
-    <string name="tutorial_tip_peaks_to_show_simple">Too many names? Choose Peaks to show in Settings.</string>
-    <string name="tutorial_tip_classic_simple">Want every peak, including ones hidden behind ridges? Switch to Classic in Settings.</string>
+    <string name="tutorial_skyline_body_simple">Cloudy, or indoors? Skyline draws the mountains around you. Drag to look around, pinch to zoom.</string>
     <!-- Simple UI (ui/simple). See docs/redesign.md. -->
     <string name="simple_skyline">Skyline</string>
     <string name="simple_camera">Camera</string>
     <string name="simple_finding_peaks">Finding the peaks around you…</string>
     <string name="simple_no_area_title">See the names of the peaks around you</string>
     <string name="simple_choose_area">Choose an area</string>
-    <string name="simple_show_on_skyline">Show on skyline</string>
     <string name="simple_hiking_areas">Hiking areas</string>
     <string name="simple_download_around_you">The area around you</string>
-    <string name="simple_browse_areas">Browse hiking areas</string>
+    <string name="simple_browse_areas">Browse areas and treks</string>
     <string name="simple_tap_to_use">Tap to use</string>
     <string name="simple_display">Display</string>
-    <string name="simple_switch_to_classic">Switch to Classic</string>
-    <string name="simple_switch_to_classic_detail">Every peak, camera alignment, maps and more settings.</string>
     <string name="simple_help_privacy">Help and privacy</string>
-    <string name="simple_outside_area">You\'re outside your downloaded areas</string>
     <string name="simple_you">You</string>
     <string name="simple_height_m">%1$,d m</string>
     <string name="simple_height_ft">%1$,d ft</string>
@@ -450,37 +401,24 @@
     <string name="simple_below_you">%1$s below you</string>
     <string name="simple_level_with_you">About your height</string>
     <string name="simple_peaks_to_show">Peaks to show</string>
-    <string name="simple_zoom">Zoom %1$s. Tap to step through 0.5×, 1× and 2×</string>
-    <string name="recommend_here_title">You\'re in %1$s</string>
-    <string name="recommend_here_body">A hiking area picked for its views. Download it to name the peaks around you.</string>
-    <string name="recommend_around_title">Mountains around you</string>
-    <string name="recommend_around_body">Download the terrain and peaks within 30 km to name them.</string>
+    <string name="simple_zoom">Zoom %1$s. Tap to go back to 1×</string>
     <string name="recommend_named_peaks">%1$,d named peaks</string>
     <string name="recommend_nearest_title">No mountains around you</string>
-    <string name="recommend_nearest_body">The skyline here would be flat. These hiking areas are the closest:</string>
-    <string name="recommend_view_title">From here you can see mountains up to %1$s away</string>
-    <string name="recommend_view_body">Download the area around you with the distant terrain in view, to name the far peaks too.</string>
     <string name="recommend_view_action">This view</string>
-    <string name="recommend_more_areas">More areas</string>
-    <string name="treks_section">Treks · India and Nepal</string>
-    <string name="trek_plan">Plan a trek</string>
-    <string name="trek_plan_detail">Download a whole trek route before you go</string>
-    <string name="trek_question">Planning a trek?</string>
     <string name="trek_subtitle">%1$s · %2$d stops · %3$s</string>
     <string name="trek_dialog_body">Covers the whole route in %1$s, so peaks are named at every stop, even without signal:</string>
     <string name="trek_far_working">Working out the distant mountains in view…</string>
     <string name="trek_far_title">Add distant mountains</string>
     <string name="trek_far_detail">Name peaks up to %1$s away · about %2$s more</string>
     <string name="trek_download">Download · %1$s</string>
-    <string name="no_treks_match">No treks match \"%1$s\".</string>
     <string name="take_photo">Take photo</string>
     <string name="share_photo">Share photo</string>
     <string name="photo_saved">Saved to your photos</string>
     <string name="photo_not_saved">Couldn\'t save to your photos</string>
     <string name="share_now">Share</string>
-    <string name="take_and_share">Take a photo and share it</string>
     <string name="photo_failed">Couldn\'t take the photo</string>
-    <string name="photo_names">Name peaks in a photo</string>
+    <!-- The last tab in Classic: opens a photo already on the phone to name its peaks. -->
+    <string name="photo_tab">Photo</string>
     <string name="photo_names_title">Peaks in your photo</string>
     <string name="photo_opening">Opening your photo…</string>
     <string name="photo_working">Finding the peaks in view…</string>
@@ -571,4 +509,14 @@
     <string name="picker_not_covered">Outside what PeakBud can download</string>
     <string name="picker_area_reach">Peaks up to 30 km away</string>
     <string name="picker_selected">Selected</string>
+    <!-- Fewer, clearer choices (docs/ux-sweep-2026-12.md). -->
+    <string name="empty_see_now">See peaks now</string>
+    <string name="empty_online_body">Uses the internet, and shares roughly where you look from. Going somewhere without signal? Download first.</string>
+    <string name="empty_download_first">Download for offline · %1$s</string>
+    <string name="empty_flat_body">The skyline here would be flat. Pick a hiking area, or look from anywhere online, which shares roughly where you look from.</string>
+    <string name="online_names_loading">Loading names…</string>
+    <string name="online_back_to_me">Back to where you are</string>
+    <string name="simple_more">More settings</string>
+    <string name="tutorial_location_next">Next, allow location so PeakBud knows which peaks are around you.</string>
+    <string name="camera_take_photo_mode">Take a photo</string>
 </resources>

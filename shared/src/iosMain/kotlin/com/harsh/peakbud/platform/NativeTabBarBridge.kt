@@ -53,8 +53,9 @@ class NativeTabBarBridge : NativeTabBar {
 
     /** Called by Swift when the person taps tab [index]. */
     fun tabTapped(index: Int) {
-        if (tabs.getOrNull(index)?.enabled == true) onSelect(index)
-        else push()  // put the selection back where the screen has it
+        val tab = tabs.getOrNull(index)
+        if (tab?.enabled == true) onSelect(index)
+        if (tab?.enabled != true || tab.action) push()  // put the selection back where the screen has it
     }
 
     /** Called by Swift whenever the bar is laid out: points from its top edge to the bottom of the screen. */

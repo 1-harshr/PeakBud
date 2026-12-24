@@ -104,8 +104,7 @@ class StandingAreaTest {
     @Test fun aSpotChosenOnlineIsNamedOnceAndOnSharedPictures() {
         val online = PanoramaState(preferences = Preferences(onlineMode = true), point = GeoPoint(30.5222, 79.1277), spotName = "Deoria Tal")
         assertEquals("Deoria Tal" to "0° N", shareDetails(online, strings, "0° N"))
-        assertEquals("Online · Deoria Tal", onlineTitle(online, strings))
-        assertEquals("Online", onlineTitle(online, strings, place = false))
+        assertEquals("Deoria Tal", chosenPlace(online, strings))
         // Bare coordinates in a form that fits; nothing while following or before a spot is chosen.
         val typed = online.copy(spotName = null)
         assertEquals("30.52° N, 79.13° E", chosenPlace(typed, strings))

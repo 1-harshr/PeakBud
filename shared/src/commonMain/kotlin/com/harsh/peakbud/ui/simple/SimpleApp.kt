@@ -47,7 +47,7 @@ import org.jetbrains.compose.resources.painterResource
 /** The Simple UI's main view: the drawn skyline or the camera, both full screen. */
 enum class SimpleView { SKYLINE, CAMERA }
 /** Pages above the main view; system back returns one step. */
-internal enum class SimplePage { MAIN, SETTINGS, AREAS, TREKS }
+internal enum class SimplePage { MAIN, SETTINGS, AREAS }
 
 /**
  * The Simple UI (see docs/redesign.md): one full-screen view that names the peaks around you, a "You're looking at"
@@ -59,18 +59,19 @@ fun SimpleApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, read
     val state by model.state.collectAsStateWithLifecycle()
     var view by rememberSaveable { mutableStateOf(SimpleView.SKYLINE) }
     var page by rememberSaveable { mutableStateOf(SimplePage.MAIN) }
+    // Areas opens from the main view and from Settings; back returns to whichever it was.
+    var areasFrom by rememberSaveable { mutableStateOf(SimplePage.MAIN) }
+    fun openAreas() { areasFrom = page; page = SimplePage.AREAS }
     var selected by remember { mutableStateOf<PeakView?>(null) }
     var tutorial by rememberSaveable { mutableStateOf(false) }
     var search by rememberSaveable { mutableStateOf(false) }
     var cameraFov by remember { mutableStateOf<Pair<Double, Double>?>(null) }
-    // The camera's on-screen horizontal field of view, kept for the session: the Skyline's 1× (see SimpleZoom).
-    var cameraHfov by rememberSaveable { mutableStateOf<Double?>(null) }
     val platform = LocalPlatformServices.current
     val device = remember(platform, readings) { readings ?: platform.deviceReadings }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val rotation = rememberDisplayRotation()
-    // Starts following once at launch (per ViewModel, not per composition) and picks up access granted in Settings.
-    val useMyLocation = rememberUseMyLocation(model, state.initialized)
+    // After the first-run tutorial, which says why. Starts following once at launch (per ViewModel, not per composition) and picks up access granted in Settings.
+    val useMyLocation = rememberUseMyLocation(model, state.initialized && state.tutorialSeen == true)
     fun hasLocation() = platform.hasPermission(AppPermission.LOCATION)
     fun gps() = useMyLocation()
     val onMain = page == SimplePage.MAIN
@@ -78,7 +79,7 @@ fun SimpleApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, read
     LandscapeLock(enabled = true)
     val landscape = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.let { it.width > it.height }
 
-    PlatformBackHandler(enabled = page != SimplePage.MAIN) { page = if (page == SimplePage.AREAS || page == SimplePage.TREKS) SimplePage.SETTINGS else SimplePage.MAIN }
+    PlatformBackHandler(enabled = page != SimplePage.MAIN) { page = if (page == SimplePage.AREAS) areasFrom else SimplePage.MAIN }
     PlatformBackHandler(enabled = onMain && view == SimpleView.CAMERA) { view = SimpleView.SKYLINE }
     LaunchedEffect(view, page) { Telemetry.screen(if (!onMain) "simple_${page.name.lowercase()}" else "simple_${view.name.lowercase()}") }
 
@@ -99,6 +100,10 @@ fun SimpleApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, read
             if (!state.followingGps && hasLocation()) model.startGps()
         }
     }
+    // The skyline faces the way the phone does from the start; dragging it lets go, and the compass button takes it back.
+    LaunchedEffect(view, state.followingGps, state.activePack?.key, state.isOnline, state.initialized, state.isDemo) {
+        if (view == SimpleView.SKYLINE && state.initialized && !state.isDemo && state.followingGps && !state.followingCompass) model.startCameraTracking()
+    }
     // An around-me download is offered while there is nothing to show.
     val cell = state.gpsFix?.point?.let { (it.latitude * 100).toInt() to (it.longitude * 100).toInt() }
     val nothingToShow = state.noRegion || !state.calculating && state.scene == null && state.spotProblem != null
@@ -108,24 +113,20 @@ fun SimpleApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, read
 
     when (page) {
         SimplePage.MAIN -> MainScreen(state, model, view, onView = { view = it }, onSettings = { page = SimplePage.SETTINGS },
-            onAreas = { page = SimplePage.AREAS }, onTreks = { page = SimplePage.TREKS }, onGps = ::gps, cameraFov = cameraFov, onFov = { cameraFov = it; it?.first?.takeIf { f -> f.isFinite() && f > 0 }?.let { f -> cameraHfov = f } },
-            zoomReference = cameraHfov ?: SimpleZoom.DEFAULT_REFERENCE_FOV,
+            onAreas = ::openAreas, onGps = ::gps, cameraFov = cameraFov, onFov = { cameraFov = it },
             onPeak = { selected = it }, onSearch = { search = true })
-        SimplePage.SETTINGS -> SimpleSettings(state, model, onBack = { page = SimplePage.MAIN }, onAreas = { page = SimplePage.AREAS }, onTreks = { page = SimplePage.TREKS },
+        SimplePage.SETTINGS -> SimpleSettings(state, model, onBack = { page = SimplePage.MAIN }, onAreas = ::openAreas,
             onTutorial = { tutorial = true })
-        SimplePage.AREAS -> SimpleAreas(state, model, onBack = { page = SimplePage.SETTINGS }, onUsed = { page = SimplePage.MAIN })
-        SimplePage.TREKS -> SimpleAreas(state, model, onBack = { page = SimplePage.SETTINGS }, onUsed = { page = SimplePage.MAIN }, treks = true)
+        SimplePage.AREAS -> SimpleAreas(state, model, onBack = { page = areasFrom }, onUsed = { page = SimplePage.MAIN })
     }
     com.harsh.peakbud.feature.photo.PhotoLabelHost(state, model)
-    if (search && state.isOnline) SpotPicker(state, model, onDismiss = { search = false }, onShowPeak = { peak ->
+    if (search) SpotPicker(state, model, onDismiss = { search = false }, onShowPeak = { peak ->
         model.focus(peak.peak.id); model.pan(Geography.wrap180(peak.bearingDeg - state.heading)); search = false })
     selected?.let { peak ->
-        PeakSheet(peak, state, view, landscape && onMain, onDismiss = { selected = null }, onSkyline = {
-            model.focus(peak.peak.id); model.pan(Geography.wrap180(peak.bearingDeg - state.heading)); selected = null; view = SimpleView.SKYLINE
-        }, onCamera = { model.focus(peak.peak.id); selected = null; view = SimpleView.CAMERA })
+        PeakSheet(peak, state, view, landscape && onMain, onDismiss = { selected = null }, onCamera = { model.focus(peak.peak.id); selected = null; view = SimpleView.CAMERA })
     }
-    if (tutorial) com.harsh.peakbud.feature.tutorial.TutorialScreen(state.preferences) { tutorial = false; model.markTutorialSeen() }
-    // A place another app sent: "Choose a spot" with it filled in. Simple mode has no way in of its own.
+    if (tutorial) com.harsh.peakbud.feature.tutorial.TutorialScreen(state.preferences, firstRun = state.tutorialSeen == false) { tutorial = false; model.markTutorialSeen() }
+    // A place another app sent: "Choose a spot" with it filled in.
     var sent by rememberSaveable { mutableStateOf<String?>(null) }
     val incoming by IncomingLinks.pending.collectAsStateWithLifecycle()
     val photoAsks by IncomingLinks.photoAsks.collectAsStateWithLifecycle()
@@ -143,24 +144,25 @@ fun SimpleApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, read
 
 @Composable
 private fun MainScreen(state: PanoramaState, model: PanoramaViewModel, view: SimpleView, onView: (SimpleView) -> Unit, onSettings: () -> Unit,
-                       onAreas: () -> Unit, onTreks: () -> Unit, onGps: () -> Unit, cameraFov: Pair<Double, Double>?, onFov: (Pair<Double, Double>?) -> Unit,
-                       zoomReference: Double, onPeak: (PeakView) -> Unit, onSearch: () -> Unit) {
+                       onAreas: () -> Unit, onGps: () -> Unit, cameraFov: Pair<Double, Double>?, onFov: (Pair<Double, Double>?) -> Unit,
+                       onPeak: (PeakView) -> Unit, onSearch: () -> Unit) {
     val strings = rememberTrailStrings()
     val camera = view == SimpleView.CAMERA
     val scope = rememberCoroutineScope()
     val zoomAnimation = remember { androidx.compose.animation.core.Animatable(state.fov.toFloat()) }
-    // The Skyline's zoom, camera-style: live while pinching; a tap steps 0.5× → 1× → 2× (as far as the skyline allows).
+    // Only while the Skyline is zoomed (by pinching): how far, and a tap goes back to where it started.
     // Camera has none: this app's camera preview does not zoom.
+    val zoomed = SimpleZoom.zoomed(state.fov)
     val zoomChip = @Composable {
         SuggestionChip(onClick = {
-            val target = SimpleZoom.nextStopFov(state.fov, zoomReference)
+            val target = SimpleZoom.DEFAULT_FOV
             scope.launch {
                 zoomAnimation.snapTo(state.fov.toFloat())
                 zoomAnimation.animateTo(target.toFloat(), androidx.compose.animation.core.tween(300)) { model.setFov(value.toDouble()) }
             }
-        }, label = { Text(SimpleZoom.label(SimpleZoom.factor(state.fov, zoomReference)), style = MaterialTheme.typography.labelLarge) },
+        }, label = { Text(SimpleZoom.label(SimpleZoom.factor(state.fov)), style = MaterialTheme.typography.labelLarge) },
             shape = CircleShape, colors = SuggestionChipDefaults.suggestionChipColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = .6f), labelColor = MaterialTheme.colorScheme.onSurface),
-            border = null, modifier = Modifier.semantics { contentDescription = strings(Str.simple_zoom, SimpleZoom.label(SimpleZoom.factor(state.fov, zoomReference))) })
+            border = null, modifier = Modifier.semantics { contentDescription = strings(Str.simple_zoom, SimpleZoom.label(SimpleZoom.factor(state.fov))) })
     }
     val scheme = MaterialTheme.colorScheme
     val landscape = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.let { it.width > it.height }
@@ -171,9 +173,10 @@ private fun MainScreen(state: PanoramaState, model: PanoramaViewModel, view: Sim
     val filter = state.preferences.heightFilter
     val shown = remember(state.scene, filter) { simpleUiPeaks(state.scene, filter) }
     val nothing = state.noRegion || !state.calculating && state.scene == null && state.spotProblem != null
-    val follow = !camera && !state.isDemo && !nothing
-    // The way back from a chosen spot or an area opened by hand; online mode's own controls have one.
-    val locate = !camera && !state.isDemo && !state.isOnline && !state.followingGps
+    // Following is the normal state, so the button shows only when the view has let go of the phone.
+    val follow = !camera && !state.isDemo && !nothing && state.scene != null && !state.followingCompass
+    // The way back to where you are; from a place chosen online, the pill that names it has one.
+    val locate = !camera && !state.isDemo && !state.followingGps && chosenPlace(state, strings) == null
     // Landscape: a navigation rail on the start edge (height is the scarce axis, so nothing sits on top or bottom).
     // Portrait (only when the landscape lock is refused, e.g. iPad Split View): a bottom navigation bar.
     // iOS: the system tab bar (Liquid Glass) at the bottom in both orientations instead of either.
@@ -199,8 +202,8 @@ private fun MainScreen(state: PanoramaState, model: PanoramaViewModel, view: Sim
             val veil = MaterialTheme.colorScheme.surface.copy(alpha = .6f)
             val destinations = listOf(Triple(SimpleView.SKYLINE, Str.simple_skyline, Res.drawable.ic_landscape), Triple(SimpleView.CAMERA, Str.simple_camera, Res.drawable.ic_photo_camera))
             val followButton = @Composable {
-                FilledTonalIconToggleButton(checked = state.followingCompass, onCheckedChange = { model.toggleCompass() },
-                    colors = IconButtonDefaults.filledTonalIconToggleButtonColors(containerColor = veil)) {
+                FilledTonalIconButton(onClick = model::startCameraTracking,
+                    colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = veil, contentColor = MaterialTheme.colorScheme.onSurface)) {
                     Icon(painterResource(Res.drawable.ic_explore), contentDescription = strings(Str.follow_phone))
                 }
             }
@@ -213,21 +216,25 @@ private fun MainScreen(state: PanoramaState, model: PanoramaViewModel, view: Sim
                 // Off the rail it sits on the picture itself: over the camera, on a veil of its own.
                 IconButton(onClick = onSettings, colors = IconButtonDefaults.iconButtonColors(containerColor = if (camera && !rail) veil else Color.Transparent)) { Icon(painterResource(Res.drawable.ic_settings), contentDescription = strings(Str.settings)) }
             }
-            if (rail) NavigationRail(Modifier.fillMaxHeight(), containerColor = veil,
+            // Look from another place. The camera always looks from where you are.
+            val searchable = !camera && !state.isDemo
+            if (rail) NavigationRail(Modifier.fillMaxHeight(), containerColor = veil, contentColor = MaterialTheme.colorScheme.onSurface,
                 windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Start + WindowInsetsSides.Vertical)) {
+                if (searchable) SearchButton(onClick = onSearch)
                 Spacer(Modifier.weight(1f))
                 destinations.forEach { (value, label, icon) ->
                     NavigationRailItem(selected = view == value, onClick = { onView(value) },
                         icon = { Icon(painterResource(icon), contentDescription = null) }, label = { Text(strings(label)) })
                 }
                 Spacer(Modifier.weight(1f))
-                if (locate) locateButton()
-                if (follow) followButton()
                 settingsButton()
                 Spacer(Modifier.height(SimpleSpace.sm))
             } else {
-                Box(Modifier.align(Alignment.TopEnd).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.End))
-                    .padding(SimpleSpace.xs)) { settingsButton() }
+                Row(Modifier.align(Alignment.TopEnd).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.End))
+                    .padding(SimpleSpace.xs)) {
+                    if (searchable) SearchButton(onClick = onSearch)
+                    settingsButton()
+                }
                 if (nativeBar == null) NavigationBar(Modifier.align(Alignment.BottomCenter), containerColor = veil) {
                     destinations.forEach { (value, label, icon) ->
                         NavigationBarItem(selected = view == value, onClick = { onView(value) },
@@ -236,17 +243,23 @@ private fun MainScreen(state: PanoramaState, model: PanoramaViewModel, view: Sim
                 }
             }
 
-            // A download, from start to "ready", clear of the settings button; the bottom keeps the notices that ask for something.
+            // A download, from start to "ready", clear of the search and settings buttons; the bottom keeps the notices that ask for something.
             com.harsh.peakbud.ui.DownloadBar(state, model, onOpen = onAreas.takeUnless { state.isOnline }, modifier = Modifier.align(Alignment.TopCenter)
                 .padding(start = railInset).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.End))
-                .padding(horizontal = if (rail) SimpleSpace.md else TopClearance, vertical = SimpleSpace.sm).widthIn(max = 360.dp))
+                .padding(start = if (rail || !landscape) SimpleSpace.md else TopClearance * 2, end = if (rail) SimpleSpace.md else TopClearance * 2)
+                .padding(vertical = SimpleSpace.sm).widthIn(max = 360.dp))
 
-            // Landscape camera: the shutter on the end edge, like a camera app, clear of the peak names. Outside every area
-            // too: naming a photo already on the phone works anywhere.
-            if (landscape && camera && !state.isDemo) com.harsh.peakbud.feature.camera.CameraShutter(photos, state,
-                onOpenPhoto = com.harsh.peakbud.platform.rememberPhotoPicker(model.photos::open), modifier = Modifier.align(Alignment.CenterEnd).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.End)).padding(end = SimpleSpace.md), vertical = true)
-            if (rail && !camera && !nothing && state.scene != null) Box(Modifier.align(Alignment.BottomEnd)
-                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.End)).padding(SimpleSpace.md)) { zoomChip() }
+            // Landscape camera: the shutter on the end edge, like a camera app, clear of the peak names.
+            if (landscape && camera && !nothing && !state.isDemo) com.harsh.peakbud.feature.camera.CameraShutter(photos, state,
+                modifier = Modifier.align(Alignment.CenterEnd).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.End)).padding(end = SimpleSpace.md), vertical = true)
+            // Clear of the notices in the middle; each only while there is something to go back to.
+            if (rail && !camera) Row(Modifier.align(Alignment.BottomEnd)
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.End)).padding(SimpleSpace.md),
+                horizontalArrangement = Arrangement.spacedBy(SimpleSpace.sm), verticalAlignment = Alignment.CenterVertically) {
+                if (zoomed && !nothing && state.scene != null) zoomChip()
+                if (locate) locateButton()
+                if (follow) followButton()
+            }
             if (!camera && needsSpot(state)) ChooseSpotHint(onSearch, Modifier.align(Alignment.Center).padding(start = railInset))
             val waiting = if (state.isOnline) onlineWaiting(state, strings) else strings(Str.simple_finding_peaks).takeIf { state.calculating && state.scene == null }
             if (!camera && waiting != null) Surface(Modifier.align(Alignment.Center), shape = CircleShape, color = veil) {
@@ -273,10 +286,9 @@ private fun MainScreen(state: PanoramaState, model: PanoramaViewModel, view: Sim
                         }
                     }
                 }
-                // Online mode's pill, low on the ground so it never covers a name; the camera always looks from where you are.
+                // Online: the place chosen and names on their way, low on the ground so they never cover a name.
                 val onlineControls = @Composable { modifier: Modifier ->
-                    if (state.isOnline) OnlineControls(state, model::goOffline, { model.updatePreferences(state.preferences.copy(onlineRangeKm = it)) }, modifier, color = veil,
-                        onSearch = onSearch.takeIf { !camera }, onLocate = onGps.takeIf { !camera && !state.followingGps }, place = true)
+                    if (state.isOnline) OnlineControls(state, modifier, color = veil, onLocate = onGps.takeIf { !camera })
                 }
                 // One row where the width allows, so it takes as little height as it can.
                 val oneRow = landscape && !rail
@@ -284,7 +296,7 @@ private fun MainScreen(state: PanoramaState, model: PanoramaViewModel, view: Sim
                 if (!rail && (!camera || oneRow)) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(SimpleSpace.sm)) {
                     if (oneRow) onlineControls(Modifier)
                     Spacer(Modifier.weight(1f))
-                    if (!camera && !nothing) zoomChip()
+                    if (!camera && zoomed && !nothing) zoomChip()
                     if (locate) locateButton()
                     if (follow) followButton()
                 }
@@ -296,10 +308,10 @@ private fun MainScreen(state: PanoramaState, model: PanoramaViewModel, view: Sim
                 val problem = onlineProblem(state, strings)
                 val platform = LocalPlatformServices.current
                 // One at a time, over as little of the mountains as possible; the next appears when it closes.
-                when (simpleNotice(state, camera, nothing, problem != null, filterHint != null && looking == null)) {
+                when (simpleNotice(state, camera, nothing && !state.isOnline, problem != null, filterHint != null && looking == null)) {
                     // Messages pass like toasts: up for a few seconds, or until dismissed.
                     SimpleNotice.MESSAGE -> state.message?.let { text ->
-                        LaunchedEffect(text) { kotlinx.coroutines.delay(com.harsh.peakbud.feature.panorama.Toast.MESSAGE_SHOWN_MS); model.clearMessage() }
+                        LaunchedEffect(text) { delay(Toast.MESSAGE_SHOWN_MS); model.clearMessage() }
                         Notice(text, strings(Str.dismiss), model::clearMessage, notice)
                     }
                     SimpleNotice.ONLINE -> problem?.let {
@@ -307,22 +319,16 @@ private fun MainScreen(state: PanoramaState, model: PanoramaViewModel, view: Sim
                     }
                     SimpleNotice.LOCATION -> Notice(strings(Str.peakbud_needs_precise_location_to_line_up_peaks_turn_it_on_in_android_settin), strings(Str.open_settings),
                         platform::openAppSettings, notice, onClose = model::dismissLocationNotice)
-                    // Nothing to show: recommend what to download from here (AreaRecommendation), else offer the list.
-                    SimpleNotice.EMPTY -> recommendationView(state, strings).let { recommended ->
-                        if (recommended != null) Surface(notice.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surface, shadowElevation = 2.dp) {
-                            RecommendationContent(recommended, state, model, onAreas, Modifier.padding(start = SimpleSpace.lg, end = SimpleSpace.lg, top = SimpleSpace.md), onTreks = onTreks, onOnline = model::goOnline)
-                        }
-                        else Notice(strings(if (state.noRegion) Str.simple_no_area_title else Str.simple_outside_area) + "\n" + strings(Str.online_shares), strings(Str.simple_choose_area), onAreas, Modifier.widthIn(max = 640.dp),
-                            secondary = strings(Str.online_open) to model::goOnline, lines = 4)
-                    }
+                    // Nothing to show: look online now, or download first (AreaRecommendation).
+                    SimpleNotice.EMPTY -> EmptyViewCard(recommendationView(state, strings), state, model, onAreas, notice)
                     SimpleNotice.SWITCHED -> state.switchedFrom?.let { from ->
-                        LaunchedEffect(from.key) { kotlinx.coroutines.delay(com.harsh.peakbud.feature.panorama.Toast.UNDO_SHOWN_MS); model.dismissAutoSwitch() }
+                        LaunchedEffect(from.key) { delay(Toast.UNDO_SHOWN_MS); model.dismissAutoSwitch() }
                         Notice(strings(Str.switched_area, state.activePack?.name.orEmpty()), strings(Str.undo), model::undoAutoSwitch, notice, onClose = model::dismissAutoSwitch)
                     }
                     // Mountains beyond the area may be in view from here: offer their terrain and names, as Classic does.
                     SimpleNotice.FARTHER -> state.farOffer?.let { offer ->
-                        Notice(strings(Str.far_offer_title, com.harsh.peakbud.feature.panorama.wholeDistance(offer.reachM, state, strings)) + " · " +
-                            com.harsh.peakbud.feature.panorama.storageSize(offer.downloadBytes, strings),
+                        Notice(strings(Str.far_offer_title, wholeDistance(offer.reachM, state, strings)) + " · " +
+                            storageSize(offer.downloadBytes, strings),
                             strings(Str.extend_view_action), { model.extendView(offer) }, notice, onClose = model::dismissFarOffer)
                     }
                     SimpleNotice.FILTER -> filterHint?.let { hint ->
@@ -336,12 +342,12 @@ private fun MainScreen(state: PanoramaState, model: PanoramaViewModel, view: Sim
 }
 
 private val RailWidth = 80.dp           // Material 3 NavigationRail
-private val TopClearance = 56.dp        // portrait: the settings button
+private val TopClearance = 56.dp        // portrait: one button at the top (settings)
 private val NavBarClearance = 80.dp     // portrait: Material 3 NavigationBar
 
 /** A stock Material 3 snackbar: one line, one action, optionally a second action or a close button. */
 @Composable
-private fun Notice(text: String, action: String, onAction: () -> Unit, modifier: Modifier, secondary: Pair<String, () -> Unit>? = null, onClose: (() -> Unit)? = null, lines: Int = 2) {
+private fun Notice(text: String, action: String, onAction: () -> Unit, modifier: Modifier, secondary: Pair<String, () -> Unit>? = null, onClose: (() -> Unit)? = null) {
     val strings = rememberTrailStrings()
     Snackbar(modifier,
         action = {
@@ -351,21 +357,21 @@ private fun Notice(text: String, action: String, onAction: () -> Unit, modifier:
             }
         },
         dismissAction = onClose?.let { close -> { IconButton(onClick = close) { Icon(painterResource(Res.drawable.ic_close), contentDescription = strings(Str.dismiss)) } } }) {
-        Text(text, maxLines = lines, overflow = TextOverflow.Ellipsis)
+        Text(text, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
 
 /** One peak: name, distance, height and how much higher or lower it is than you, and a way to find it. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PeakSheet(peak: PeakView, state: PanoramaState, view: SimpleView, side: Boolean, onDismiss: () -> Unit, onSkyline: () -> Unit, onCamera: () -> Unit) {
+private fun PeakSheet(peak: PeakView, state: PanoramaState, view: SimpleView, side: Boolean, onDismiss: () -> Unit, onCamera: () -> Unit) {
     if (side) {
         // Landscape: a compact card at the right edge, so the view (and the peak) stays visible beside it.
         PlatformBackHandler(enabled = true, onBack = onDismiss)
         Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(SimpleSpace.md), contentAlignment = Alignment.CenterEnd) {
             Surface(Modifier.width(SidePanelWidth), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surface, shadowElevation = 6.dp) {
                 Box {
-                    PeakDetails(peak, state, view, Modifier.padding(SimpleSpace.lg).padding(end = SimpleSpace.xl), onSkyline, onCamera)
+                    PeakDetails(peak, state, view, Modifier.padding(SimpleSpace.lg).padding(end = SimpleSpace.xl), onCamera)
                     IconButton(onClick = onDismiss, Modifier.align(Alignment.TopEnd)) {
                         Icon(painterResource(Res.drawable.ic_close), contentDescription = rememberTrailStrings()(Str.dismiss), Modifier.size(SimpleSize.iconSmall))
                     }
@@ -375,14 +381,14 @@ private fun PeakSheet(peak: PeakView, state: PanoramaState, view: SimpleView, si
         return
     }
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surface) {
-        PeakDetails(peak, state, view, Modifier.padding(horizontal = SimpleSpace.section).padding(bottom = SimpleSpace.section), onSkyline, onCamera)
+        PeakDetails(peak, state, view, Modifier.padding(horizontal = SimpleSpace.section).padding(bottom = SimpleSpace.section), onCamera)
     }
 }
 
 private val SidePanelWidth = 300.dp
 
 @Composable
-private fun PeakDetails(peak: PeakView, state: PanoramaState, view: SimpleView, modifier: Modifier, onSkyline: () -> Unit, onCamera: () -> Unit) {
+private fun PeakDetails(peak: PeakView, state: PanoramaState, view: SimpleView, modifier: Modifier, onCamera: () -> Unit) {
     val strings = rememberTrailStrings()
     val feet = state.preferences.useFeet
     val summit = peak.peak.publishedHeightM ?: peak.geometryHeightM
@@ -396,8 +402,8 @@ private fun PeakDetails(peak: PeakView, state: PanoramaState, view: SimpleView, 
                     style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Spacer(Modifier.height(SimpleSpace.sm))
-            if (view == SimpleView.CAMERA) Button(onClick = onSkyline, Modifier.fillMaxWidth().heightIn(min = SimpleSize.touchTarget)) { Text(strings(Str.simple_show_on_skyline)) }
-            else Button(onClick = onCamera, Modifier.fillMaxWidth().heightIn(min = SimpleSize.touchTarget)) { Text(strings(Str.find_in_camera)) }
+            // From the camera you are already looking at it.
+            if (view == SimpleView.SKYLINE) Button(onClick = onCamera, Modifier.fillMaxWidth().heightIn(min = SimpleSize.touchTarget)) { Text(strings(Str.find_in_camera)) }
             val platform = LocalPlatformServices.current
             TextButton(onClick = { Telemetry.event("open_in_maps"); platform.openInMaps(peak.peak.point, peak.peak.name) },
                 Modifier.fillMaxWidth().heightIn(min = SimpleSize.touchTarget)) { Text(strings(Str.open_in_maps)) }

@@ -46,20 +46,18 @@ class PanoramaNavigationTest {
     }
     private fun tab(id: StringRes) { compose.onNodeWithContentDescription(id.value).performClick() }
 
-    /** Choose spot, Share and the skyline guide live in Home's ⋮ menu beside the locate and follow-phone buttons. */
-    private fun chooseSpot() {
-        compose.onNodeWithContentDescription(Str.more_view_options.value).performClick()
-        compose.onNodeWithText(Str.choose_spot.value).performClick()
-    }
+    /** Search is in Home's header. */
+    private fun chooseSpot() { compose.onNodeWithContentDescription(Str.online_search_label.value).performClick() }
 
     @Test fun homeIsDefaultAndCameraRemainsAvailable() {
         compose.onNodeWithContentDescription(Str.home.value).assertIsDisplayed()
-        compose.onNodeWithContentDescription(Str.use_my_location_chip.value).assertIsDisplayed()
-        compose.onNodeWithContentDescription(Str.more_view_options.value).assertIsDisplayed()
+        // Already following your location: the way back to it shows only after choosing another spot.
+        compose.onNodeWithContentDescription(Str.use_my_location_chip.value).assertDoesNotExist()
+        compose.onNodeWithContentDescription(Str.enter_full_screen.value).assertIsDisplayed()
         tab(Str.camera)
-        compose.onNodeWithContentDescription("Full screen").assertIsDisplayed()
+        compose.onNodeWithContentDescription(Str.camera_take_photo_mode.value).assertIsDisplayed()
         tab(Str.home)
-        compose.onNodeWithContentDescription(Str.more_view_options.value).assertIsDisplayed()
+        compose.onNodeWithContentDescription(Str.enter_full_screen.value).assertIsDisplayed()
     }
 
     @Test fun regionsOfferAnAreaDownloadBeyondTheCuratedList() {
@@ -77,7 +75,7 @@ class PanoramaNavigationTest {
         compose.onNodeWithText("Choose a spot").assertIsDisplayed()
         compose.onNodeWithContentDescription(Str.back.value).performClick()
         tab(Str.regions)
-        compose.onNodeWithText("Search keywords").assertIsDisplayed()
+        compose.onNodeWithText(Str.search_keywords.value).assertIsDisplayed()
         // Search the current small-area catalogue; broad legacy packs are shown only when installed.
         for (name in listOf("Mussoorie · Lal Tibba", "Parasnath · Shikharji", "Poon Hill · Annapurna")) {
             compose.onNode(hasSetTextAction()).performTextReplacement(name)
@@ -87,7 +85,7 @@ class PanoramaNavigationTest {
         compose.onNodeWithText("Import region ZIP").assertDoesNotExist()
         compose.onNodeWithText("Download from URL").assertDoesNotExist()
         Espresso.pressBack()
-        compose.onNodeWithContentDescription(Str.more_view_options.value).assertIsDisplayed()
+        compose.onNodeWithContentDescription(Str.enter_full_screen.value).assertIsDisplayed()
         compose.onNodeWithContentDescription("Settings").performClick()
         compose.onNodeWithText("Appearance").assertIsDisplayed()
     }

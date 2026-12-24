@@ -1212,7 +1212,7 @@ class PanoramaViewModel(
     private val farSnoozed = mutableMapOf<String, GeoPoint>()
     /**
      * Closing the Home offer: not for this spot (it comes back [FAR_SNOOZE_M] away, or next time the app starts), and
-     * after the third time not again for this area. "See farther" in Home's menu and Extend view distance still work.
+     * after the third time not again for this area. Extend view distance still works.
      */
     fun dismissFarOffer() {
         val offer = mutable.value.farOffer ?: return
@@ -1222,22 +1222,6 @@ class PanoramaViewModel(
         val seen = mutable.value.hintsSeen.orEmpty()
         val times = (1 until FAR_DISMISSALS).count { Hint.farViewClosed(key, it) in seen }
         markHintSeen(if (times + 1 >= FAR_DISMISSALS) Hint.farView(key) else Hint.farViewClosed(key, times + 1))
-    }
-    /**
-     * "See farther" in Home's menu: works out the distant terrain that may be in view from here now, whatever was closed
-     * before, and shows the offer, or says there is nothing more to add.
-     */
-    fun seeFarther() {
-        val input = mutable.value
-        val pack = input.activePack?.takeIf { it.kind == PackKind.AREA } ?: return
-        if (input.isDemo || downloadBusy) return
-        farOfferJob?.cancel()
-        farOfferJob = viewModelScope.launch {
-            val plan = runCatching { planFarView(pack, input.point) }.getOrElse { if (it is CancellationException) throw it; null }
-            if (mutable.value.activePack?.key != pack.key) return@launch
-            farSnoozed.remove(pack.key)
-            mutable.update { if (plan != null) it.copy(farOffer = plan) else it.copy(message = strings(Str.far_view_nothing_more)) }
-        }
     }
     /** "Extend view distance": a separate far-view pack that the active area's view borrows terrain and peaks from. */
     fun extendView(plan: FarViewPlan) {
