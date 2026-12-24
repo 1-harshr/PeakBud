@@ -149,11 +149,7 @@ internal fun SimpleAreas(state: PanoramaState, model: PanoramaViewModel, onBack:
     var trekDialog by remember { mutableStateOf<CatalogRegion?>(null) }
     trekDialog?.let { TrekDialog(it, state, model, onDismiss = { trekDialog = null }) }
     PageScaffold(strings(Str.simple_browse_areas), onBack) {
-        OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(horizontal = SimpleSpace.screen), singleLine = true, shape = CircleShape,
-            placeholder = { Text(strings(Str.search_keywords)) }, leadingIcon = { Icon(painterResource(Res.drawable.ic_search), null) },
-            trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(painterResource(Res.drawable.ic_close), contentDescription = strings(Str.clear_search)) } },
-            colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = MaterialTheme.colorScheme.surface, unfocusedContainerColor = MaterialTheme.colorScheme.surface,
-                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant))
+        ListSearchField(query, { query = it }, strings(Str.search_keywords), Modifier.fillMaxWidth().padding(horizontal = SimpleSpace.screen))
         if (state.importing != null) Box(Modifier.padding(SimpleSpace.screen)) { SettingsGroup { GroupCell { ImportRow(state, model::cancelImport) } } }
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(SimpleSpace.screen)) {
             if (regions.isEmpty()) item { Text(strings(Str.no_hiking_areas_match, query), color = MaterialTheme.colorScheme.onSurfaceVariant) }

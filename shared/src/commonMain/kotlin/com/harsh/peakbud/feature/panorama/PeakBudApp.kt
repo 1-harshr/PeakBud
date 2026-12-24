@@ -961,14 +961,7 @@ private fun Regions(state: PanoramaState, modifier: Modifier, bottomSpace: Dp, o
     Column(modifier, verticalArrangement = Arrangement.spacedBy(TrailSpace.sm)) {
         // Search first; the two ways to get more coverage sit beside it as compact buttons.
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(TrailSpace.sm)) {
-            OutlinedTextField(query, { query = it }, Modifier.weight(1f), singleLine = true, shape = CircleShape,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { keyboard?.hide(); focus.clearFocus() }),
-                placeholder = { Text(strings(Str.search_keywords), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                leadingIcon = { Icon(painterResource(Res.drawable.ic_search), null) },
-                trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(painterResource(Res.drawable.ic_close), contentDescription = strings(Str.clear_search)) } },
-                colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = MaterialTheme.colorScheme.surface, unfocusedContainerColor = MaterialTheme.colorScheme.surface,
-                    unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant))
+            ListSearchField(query, { query = it }, strings(Str.search_keywords), Modifier.weight(1f)) { keyboard?.hide(); focus.clearFocus() }
             FilledTonalIconButton(enabled = state.importing == null, onClick = onFindArea, modifier = Modifier.size(TrailSize.touchTarget)) {
                 Icon(painterResource(Res.drawable.ic_add), contentDescription = strings(Str.download_an_area))
             }
