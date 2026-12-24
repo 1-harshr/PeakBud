@@ -55,6 +55,7 @@ import com.harsh.peakbud.ui.theme.TrailCameraColors
 import com.harsh.peakbud.ui.theme.TrailSpace
 import com.harsh.peakbud.ui.theme.peakLabelTypography
 import com.harsh.peakbud.resources.Res
+import com.harsh.peakbud.resources.ic_image
 import com.harsh.peakbud.resources.ic_logo_mark
 import com.harsh.peakbud.resources.ic_share
 import com.harsh.peakbud.feature.share.ShareBrand
@@ -132,7 +133,7 @@ internal fun composePhoto(frame: ImageBitmap, labels: ImageBitmap?, footer: Pair
  * landscape screen's end edge, the note to the start side, so the shutter never moves.
  */
 @Composable
-fun CameraShutter(capture: PhotoCapture, state: PanoramaState, modifier: Modifier = Modifier, vertical: Boolean = false) {
+fun CameraShutter(capture: PhotoCapture, state: PanoramaState, modifier: Modifier = Modifier, vertical: Boolean = false, onOpenPhoto: (() -> Unit)? = null) {
     val strings = rememberTrailStrings()
     val platform = LocalPlatformServices.current
     val density = LocalDensity.current
@@ -193,9 +194,13 @@ fun CameraShutter(capture: PhotoCapture, state: PanoramaState, modifier: Modifie
         }
     }
     val side = 48.dp
-    // Last photo: tap to share it again. The same-sized slot stays when there is none, so the shutter keeps its place.
+    // Last photo: tap to share it again. Before the first shot, the same slot opens a photo already on the phone to name its peaks.
     val lastPhoto = @Composable {
         Box(Modifier.size(side), contentAlignment = Alignment.Center) {
+            if (capture.last == null && onOpenPhoto != null) Surface(onClick = onOpenPhoto, shape = CircleShape, color = TrailCameraColors.scrim, contentColor = Color.White,
+                modifier = Modifier.size(side)) {
+                Box(contentAlignment = Alignment.Center) { Icon(painterResource(Res.drawable.ic_image), strings(Str.photo_names), Modifier.size(22.dp)) }
+            }
             capture.last?.let { photo ->
                 Image(photo.image, strings(Str.share_photo), Modifier.size(44.dp).clip(RoundedCornerShape(10.dp))
                     .border(2.dp, Color.White, RoundedCornerShape(10.dp)).clickable { share(photo) }, contentScale = ContentScale.Crop)

@@ -316,7 +316,9 @@ private fun coordinatesText(point: GeoPoint, strings: TrailStrings) = strings(St
  * happens: look from there when a downloaded area covers it, otherwise download the area that does.
  */
 @Composable
-internal fun SpotPicker(state: PanoramaState, model: PanoramaViewModel, onDismiss: () -> Unit, onShowPeak: (PeakView) -> Unit, sent: String? = null) {
+internal fun SpotPicker(state: PanoramaState, model: PanoramaViewModel, onDismiss: () -> Unit, onShowPeak: ((PeakView) -> Unit)?,
+                        /** A place or link sent from another app, filled into the search box. */ sent: String? = null,
+                        /** Only asks where: the answer goes here instead of moving Home's viewpoint. */ onPick: ((GeoPoint) -> Unit)? = null) {
     val strings = rememberTrailStrings()
     val scope = rememberCoroutineScope()
     var filled by rememberSaveable(sent) { mutableStateOf(sent) }
@@ -335,7 +337,9 @@ internal fun SpotPicker(state: PanoramaState, model: PanoramaViewModel, onDismis
             resolving = false
         }
     }
-    LocationPicker(strings(Str.choose_a_spot), strings(if (state.isOnline) Str.online_search_subtitle else Str.picker_spot_subtitle),
+    // Where a photo was taken is asked with the photo's words; the search itself follows the mode the app is in.
+    LocationPicker(strings(if (onPick == null) Str.choose_a_spot else Str.photo_where),
+        strings(if (onPick != null) Str.photo_where_detail else if (state.isOnline) Str.online_search_subtitle else Str.picker_spot_subtitle),
         strings(if (state.isOnline) Str.online_search_label else Str.picker_spot_search), state.gpsFix?.point,
         search = { typed, show ->
             linkProblem = null
@@ -368,9 +372,15 @@ internal fun SpotPicker(state: PanoramaState, model: PanoramaViewModel, onDismis
             show(PickerResults(options(SpotSearch.places(model.searchPlaces(q), found.peaks))))
         },
         action = { picked ->
-            if (picked is Picked.ShortLink) PickerAction(linkProblem ?: if (resolving) strings(Str.picker_finding_link) else strings(Str.picker_short_link_detail),
-                strings(Str.picker_find_link), !resolving) { open(picked.link) }
-            else spotAction(picked, state, model, onDismiss)
+            when {
+                picked is Picked.ShortLink -> PickerAction(linkProblem ?: if (resolving) strings(Str.picker_finding_link) else strings(Str.picker_short_link_detail),
+                    strings(Str.picker_find_link), !resolving) { open(picked.link) }
+                onPick == null -> spotAction(picked, state, model, onDismiss)
+                else -> {
+                    val point = when (picked) { is Picked.Spot -> picked.point; is Picked.Area -> picked.hit.pack?.viewpoint; is Picked.ShortLink -> null }
+                    PickerAction(null, strings(Str.photo_use_place), point != null) { point?.let(onPick) }
+                }
+            }
         }, onBack = onDismiss, filled = filled)
 }
 
@@ -390,7 +400,7 @@ private suspend fun searchOnline(q: String, model: PanoramaViewModel, show: (Pic
     }
 }
 
-private fun spotOption(suggestion: SpotSearch.Suggestion, state: PanoramaState, strings: TrailStrings, onShowPeak: (PeakView) -> Unit, onDismiss: () -> Unit): PickerOption =
+private fun spotOption(suggestion: SpotSearch.Suggestion, state: PanoramaState, strings: TrailStrings, onShowPeak: ((PeakView) -> Unit)?, onDismiss: () -> Unit): PickerOption =
     when (suggestion) {
         is SpotSearch.Suggestion.Spot -> {
             val c = suggestion.coordinates
@@ -406,8 +416,8 @@ private fun spotOption(suggestion: SpotSearch.Suggestion, state: PanoramaState, 
             val inView = state.scene?.peaks?.firstOrNull { it.peak.id == hit.peak.id }
                 ?: state.scene?.peaks?.firstOrNull { Geography.distance(it.peak.point, hit.peak.point) <= SAME_SUMMIT_M }
             PickerOption("peak:${hit.peak.id}", Res.drawable.ic_landscape, hit.peak.name, detail, Picked.Spot(hit.peak.point, hit.peak.name, summit = true),
-                trailing = inView?.let { view -> {
-                    TextButton(onClick = { Telemetry.event("spot_search", "kind" to "peak"); onShowPeak(view); onDismiss() },
+                trailing = inView?.takeIf { onShowPeak != null }?.let { view -> {
+                    TextButton(onClick = { Telemetry.event("spot_search", "kind" to "peak"); onShowPeak?.invoke(view); onDismiss() },
                         modifier = Modifier.semantics { contentDescription = strings(Str.spot_show_in_view_description, hit.peak.name) }) {
                         Text(strings(Str.spot_show_in_view))
                     }
@@ -430,7 +440,7 @@ private fun spotOption(suggestion: SpotSearch.Suggestion, state: PanoramaState, 
     }
 
 /** The catalogue areas that cover [point] and aren't on the phone yet; the area you stand in counts as covering. */
-private fun coveringAreas(point: GeoPoint, state: PanoramaState): List<CatalogRegion> =
+internal fun coveringAreas(point: GeoPoint, state: PanoramaState): List<CatalogRegion> =
     runCatching { Vicinity.suggestions(point, state.catalog, limit = state.catalog.size) }.getOrDefault(emptyList())
         .filter { it.distanceM == 0.0 }.map { it.region }.filter { region -> state.packs.none { it.id == region.id } }
 
