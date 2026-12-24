@@ -37,7 +37,7 @@ final class NativePagesPresenter: NSObject, UINavigationControllerDelegate, UIAd
         self.tint = tint
         stack?.overrideUserInterfaceStyle = dark ? .dark : .light
         stack?.view.tintColor = tint
-        open.forEach { $0.state.tint = Color(tint) }
+        open.forEach { $0.state.tint = Color(tint); $0.tintDone() }
     }
 
     private func sync() {
@@ -202,7 +202,13 @@ private final class PageController: UIHostingController<PageView>, UISearchResul
             guard let self else { return }
             bridge?.pageClosed(id: id)
         })
-        if page.done { navigationItem.rightBarButtonItem?.tintColor = navigationController?.view.tintColor }
+        tintDone()
+    }
+
+    /// Done is a white tick on the accent, which is pale in the dark.
+    func tintDone() {
+        guard page.done, let tint = navigationController?.view.tintColor else { return }
+        navigationItem.rightBarButtonItem?.tintColor = tint.underWhite
     }
 
     func show(_ page: NativePage) {
@@ -396,5 +402,17 @@ private struct SliderRow: View {
         }
         .onAppear { step = Double(row.selected) }
         .onChange(of: row.selected) { _, new in step = Double(new) }
+    }
+}
+
+private extension UIColor {
+    /// As much darker as it takes for white on it to be read (a contrast of 4.5).
+    var underWhite: UIColor {
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        guard getRed(&r, green: &g, blue: &b, alpha: &a) else { return self }
+        let linear = { (c: CGFloat) in c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4) }
+        var k: CGFloat = 1
+        while k > 0, 0.2126 * linear(r * k) + 0.7152 * linear(g * k) + 0.0722 * linear(b * k) > 0.183 { k -= 0.05 }
+        return UIColor(red: r * k, green: g * k, blue: b * k, alpha: a)
     }
 }
