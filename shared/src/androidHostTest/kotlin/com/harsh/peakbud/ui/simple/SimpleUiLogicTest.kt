@@ -126,16 +126,13 @@ class SimpleUiLogicTest {
         assertEquals(80f, placed.single().card.left, .01f)
     }
 
-    @Test fun zoomFactorIsTheCameraFieldOfViewOverTheSkylines() {
-        assertEquals(1.0, SimpleZoom.factor(66.0, 66.0), 1e-9)
-        assertEquals(2.0, SimpleZoom.factor(33.0, 66.0), 1e-9)
-        assertEquals(.5, SimpleZoom.factor(132.0, 66.0), 1e-9)
-        assertEquals(66.0, SimpleZoom.fovFor(1.0, 66.0), 1e-9)
-        // Clamped to the skyline's own limits (35°–120°).
-        assertEquals(120.0, SimpleZoom.fovFor(.5, 66.0), 1e-9)
-        assertEquals(35.0, SimpleZoom.fovFor(4.0, 66.0), 1e-9)
-        // Without a camera reading the skyline's default view is 1×.
-        assertEquals(1.0, SimpleZoom.factor(100.0, SimpleZoom.DEFAULT_REFERENCE_FOV), 1e-9)
+    @Test fun zoomIsMeasuredFromTheStartingViewAndShownOnlyAwayFromIt() {
+        assertEquals(1.0, SimpleZoom.factor(SimpleZoom.DEFAULT_FOV), 1e-9)
+        assertEquals(2.0, SimpleZoom.factor(50.0), 1e-9)
+        assertFalse(SimpleZoom.zoomed(SimpleZoom.DEFAULT_FOV))
+        assertFalse(SimpleZoom.zoomed(98.0))  // still reads "1×"
+        assertTrue(SimpleZoom.zoomed(120.0))
+        assertTrue(SimpleZoom.zoomed(50.0))
     }
 
     @Test fun zoomLabelsLookLikeACameraApp() {
@@ -147,19 +144,6 @@ class SimpleUiLogicTest {
         assertEquals("1.9×", SimpleZoom.label(1.9))
         assertEquals("2×", SimpleZoom.label(1.96))
         assertEquals("3×", SimpleZoom.label(2.86))
-    }
-
-    @Test fun tappingTheZoomChipStepsThroughTheReachableStops() {
-        // Reference 100°: 0.5× would be 200°, clamped to 120° (0.83×); 2× is 50°.
-        assertEquals(100.0, SimpleZoom.nextStopFov(120.0, 100.0), 1e-9)   // 0.83× → 1×
-        assertEquals(50.0, SimpleZoom.nextStopFov(100.0, 100.0), 1e-9)    // 1× → 2×
-        assertEquals(50.0, SimpleZoom.nextStopFov(70.0, 100.0), 1e-9)     // 1.4× → next stop up, 2×
-        assertEquals(120.0, SimpleZoom.nextStopFov(50.0, 100.0), 1e-9)    // 2× → wraps to the widest
-        assertEquals(120.0, SimpleZoom.nextStopFov(35.0, 100.0), 1e-9)    // beyond 2× → widest
-        // Reference 66° (a phone camera): 0.5× = 120° is reachable, 2× = 35° (1.89×) is the clamped top stop.
-        assertEquals(66.0, SimpleZoom.nextStopFov(120.0, 66.0), 1e-9)
-        assertEquals(35.0, SimpleZoom.nextStopFov(66.0, 66.0), 1e-9)
-        assertEquals(120.0, SimpleZoom.nextStopFov(35.0, 66.0), 1e-9)
     }
 
     @Test fun labelsWithNoRoomAreDropped() {

@@ -40,11 +40,12 @@ import kotlinx.coroutines.launch
  * the way to Classic, and help/privacy. No credits, data-source notes or advanced controls (those stay in Classic).
  */
 @Composable
-internal fun SimpleSettings(state: PanoramaState, model: PanoramaViewModel, onBack: () -> Unit, onAreas: () -> Unit, onTreks: () -> Unit, onTutorial: () -> Unit) {
+internal fun SimpleSettings(state: PanoramaState, model: PanoramaViewModel, onBack: () -> Unit, onAreas: () -> Unit, onTutorial: () -> Unit) {
     val strings = rememberTrailStrings()
     val prefs = state.preferences
     var delete by remember { mutableStateOf<RegionPack?>(null) }
     var credits by remember { mutableStateOf<String?>(null) }
+    var more by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val cell = state.gpsFix?.point?.let { (it.latitude * 100).toInt() to (it.longitude * 100).toInt() }
     LaunchedEffect(cell, state.catalog.size) { model.planNearby() }
@@ -52,14 +53,32 @@ internal fun SimpleSettings(state: PanoramaState, model: PanoramaViewModel, onBa
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = SimpleSpace.screen).padding(bottom = SimpleSpace.section),
             verticalArrangement = Arrangement.spacedBy(SimpleSpace.sm)) {
             Spacer(Modifier.height(SimpleSpace.xs))
-            Group { OnlineChoice(prefs.onlineMode, { model.updatePreferences(prefs.copy(onlineMode = it)) }, Modifier.padding(SimpleSpace.lg)) }
-            // Areas are for offline use; online mode has nothing to download.
-            if (!prefs.onlineMode) SectionTitle(strings(Str.simple_hiking_areas))
-            if (!prefs.onlineMode) Group {
+            // What changes the view comes first; what people set once is under More.
+            Group {
+                // Which peaks the view labels, by height relative to where you stand.
+                Column(Modifier.padding(SimpleSpace.lg), verticalArrangement = Arrangement.spacedBy(SimpleSpace.sm)) {
+                    Text(strings(Str.simple_peaks_to_show), style = MaterialTheme.typography.bodyLarge)
+                    val filters = com.harsh.peakbud.data.settings.HeightFilter.entries
+                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                        filters.forEachIndexed { index, value ->
+                            SegmentedButton(selected = prefs.heightFilter == value, onClick = { model.updatePreferences(prefs.copy(heightFilter = value)) },
+                                shape = SegmentedButtonDefaults.itemShape(index, filters.size), icon = {}) {
+                                Text(filterLabel(value, prefs.useFeet, strings), style = MaterialTheme.typography.labelMedium, maxLines = 2,
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                            }
+                        }
+                    }
+                }
+                Divider()
+                OnlineChoice(state, { model.updatePreferences(prefs.copy(onlineMode = it)) }) { model.updatePreferences(prefs.copy(onlineRangeKm = it)) }
+            }
+
+            // Also while online: areas are what to take where there is no signal.
+            SectionTitle(strings(Str.simple_hiking_areas))
+            Group {
                 state.importing?.let { ImportRow(it, model::cancelImport); Divider() }
-                // What to download from here first (AreaRecommendation): the area you're in, the area around you, or the nearest.
-                recommendationView(state, strings)?.let {
-                    RecommendationContent(it, state, model, onAreas, Modifier.padding(start = SimpleSpace.lg, end = SimpleSpace.lg, top = SimpleSpace.md))
+                recommendationView(state, strings)?.takeUnless { it.flat }?.let {
+                    RecommendedAreaRow(it, state, model, Modifier.padding(horizontal = SimpleSpace.lg, vertical = SimpleSpace.md))
                     Divider()
                 }
                 state.packs.filter { it.kind == PackKind.AREA }.forEach { pack ->
@@ -77,8 +96,6 @@ internal fun SimpleSettings(state: PanoramaState, model: PanoramaViewModel, onBa
                     }
                     Divider()
                 }
-                LinkRow(strings(Str.trek_plan), strings(Str.trek_plan_detail), onClick = onTreks)
-                Divider()
                 LinkRow(strings(Str.simple_browse_areas), onClick = onAreas)
             }
 
@@ -96,27 +113,7 @@ internal fun SimpleSettings(state: PanoramaState, model: PanoramaViewModel, onBa
                     }
                 }
                 Divider()
-                // Which peaks the view labels, by height relative to where you stand.
-                Column(Modifier.padding(SimpleSpace.lg), verticalArrangement = Arrangement.spacedBy(SimpleSpace.sm)) {
-                    Text(strings(Str.simple_peaks_to_show), style = MaterialTheme.typography.bodyLarge)
-                    val filters = com.harsh.peakbud.data.settings.HeightFilter.entries
-                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                        filters.forEachIndexed { index, value ->
-                            SegmentedButton(selected = prefs.heightFilter == value, onClick = { model.updatePreferences(prefs.copy(heightFilter = value)) },
-                                shape = SegmentedButtonDefaults.itemShape(index, filters.size), icon = {}) {
-                                Text(filterLabel(value, prefs.useFeet, strings), style = MaterialTheme.typography.labelMedium, maxLines = 2,
-                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                            }
-                        }
-                    }
-                }
-                Divider()
                 SwitchRow(strings(Str.feet_and_miles), null, prefs.useFeet) { model.updatePreferences(prefs.copy(useFeet = it)) }
-                SwitchRow(strings(Str.true_heights), strings(Str.true_heights_detail), prefs.trueScale) { model.updatePreferences(prefs.copy(trueScale = it)) }
-            }
-
-            Group {
-                LinkRow(strings(Str.simple_switch_to_classic), strings(Str.simple_switch_to_classic_detail)) { model.updatePreferences(prefs.copy(simpleMode = false)) }
             }
 
             SectionTitle(strings(Str.simple_help_privacy))
@@ -128,15 +125,22 @@ internal fun SimpleSettings(state: PanoramaState, model: PanoramaViewModel, onBa
                 }
             }
 
-            // Licences ask for credit; it lives here, never on the main view.
-            SectionTitle(strings(Str.about))
+            Spacer(Modifier.height(SimpleSpace.sm))
             Group {
-                LinkRow(strings(Str.map_credits)) {
-                    scope.launch {
-                        credits = runCatching {
-                            // Each downloaded area's own credits; the general map credit when nothing is downloaded yet.
-                            state.packs.map { pack -> pack.name + "\n" + model.attribution(pack).trim() }.ifEmpty { listOf(strings(Str.map_attribution)) }.joinToString("\n\n")
-                        }.getOrDefault(strings(Str.credits_couldn_t_be_loaded))
+                if (!more) LinkRow(strings(Str.simple_more), icon = Res.drawable.ic_expand_more) { more = true }
+                else {
+                    SwitchRow(strings(Str.true_heights), strings(Str.true_heights_detail), prefs.trueScale) { model.updatePreferences(prefs.copy(trueScale = it)) }
+                    Divider()
+                    LinkRow(strings(Str.simple_switch_to_classic), strings(Str.simple_switch_to_classic_detail)) { model.updatePreferences(prefs.copy(simpleMode = false)) }
+                    Divider()
+                    // Licences ask for credit; it lives here, never on the main view.
+                    LinkRow(strings(Str.map_credits)) {
+                        scope.launch {
+                            credits = runCatching {
+                                // Each downloaded area's own credits; the general map credit when nothing is downloaded yet.
+                                state.packs.map { pack -> pack.name + "\n" + model.attribution(pack).trim() }.ifEmpty { listOf(strings(Str.map_attribution)) }.joinToString("\n\n")
+                            }.getOrDefault(strings(Str.credits_couldn_t_be_loaded))
+                        }
                     }
                 }
             }
@@ -156,22 +160,22 @@ internal fun SimpleSettings(state: PanoramaState, model: PanoramaViewModel, onBa
     }
 }
 
-/** Browse the catalogue: search, closest first, one action per row. With [treks], only treks ("Plan a trek"); otherwise only areas. */
+/** Browse the catalogue: search, closest first, one action per row. Areas and treks together; a trek opens its own dialog. */
 @Composable
-internal fun SimpleAreas(state: PanoramaState, model: PanoramaViewModel, onBack: () -> Unit, onUsed: () -> Unit, treks: Boolean = false) {
+internal fun SimpleAreas(state: PanoramaState, model: PanoramaViewModel, onBack: () -> Unit, onUsed: () -> Unit) {
     val strings = rememberTrailStrings()
     var query by rememberSaveable { mutableStateOf("") }
     val words = query.trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
     val here = state.gpsFix?.point
     val regions = remember(state.catalog, state.packs, query, here) {
-        val listed = state.catalog.filter { r -> (r.trek != null) == treks && (r.offered || installed(state, r) != null) &&
+        val listed = state.catalog.filter { r -> (r.offered || installed(state, r) != null) &&
             words.all { w -> listOfNotNull(r.name, r.country, r.description, r.trek?.area).any { it.lowercase().contains(w) } } }
         val distances = here?.let { p -> Vicinity.suggestions(p, listed, listed.size).associate { it.region.id to it.distanceM } }.orEmpty()
-        if (distances.isEmpty()) listed else listed.sortedBy { distances[it.id] ?: Double.MAX_VALUE }
+        if (distances.isEmpty()) listed else listed.sortedWith(compareBy({ distances[it.id] ?: Double.MAX_VALUE }, { it.trek != null }))
     }
     var trekDialog by remember { mutableStateOf<CatalogRegion?>(null) }
     trekDialog?.let { TrekDialog(it, state, model, onDismiss = { trekDialog = null }) }
-    PageScaffold(strings(if (treks) Str.trek_plan else Str.simple_browse_areas), onBack) {
+    PageScaffold(strings(Str.simple_browse_areas), onBack) {
         OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(horizontal = SimpleSpace.screen), singleLine = true, shape = CircleShape,
             placeholder = { Text(strings(Str.search_keywords)) }, leadingIcon = { Icon(painterResource(Res.drawable.ic_search), null) },
             trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(painterResource(Res.drawable.ic_close), contentDescription = strings(Str.clear_search)) } },
@@ -179,7 +183,7 @@ internal fun SimpleAreas(state: PanoramaState, model: PanoramaViewModel, onBack:
                 unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant))
         state.importing?.let { Box(Modifier.padding(SimpleSpace.screen)) { Group { ImportRow(it, model::cancelImport) } } }
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(SimpleSpace.screen)) {
-            if (regions.isEmpty()) item { Text(strings(if (treks) Str.no_treks_match else Str.no_hiking_areas_match, query), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            if (regions.isEmpty()) item { Text(strings(Str.no_hiking_areas_match, query), color = MaterialTheme.colorScheme.onSurfaceVariant) }
             items(regions, key = { it.id }) { region ->
                 val pack = installed(state, region)
                 val downloading = state.downloadingRegionId == region.id
@@ -230,14 +234,14 @@ private fun Group(content: @Composable ColumnScope.() -> Unit) {
 private fun Divider() = HorizontalDivider(Modifier.padding(start = SimpleSpace.lg), thickness = SimpleSize.divider, color = MaterialTheme.colorScheme.outlineVariant)
 
 @Composable
-private fun LinkRow(title: String, detail: String? = null, onClick: () -> Unit) {
+private fun LinkRow(title: String, detail: String? = null, icon: org.jetbrains.compose.resources.DrawableResource = Res.drawable.ic_chevron_right, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 56.dp).padding(horizontal = SimpleSpace.lg, vertical = SimpleSpace.md),
         verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
             detail?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
-        Icon(painterResource(Res.drawable.ic_chevron_right), null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Icon(painterResource(icon), null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

@@ -24,6 +24,15 @@ class VicinityTest {
         assertEquals("zermatt", zermatt.region.id)
     }
 
+    /** A trek's wide terrain also covers Mussoorie, but someone standing at Lal Tibba is not on the Kedarkantha trek. */
+    @Test fun anAreaComesBeforeATrekThatMerelyCoversTheSpot() {
+        val lalTibba = GeoPoint(30.4598, 78.0866)
+        val here = Vicinity.suggestions(lalTibba, catalog, 10).filter { it.distanceM == 0.0 }
+        assertTrue("treks cover it too", here.any { it.region.trek != null })
+        assertNull(here.first().region.trek)
+        assertTrue(here.first().region.name, here.first().region.name.contains("Mussoorie"))
+    }
+
     @Test fun aroundMePackUsesOnlyPinnedTilesAndIsFarSmallerThanTheStatePack() {
         val dhanaulti = GeoPoint(30.4235, 78.2463)
         val plan = Vicinity.plan(dhanaulti, catalog, ::read)!!

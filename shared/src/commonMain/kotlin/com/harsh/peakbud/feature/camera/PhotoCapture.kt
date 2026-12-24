@@ -149,7 +149,7 @@ fun CameraShutter(capture: PhotoCapture, state: PanoramaState, modifier: Modifie
         Telemetry.event("photo_shared")
         scope.launch { runCatching { platform.sharePhoto(photo.image, photo.caption) }.onFailure { Telemetry.error("share photo", it) } }
     }
-    fun shoot(shareNow: Boolean) {
+    fun shoot() {
         val grab = capture.grabFrame ?: return
         if (capture.busy) return
         capture.busy = true
@@ -161,12 +161,11 @@ fun CameraShutter(capture: PhotoCapture, state: PanoramaState, modifier: Modifie
                 val now = currentTimeMillis()
                 val footer = photoFooter(state, strings, strings(Str.photo_when, platform.formatDate(now), platform.formatTime(now)))
                 val photo = composePhoto(frame, labels, footer, brand, type.text, density)
-                val saved = !shareNow && runCatching { platform.savePhoto(photo) }.onFailure { Telemetry.error("save photo", it) }.getOrDefault(false)
+                val saved = runCatching { platform.savePhoto(photo) }.onFailure { Telemetry.error("save photo", it) }.getOrDefault(false)
                 val taken = PhotoCapture.Photo(photo, saved, listOf(strings(Str.app_name), footer.first).joinToString(" · "))
                 capture.last = taken
-                Telemetry.event("photo_taken", "saved" to saved.toString(), "labels" to (labels != null).toString(), "share" to shareNow.toString())
-                if (shareNow) share(taken)
-                else { note = strings(if (saved) Str.photo_saved else Str.photo_not_saved); offerShare = true }
+                Telemetry.event("photo_taken", "saved" to saved.toString(), "labels" to (labels != null).toString())
+                note = strings(if (saved) Str.photo_saved else Str.photo_not_saved); offerShare = true
             } catch (error: Exception) {
                 Telemetry.error("take photo", error)
                 note = strings(Str.photo_failed); offerShare = false
@@ -208,22 +207,16 @@ fun CameraShutter(capture: PhotoCapture, state: PanoramaState, modifier: Modifie
         }
     }
     val ready = capture.ready && !capture.busy
-    val shareShot = @Composable {
-        Surface(onClick = { shoot(shareNow = true) }, enabled = ready, shape = CircleShape, color = TrailCameraColors.scrim,
-            contentColor = Color.White.copy(alpha = if (ready) 1f else .4f), modifier = Modifier.size(side)) {
-            Box(contentAlignment = Alignment.Center) { Icon(painterResource(Res.drawable.ic_share), strings(Str.take_and_share), Modifier.size(22.dp)) }
-        }
-    }
-    val shutter = @Composable { ShutterButton(enabled = ready, label = strings(Str.take_photo)) { shoot(shareNow = false) } }
+    val shutter = @Composable { ShutterButton(enabled = ready, label = strings(Str.take_photo)) { shoot() } }
     if (vertical) Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(TrailSpace.sm)) {
         noteChip()
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(TrailSpace.xl)) {
-            shareShot(); shutter(); lastPhoto()
+            Spacer(Modifier.size(side)); shutter(); lastPhoto()
         }
     } else Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(TrailSpace.sm)) {
         noteChip()
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(TrailSpace.xl)) {
-            lastPhoto(); shutter(); shareShot()
+            lastPhoto(); shutter(); Spacer(Modifier.size(side))
         }
     }
 }
