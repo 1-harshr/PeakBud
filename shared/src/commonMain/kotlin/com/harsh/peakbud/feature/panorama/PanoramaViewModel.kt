@@ -236,6 +236,11 @@ class PanoramaViewModel(
                     }
                     if (restore != null) openArea(restore, follow = mutable.value.followingGps)
                     else if (previous.phoneHeightM != value.phoneHeightM || previous.demoMode != value.demoMode || previous.onlineMode != value.onlineMode) recalculate()
+                    // A new view distance online: the view on screen stays while the new one loads.
+                    else if (previous.onlineRangeKm != value.onlineRangeKm && mutable.value.let { it.initialized && it.isOnline }) {
+                        calculation?.cancel()
+                        recalculateOnline(mutable.value, keepScene = true)
+                    }
                 }
         }
         viewModelScope.launch {
@@ -295,7 +300,8 @@ class PanoramaViewModel(
             while (true) try {
                 online.load(input.point, input.preferences.phoneHeightM, input.groundOverrideM,
                     progress = { value -> viewModelScope.launch { if (load.isActive) mutable.update { it.copy(onlineProgress = value) } } },
-                    naming = { value -> lastNames = value; viewModelScope.launch { if (load.isActive) mutable.update { it.copy(onlineNames = value) } } }) { stage ->
+                    naming = { value -> lastNames = value; viewModelScope.launch { if (load.isActive) mutable.update { it.copy(onlineNames = value) } } },
+                    maxM = input.preferences.onlineRangeKm.takeIf { it > 0 }?.let { it * 1_000.0 } ?: Double.POSITIVE_INFINITY) { stage ->
                     val context = currentCoroutineContext()
                     val observer = Observer(input.point, stage.groundM, input.preferences.phoneHeightM, stage.terrain.datum,
                         if (input.followingGps) gpsAccuracyM else 0.0, 10.0)

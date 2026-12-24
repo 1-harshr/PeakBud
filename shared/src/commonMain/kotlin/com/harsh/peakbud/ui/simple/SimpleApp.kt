@@ -237,7 +237,7 @@ private fun MainScreen(state: PanoramaState, model: PanoramaViewModel, view: Sim
             if (rail && !camera && !nothing && state.scene != null) Box(Modifier.align(Alignment.BottomEnd)
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.End)).padding(SimpleSpace.md)) { zoomChip() }
             // Online mode's pill, below the compass letters at the top; the camera always looks from where you are.
-            if (state.isOnline) OnlineControls(state, model::goOffline, Modifier.align(Alignment.TopStart)
+            if (state.isOnline) OnlineControls(state, model::goOffline, { model.updatePreferences(state.preferences.copy(onlineRangeKm = it)) }, Modifier.align(Alignment.TopStart)
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(if (rail) WindowInsetsSides.Top + WindowInsetsSides.End else WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
                 .padding(start = railInset + SimpleSpace.md, top = OnlinePillTop, end = if (rail) SimpleSpace.md else SettingsClearance), color = veil,
                 onSearch = onSearch.takeIf { !camera }, onLocate = onGps.takeIf { !camera && !state.followingGps })

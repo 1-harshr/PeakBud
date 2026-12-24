@@ -2,6 +2,7 @@ package com.harsh.peakbud.core.projection
 
 import com.harsh.peakbud.core.geo.Geography
 import com.harsh.peakbud.core.model.PeakView
+import com.harsh.peakbud.core.model.Visibility
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.ln
@@ -47,6 +48,19 @@ object CompassDial {
      */
     fun aroundYou(peaks: List<PeakView>, focusedId: String?): List<PeakView> =
         peaks.filter { it.distanceM >= UNDERFOOT_M || it.peak.id == focusedId }
+
+    /**
+     * The peaks around you that a closer ridge hides, tallest first, at most [limit]: the dial draws them too, marked
+     * apart, after every peak in view. The [focusedId] peak is not repeated here (it already leads the peaks in view).
+     * Some mountains are listed twice (two points, one name and height): each is shown once, and not at all as hidden
+     * when its other point is in view.
+     */
+    fun hiddenAround(peaks: List<PeakView>, focusedId: String?, limit: Int): List<PeakView> {
+        fun same(view: PeakView) = view.peak.name to view.peak.publishedHeightM
+        val shown = peaks.filter { it.visibility != Visibility.OCCLUDED || it.peak.id == focusedId }.mapTo(HashSet(), ::same)
+        return aroundYou(peaks.filter { it.visibility == Visibility.OCCLUDED && it.elevationDeg != null && same(it) !in shown }, null)
+            .inLabelPriority().distinctBy(::same).take(limit)
+    }
 
     /** Round distances for the faint rings: up to three, inside [reachM] and not crowding the centre or the rim. */
     fun rings(reachM: Double): List<Double> {

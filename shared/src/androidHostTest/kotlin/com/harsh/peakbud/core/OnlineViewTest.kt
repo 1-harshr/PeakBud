@@ -4,6 +4,7 @@ import com.harsh.peakbud.core.geo.Geography
 import com.harsh.peakbud.core.model.*
 import com.harsh.peakbud.core.terrain.TerrainEngine
 import com.harsh.peakbud.data.online.*
+import com.harsh.peakbud.data.settings.ONLINE_RANGES_KM
 import com.harsh.peakbud.data.regions.ViewReach
 import com.harsh.peakbud.data.terrain.Relief
 import com.harsh.peakbud.data.terrain.Terrarium
@@ -140,6 +141,23 @@ class OnlineViewTest {
             fail("expected the online view to be unavailable")
         } catch (_: OnlineUnavailableException) { }
         cache.deleteRecursively()
+    }
+
+    @Test fun aChosenViewDistanceShortensTheViewAndItsDownloads(): Unit = runBlocking {
+        val spot = GeoPoint(27.9956, 86.8285)  // Kala Patthar, which sees far past any of the choices
+        val whole = VisibleGround()
+        val far = reachFrom(spot, 5_645.0, relief, whole)
+        val near = VisibleGround()
+        val short = reachFrom(spot, 5_645.0, relief, near, maxM = 50_000.0)
+        assertTrue(far.reachM > 100_000.0)
+        assertTrue(short.reachM <= 50_000.0)
+        near.forEach { _, _, distance -> assertTrue(distance <= 50_000.0) }
+        val wide = OnlinePlan.plan(spot, far, whole)
+        val tight = OnlinePlan.plan(spot, short, near)
+        assertEquals(50_000.0, tight.radiusM, 1_000.0)
+        assertTrue(tight.all.size < wide.all.size)
+        assertNull("nothing past the near names to ask for", FarNames.of(near))
+        assertTrue(ONLINE_RANGES_KM.dropLast(1).all { it * 1_000.0 >= OnlineDetail.NEAR_M })
     }
 
     @Test fun tracingTheViewInPartsFindsTheSameGround(): Unit = runBlocking {

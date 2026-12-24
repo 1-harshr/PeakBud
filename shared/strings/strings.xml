@@ -139,6 +139,10 @@
     <string name="online_with_place">Online · %1$s</string>
     <string name="online_with_names_loading">Online · Loading names…</string>
     <string name="online_leave">Go offline</string>
+    <string name="online_range_title">View distance</string>
+    <string name="online_range_max">Max</string>
+    <string name="online_range_max_long">As far as you can see</string>
+    <string name="online_range_description">View distance: %1$s</string>
     <string name="online_loading">Loading mountains…</string>
     <string name="online_finding_you">Finding your location…</string>
     <string name="online_names_missing">Couldn\'t load peak names.</string>
