@@ -31,6 +31,7 @@ import org.jetbrains.compose.resources.painterResource
 internal actual object TabSize {
     actual val rail = TrailSize.tabWidth + TrailSpace.lg
     actual val bar = TrailSize.bottomBarClearance
+    actual val basicRail = 80.dp
     actual val basicBar = 80.dp
 }
 

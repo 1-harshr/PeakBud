@@ -188,7 +188,7 @@ private fun MainScreen(state: PanoramaState, model: PanoramaViewModel, view: Sim
     val rail = landscape && nativeBar == null
     // Space the bottom bar covers above the safe area (the Material bar, or the system tab bar on iOS).
     val barClearance = nativeBar?.let { (it - safe.calculateBottomPadding()).coerceAtLeast(0.dp) } ?: TabSize.basicBar
-    val railInset = if (rail) safe.calculateLeftPadding(androidx.compose.ui.unit.LayoutDirection.Ltr) + RailWidth else 0.dp
+    val railInset = if (rail) safe.calculateLeftPadding(androidx.compose.ui.unit.LayoutDirection.Ltr) + TabSize.basicRail else 0.dp
     val photos = com.harsh.peakbud.feature.camera.rememberPhotoCapture()
     Box(Modifier.fillMaxSize().background(if (camera) Color.Black else scheme.background)) {
         // The view is the screen: mountains edge to edge; the navigation floats over it, translucent.
@@ -342,7 +342,6 @@ private fun MainScreen(state: PanoramaState, model: PanoramaViewModel, view: Sim
     }
 }
 
-private val RailWidth = 80.dp           // Material 3 NavigationRail
 private val TopClearance = 56.dp        // portrait: one button at the top (settings)
 
 /** A stock Material 3 snackbar: one line, one action, optionally a second action or a close button. */

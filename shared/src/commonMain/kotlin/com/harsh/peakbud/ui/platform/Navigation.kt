@@ -11,6 +11,8 @@ internal expect object TabSize {
     val rail: Dp
     /** Height of Classic's bar in portrait. */
     val bar: Dp
+    /** Width of Basic's rail in landscape. */
+    val basicRail: Dp
     /** Height of Basic's bar in portrait. */
     val basicBar: Dp
 }
