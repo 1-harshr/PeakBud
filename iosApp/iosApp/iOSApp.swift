@@ -109,6 +109,7 @@ final class TabBarHostController: UIViewController, UITabBarDelegate, NativeTabB
             symbols = wanted
             tabBar.setItems(tabs.enumerated().map { index, tab in
                 let item = UITabBarItem(title: tab.title, image: UIImage(systemName: tab.symbol), tag: index)
+                item.selectedImage = UIImage(systemName: tab.symbol + ".fill")
                 item.accessibilityIdentifier = "tab_\(index)"
                 return item
             }, animated: false)
