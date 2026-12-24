@@ -53,12 +53,13 @@ object CompassDial {
      * The peaks around you that a closer ridge hides, tallest first, at most [limit]: the dial draws them too, marked
      * apart, after every peak in view. The [focusedId] peak is not repeated here (it already leads the peaks in view).
      * Some mountains are listed twice (two points, one name and height): each is shown once, and not at all as hidden
-     * when its other point is in view.
+     * when its other point is in view. Nothing farther than [withinM] is shown: a hidden giant hundreds of kilometres off
+     * would squeeze everything the view is about into the centre.
      */
-    fun hiddenAround(peaks: List<PeakView>, focusedId: String?, limit: Int): List<PeakView> {
+    fun hiddenAround(peaks: List<PeakView>, focusedId: String?, limit: Int, withinM: Double = Double.POSITIVE_INFINITY): List<PeakView> {
         fun same(view: PeakView) = view.peak.name to view.peak.publishedHeightM
         val shown = peaks.filter { it.visibility != Visibility.OCCLUDED || it.peak.id == focusedId }.mapTo(HashSet(), ::same)
-        return aroundYou(peaks.filter { it.visibility == Visibility.OCCLUDED && it.elevationDeg != null && same(it) !in shown }, null)
+        return aroundYou(peaks.filter { it.visibility == Visibility.OCCLUDED && it.elevationDeg != null && it.distanceM <= withinM && same(it) !in shown }, null)
             .inLabelPriority().distinctBy(::same).take(limit)
     }
 
