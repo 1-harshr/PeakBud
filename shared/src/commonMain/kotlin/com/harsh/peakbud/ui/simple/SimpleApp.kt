@@ -1,5 +1,7 @@
 package com.harsh.peakbud.ui.simple
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -25,6 +27,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.harsh.peakbud.platform.LocalNativeTabBar
+import com.harsh.peakbud.platform.LocalNativeUi
 import com.harsh.peakbud.data.online.OnlineView
 import com.harsh.peakbud.core.geo.Geography
 import com.harsh.peakbud.core.model.PeakView
@@ -393,10 +397,13 @@ private fun PeakSheet(peak: PeakView, state: PanoramaState, view: SimpleView, si
         // Landscape: a compact card at the right edge, so the view (and the peak) stays visible beside it.
         PlatformBackHandler(enabled = true, onBack = onDismiss)
         NativeCover()
-        Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(SimpleSpace.md), contentAlignment = Alignment.CenterEnd) {
+        // Above the system tab bar (iOS), scrolling when larger text needs more height.
+        val bar = LocalNativeTabBar.current?.height ?: 0.dp
+        Box(Modifier.fillMaxSize().padding(bottom = (bar - WindowInsets.safeDrawing.asPaddingValues().calculateBottomPadding()).coerceAtLeast(0.dp))
+            .windowInsetsPadding(WindowInsets.safeDrawing).padding(SimpleSpace.md), contentAlignment = Alignment.CenterEnd) {
             Surface(Modifier.width(SidePanelWidth), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surface, shadowElevation = 6.dp) {
                 Box {
-                    PeakDetails(peak, state, view, Modifier.padding(SimpleSpace.lg).padding(end = SimpleSpace.xl), onCamera)
+                    PeakDetails(peak, state, view, Modifier.verticalScroll(rememberScrollState()).padding(SimpleSpace.lg).padding(end = SimpleSpace.xl), onCamera)
                     IconButton(onClick = onDismiss, Modifier.align(Alignment.TopEnd)) {
                         Icon(painterResource(Res.drawable.ic_close), contentDescription = rememberTrailStrings()(Str.dismiss), Modifier.size(SimpleSize.iconSmall))
                     }
