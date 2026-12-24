@@ -13,6 +13,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -80,15 +81,15 @@ internal actual fun SettingsPage(title: String, onBack: () -> Unit, content: @Co
 internal actual fun PeakPanel(title: String, actions: List<PanelAction>, onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     if (LocalWindowInfo.current.containerSize.let { it.width <= it.height }) {
         ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surface) {
-            PeakPanelContent(title, actions, Modifier.padding(horizontal = TrailSpace.xl).padding(bottom = TrailSpace.xl), Modifier, content)
+            PeakPanelContent(title, actions, Modifier.padding(horizontal = TrailSpace.xl).padding(bottom = TrailSpace.xl), Modifier, sideBySide = false, content)
         }
         return
     }
     PlatformBackHandler(enabled = true, onBack = onDismiss)
     Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(TrailSpace.md), contentAlignment = Alignment.CenterEnd) {
-        Surface(Modifier.width(320.dp), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surface, shadowElevation = 6.dp) {
+        Surface(Modifier.width(360.dp), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surface, shadowElevation = 6.dp) {
             Box {
-                PeakPanelContent(title, actions, Modifier.padding(TrailSpace.lg), Modifier.padding(end = 40.dp), content)
+                PeakPanelContent(title, actions, Modifier.padding(TrailSpace.lg), Modifier.padding(end = 40.dp), sideBySide = LocalDensity.current.fontScale <= 1.3f, content)
                 IconButton(onClick = onDismiss, shapes = IconButtonDefaults.shapes(), modifier = Modifier.align(Alignment.TopEnd).padding(TrailSpace.xs)) {
                     Icon(painterResource(Res.drawable.ic_close), contentDescription = rememberTrailStrings()(Str.dismiss))
                 }
@@ -98,13 +99,24 @@ internal actual fun PeakPanel(title: String, actions: List<PanelAction>, onDismi
 }
 
 @Composable
-private fun PeakPanelContent(title: String, actions: List<PanelAction>, modifier: Modifier, titleModifier: Modifier, content: @Composable ColumnScope.() -> Unit) =
+private fun PeakPanelContent(title: String, actions: List<PanelAction>, modifier: Modifier, titleModifier: Modifier, sideBySide: Boolean, content: @Composable ColumnScope.() -> Unit) {
+    val scroll = rememberScrollState()
+    // Details that unfold below what fits are scrolled into view.
+    var fits by remember { mutableIntStateOf(Int.MAX_VALUE) }
+    LaunchedEffect(scroll.maxValue) {
+        if (scroll.maxValue > fits) scroll.animateScrollTo(scroll.maxValue)
+        else if (scroll.maxValue < Int.MAX_VALUE) fits = scroll.maxValue
+    }
     Column(modifier.fillMaxWidth(), Arrangement.spacedBy(TrailSpace.sm)) {
         Text(title, titleModifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
-        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), Arrangement.spacedBy(TrailSpace.sm), content = content)
+        Column(Modifier.weight(1f, fill = false).verticalScroll(scroll), Arrangement.spacedBy(TrailSpace.sm), content = content)
         Spacer(Modifier.height(TrailSpace.xs))
-        actions.asReversed().forEachIndexed { i, action ->
-            if (i == 0) Button(onClick = action.onClick, shapes = ButtonDefaults.shapes(), modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(action.label) }
-            else FilledTonalButton(onClick = action.onClick, shapes = ButtonDefaults.shapes(), modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(action.label) }
-        }
+        if (sideBySide) Row(horizontalArrangement = Arrangement.spacedBy(TrailSpace.sm)) { actions.forEach { ActionButton(it, main = it === actions.last(), Modifier.weight(1f)) } }
+        else actions.asReversed().forEach { ActionButton(it, main = it === actions.last(), Modifier.fillMaxWidth()) }
     }
+}
+
+@Composable
+private fun ActionButton(action: PanelAction, main: Boolean, modifier: Modifier) =
+    if (main) Button(onClick = action.onClick, shapes = ButtonDefaults.shapes(), modifier = modifier.heightIn(min = 48.dp), contentPadding = PaddingValues(horizontal = TrailSpace.md)) { Text(action.label) }
+    else FilledTonalButton(onClick = action.onClick, shapes = ButtonDefaults.shapes(), modifier = modifier.heightIn(min = 48.dp), contentPadding = PaddingValues(horizontal = TrailSpace.md)) { Text(action.label) }
