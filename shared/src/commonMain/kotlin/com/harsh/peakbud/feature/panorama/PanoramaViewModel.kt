@@ -149,8 +149,8 @@ private object RunningDownloads { var count = 0 }
 
 /** How long online mode waits before trying again after finding no connection. */
 private const val ONLINE_RETRY_MS = 15_000L
-/** Waits before asking for missing peak names again. */
-private val NAME_RETRIES_MS = listOf(20_000L, 60_000L, 180_000L)
+/** Waits before asking for missing peak names or terrain again. */
+private val MISSING_RETRIES_MS = listOf(20_000L, 60_000L, 180_000L)
 
 private class SpotException(val problem: SpotProblem) : IllegalArgumentException(problem.name)
 
@@ -314,8 +314,11 @@ class PanoramaViewModel(
         }
     }
 
-    /** The view in online mode: each stage of [OnlineView.load] is worked out and shown, replacing the coarser one before. */
-    private fun recalculateOnline(input: PanoramaState, keepScene: Boolean = false) {
+    /**
+     * The view in online mode: each stage of [OnlineView.load] is worked out and shown, replacing the coarser one before.
+     * [again]: only what was missing from the view on screen is asked for.
+     */
+    private fun recalculateOnline(input: PanoramaState, keepScene: Boolean = false, again: Boolean = false) {
         // No spot yet (the state starts at the demo viewpoint): wait for a fix or a chosen spot rather than load Nepal.
         if (input.point == DemoTerrain.VIEWPOINT) {
             mutable.update { it.copy(calculating = false, scene = null, message = null, spotProblem = null, viewTiles = emptySet(), viewRangeM = null, onlineProgress = null,
@@ -326,26 +329,25 @@ class PanoramaViewModel(
             mutable.update { it.copy(calculating = true, scene = it.scene.takeIf { keepScene }, message = null, spotProblem = null, viewTiles = emptySet(),
                 viewRangeM = it.viewRangeM.takeIf { keepScene }, onlineProgress = null, onlineNames = null, onlineUnreachable = false) }
             val load = currentCoroutineContext()
-            var lastNames: OnlineView.Names? = null
-            var nameRetries = 0
+            var retries = 0
             while (true) try {
-                online.load(input.point, input.preferences.phoneHeightM, input.groundOverrideM,
+                val complete = online.load(input.point, input.preferences.phoneHeightM, input.groundOverrideM,
                     progress = { value -> viewModelScope.launch { if (load.isActive) mutable.update { it.copy(onlineProgress = value) } } },
-                    naming = { value -> lastNames = value; viewModelScope.launch { if (load.isActive) mutable.update { it.copy(onlineNames = value) } } },
-                    maxM = input.preferences.onlineRangeKm.takeIf { it > 0 }?.let { it * 1_000.0 } ?: Double.POSITIVE_INFINITY) { stage ->
+                    naming = { value -> viewModelScope.launch { if (load.isActive) mutable.update { it.copy(onlineNames = value) } } },
+                    maxM = input.preferences.onlineRangeKm.takeIf { it > 0 }?.let { it * 1_000.0 } ?: Double.POSITIVE_INFINITY,
+                    again = again || retries > 0) { stage ->
                     val context = currentCoroutineContext()
                     val scene = onlineScene(stage, input.point, input.preferences.phoneHeightM, if (input.followingGps) gpsAccuracyM else 0.0)
                     withContext(Dispatchers.Main) {
                         context.ensureActive()
                         mutable.update { it.copy(scene = scene, viewRangeM = stage.settings.radiusM, onlineUnreachable = false,
-                            message = if (stage.final && stage.missingTiles > 0) strings(Str.online_partial) else it.message) }
+                            message = if (stage.final && stage.missingTiles > 0 && retries == 0) strings(Str.online_partial) else it.message) }
                     }
                 }
                 mutable.update { it.copy(calculating = false, onlineProgress = null) }
-                // Names still missing: ask again now and then, with growing waits, behind the Retry button.
-                val names = lastNames
-                if (names != OnlineView.Names.MISSING && names != OnlineView.Names.SOME_MISSING || nameRetries >= NAME_RETRIES_MS.size) break
-                delay(NAME_RETRIES_MS[nameRetries++])
+                // Names or terrain still missing: ask again now and then, with growing waits, behind the Retry button.
+                if (complete || retries >= MISSING_RETRIES_MS.size) break
+                delay(MISSING_RETRIES_MS[retries++])
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (error: Exception) {
                 ensureActive()
@@ -366,7 +368,7 @@ class PanoramaViewModel(
         if (!input.isOnline) return
         if (input.scene == null) { recalculate(); return }
         calculation?.cancel()
-        recalculateOnline(input, keepScene = true)
+        recalculateOnline(input, keepScene = true, again = true)
     }
 
     /** Leaves online mode; the area that was open before comes back. */
@@ -481,17 +483,22 @@ class PanoramaViewModel(
      * else, and always in online mode, the view comes from the internet and nothing has to be downloaded first.
      */
     val photos = PhotoLabeler(viewModelScope, object : PhotoTerrain {
-        override suspend fun view(point: GeoPoint, ground: (Double) -> Double?, naming: (OnlineView.Names) -> Unit, show: suspend (PhotoView) -> Unit) {
+        private fun area(point: GeoPoint) = mutable.value.let { SpotSearch.standingArea(point, it.packs, it.activePack) }
+        override fun online(point: GeoPoint) = mutable.value.isOnline || area(point) == null
+        override suspend fun placeName(point: GeoPoint) = platform.placeName(point)
+        override suspend fun view(point: GeoPoint, again: Boolean, ground: (Double) -> Double?, naming: (OnlineView.Names) -> Unit, show: suspend (PhotoView) -> Unit) {
             val input = mutable.value
-            val pack = SpotSearch.standingArea(point, input.packs, input.activePack)
+            val pack = area(point)
             if (pack != null && !input.isOnline) { downloaded(pack, point, input, ground, show); return }
+            var retries = 0
             try {
-                online.load(point, input.preferences.phoneHeightM, null, progress = {}, naming = naming, raise = ground) { stage ->
-                    val scene = onlineScene(stage, point, input.preferences.phoneHeightM, 0.0)
-                    show(PhotoView(scene) { heading, halfWidth, checkpoint ->
-                        AlignmentHorizon.sector(scene.observer, stage.terrain, heading, halfWidth, stage.settings.radiusM, .2, checkpoint = checkpoint)
-                    })
-                }
+                // As on Home, what is missing is asked for again now and then.
+                while (!online.load(point, input.preferences.phoneHeightM, null, progress = {}, naming = naming, raise = ground, again = again || retries > 0) { stage ->
+                        val scene = onlineScene(stage, point, input.preferences.phoneHeightM, 0.0)
+                        show(PhotoView(scene, final = stage.final) { heading, halfWidth, checkpoint ->
+                            AlignmentHorizon.sector(scene.observer, stage.terrain, heading, halfWidth, stage.settings.radiusM, .2, checkpoint = checkpoint)
+                        })
+                    } && retries < MISSING_RETRIES_MS.size) delay(MISSING_RETRIES_MS[retries++])
             } catch (unavailable: OnlineUnavailableException) {
                 if (pack == null) throw unavailable
                 naming(OnlineView.Names.LOADED)
@@ -500,7 +507,8 @@ class PanoramaViewModel(
         }
         private suspend fun downloaded(pack: RegionPack, point: GeoPoint, input: PanoramaState, ground: (Double) -> Double?, show: suspend (PhotoView) -> Unit) {
             val scene = withContext(Dispatchers.IO) { calculateScene(pack, point, input, ground, 0.0) }
-            show(PhotoView(scene, pack.name) { heading, halfWidth, checkpoint ->
+            // The area's name says where the photo was taken only around the spots it is named for, not everywhere it has terrain.
+            show(PhotoView(scene, pack.name.takeIf { pack.observerBounds.contains(point) }) { heading, halfWidth, checkpoint ->
                 terrainSector(CameraAlignmentController.Target(pack, point, scene.observer.groundHeightM, scene.observer.phoneHeightM, 60.0), heading, halfWidth, checkpoint)
             })
         }

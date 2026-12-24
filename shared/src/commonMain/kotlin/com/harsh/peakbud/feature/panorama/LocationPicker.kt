@@ -390,7 +390,7 @@ internal fun SpotPicker(state: PanoramaState, model: PanoramaViewModel, onDismis
             // Peaks and areas are on the phone: shown at once. Places are looked up once typing pauses.
             val found = model.searchSpots(q)
             fun options(places: List<AreaPlace>) = SpotSearch.suggestions(found.coordinates, found.peaks, found.areas, places)
-                .map { spotOption(it, state, strings, showPeak, leave) }
+                .map { spotOption(it, state, strings, showPeak, leave, downloads = onPick == null) }
             val online = found.coordinates == null && q.length >= SpotSearch.PLACE_MIN_LENGTH
             show(PickerResults(options(emptyList()), searching = online))
             if (!online) return@LocationPicker
@@ -439,7 +439,8 @@ private suspend fun searchOnline(q: String, state: PanoramaState, model: Panoram
     }
 }
 
-private fun spotOption(suggestion: SpotSearch.Suggestion, state: PanoramaState, strings: TrailStrings, onShowPeak: ((PeakView) -> Unit)?, onDismiss: () -> Unit): PickerOption =
+private fun spotOption(suggestion: SpotSearch.Suggestion, state: PanoramaState, strings: TrailStrings, onShowPeak: ((PeakView) -> Unit)?, onDismiss: () -> Unit,
+                       /** Areas say whether they are on the phone, or how big they are. */ downloads: Boolean = true): PickerOption =
     when (suggestion) {
         is SpotSearch.Suggestion.Spot -> {
             val c = suggestion.coordinates
@@ -466,6 +467,7 @@ private fun spotOption(suggestion: SpotSearch.Suggestion, state: PanoramaState, 
             val hit = suggestion.hit
             val region = hit.region
             PickerOption("area:${hit.pack?.key ?: region?.id ?: hit.name}", Res.drawable.ic_map, hit.name, when {
+                !downloads -> region?.country
                 hit.pack != null -> strings(Str.downloaded)
                 region != null -> strings(Str.spot_area_size, region.country, storageSize(region.downloadBytes, strings))
                 else -> null

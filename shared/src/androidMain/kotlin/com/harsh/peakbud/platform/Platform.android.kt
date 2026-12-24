@@ -55,6 +55,8 @@ class JvmHttpConnector(/** Return finished connections to the JDK's keep-alive p
             override fun header(name: String): String? = connection.getHeaderField(name)
             override val body: BufferedSource by lazy { connection.inputStream.source().buffer().also { opened = it } }
             private var opened: BufferedSource? = null
+            // Not close(): that may wait for the very answer being given up on.
+            override fun abort() = connection.disconnect()
             override fun close() {
                 if (!keepAlive) return connection.disconnect()
                 // A connection goes back to the pool only once its response has been read to the end and closed.

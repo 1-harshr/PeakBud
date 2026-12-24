@@ -29,14 +29,32 @@ import platform.darwin.NSObject
 import platform.darwin.dispatch_async
 import platform.darwin.dispatch_get_main_queue
 
+/** What one screen wants of the status bar. */
+private class StatusBarWish(var lightBackground: Boolean, var immersive: Boolean)
+
+/**
+ * The screens showing, latest on top. The app has one status bar, and a screen under a dialog isn't composed again when
+ * the dialog closes, so its wish is kept here and put back.
+ */
+private object StatusBar {
+    private val wishes = mutableListOf<StatusBarWish>()
+    fun add(wish: StatusBarWish) { wishes += wish; apply() }
+    fun remove(wish: StatusBarWish) { wishes -= wish; apply() }
+
+    @Suppress("DEPRECATION")
+    fun apply() {
+        val top = wishes.lastOrNull() ?: return
+        UIApplication.sharedApplication.setStatusBarStyle(if (top.lightBackground) UIStatusBarStyleDarkContent else UIStatusBarStyleLightContent, animated = true)
+        UIApplication.sharedApplication.setStatusBarHidden(top.immersive, withAnimation = UIStatusBarAnimation.UIStatusBarAnimationFade)
+    }
+}
+
 /** Needs UIViewControllerBasedStatusBarAppearance = NO in Info.plist, so the app (not a view controller) owns the bar. */
-@Suppress("DEPRECATION")
 @Composable
 actual fun SystemBarsEffect(lightBackground: Boolean, immersive: Boolean) {
-    SideEffect {
-        UIApplication.sharedApplication.setStatusBarStyle(if (lightBackground) UIStatusBarStyleDarkContent else UIStatusBarStyleLightContent, animated = true)
-        UIApplication.sharedApplication.setStatusBarHidden(immersive, withAnimation = UIStatusBarAnimation.UIStatusBarAnimationFade)
-    }
+    val wish = remember { StatusBarWish(lightBackground, immersive) }
+    DisposableEffect(wish) { StatusBar.add(wish); onDispose { StatusBar.remove(wish) } }
+    SideEffect { wish.lightBackground = lightBackground; wish.immersive = immersive; StatusBar.apply() }
 }
 
 /** iOS has no system back button; screens offer their own close controls. */

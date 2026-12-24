@@ -11,6 +11,8 @@ interface HttpConnection : Closeable {
     fun header(name: String): String?
     /** The response body. Reads block; closing the connection aborts it. */
     val body: BufferedSource
+    /** Gives up on the exchange from another thread, so the one waiting for it comes free. */
+    fun abort() = close()
 }
 
 /** Opens [HttpConnection]s. Calls block, so run them on Dispatchers.IO. */

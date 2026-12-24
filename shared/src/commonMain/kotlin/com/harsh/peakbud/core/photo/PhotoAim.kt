@@ -64,13 +64,23 @@ data class PhotoAim(val pose: CameraPose, val focal35Mm: Double) {
         fun guessPitch(skylineDeg: Double, focal35Mm: Double, width: Double, height: Double): Double =
             (skylineDeg - toDegrees(atan((.5 - .36) * height / lensFor(focal35Mm, width, height).fy))).coerceIn(-15.0, 35.0)
 
-        /** Which way to start facing when the photo doesn't say: where the most, and tallest, peaks in view fit in [hfovDeg]. */
+        /** A summit nearer than this is the one the photo was taken from: it isn't in the picture. */
+        private const val OWN_SUMMIT_M = 150.0
+        fun ownSummit(peak: PeakView): Boolean = peak.distanceM < OWN_SUMMIT_M
+
+        /**
+         * Which way to start facing when the photo doesn't say: where the most, and tallest, peaks in view fit in
+         * [hfovDeg]. A summit counts by the cube of its height, so a row of low hills doesn't outweigh the big peaks
+         * people take pictures of.
+         */
         fun guessHeading(peaks: List<PeakView>, hfovDeg: Double): Double {
-            val seen = peaks.filter { it.visibility == Visibility.TERRAIN_VISIBLE && it.elevationDeg != null }
+            val seen = peaks.filter { it.visibility == Visibility.TERRAIN_VISIBLE && it.elevationDeg != null && !ownSummit(it) }
             if (seen.isEmpty()) return 0.0
+            fun height(peak: PeakView) = (peak.peak.publishedHeightM ?: peak.geometryHeightM ?: 0.0).coerceAtLeast(1.0)
+            val tallest = seen.maxOf(::height)
             fun score(heading: Double) = seen.sumOf { peak ->
                 val off = abs(Geography.wrap180(peak.bearingDeg - heading))
-                if (off > hfovDeg / 2) 0.0 else (1 + peak.elevationDeg!!.coerceIn(0.0, 30.0)) * (1 - off / hfovDeg)
+                if (off > hfovDeg / 2) 0.0 else (height(peak) / tallest).pow(3) * (1 + peak.elevationDeg!!.coerceIn(0.0, 30.0)) * (1 - off / hfovDeg)
             }
             return (0 until 360 step 5).maxBy { score(it.toDouble()) }.toDouble()
         }
