@@ -113,7 +113,8 @@ fun PeakBudApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, rea
     PlatformBackHandler(enabled = !immersive && tab != 1) { tab = 1 }
     var cameraFov by remember { mutableStateOf<Pair<Double, Double>?>(null) }
     var downloadArea by rememberSaveable { mutableStateOf(false) }
-    if (downloadArea) AreaPicker(state.gpsFix?.point, onDismiss = { downloadArea = false }, onDownload = { area -> downloadArea = false; model.downloadArea(area) })
+    if (downloadArea) AreaPicker(state.gpsFix?.point, onDismiss = { downloadArea = false }, onDownload = { area -> downloadArea = false; model.downloadArea(area) },
+        state = state, peaks = model::searchPeaks)
     var manual by rememberSaveable { mutableStateOf(false) }
     var settings by rememberSaveable { mutableStateOf(false) }
     var tutorial by rememberSaveable { mutableStateOf(false) }

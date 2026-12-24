@@ -387,7 +387,7 @@ internal fun SpotPicker(state: PanoramaState, model: PanoramaViewModel, onDismis
 /** Online mode: peaks and places anywhere, both looked up live once typing pauses; nothing comes from the phone's own lists. */
 private suspend fun searchOnline(q: String, model: PanoramaViewModel, show: (PickerResults) -> Unit, option: (SpotSearch.Suggestion) -> PickerOption) {
     val coordinates = SpotSearch.parseCoordinates(q)
-    if (coordinates != null || q.length < SpotSearch.PLACE_MIN_LENGTH) {
+    if (coordinates != null || q.length < SpotSearch.PEAK_MIN_LENGTH) {
         show(PickerResults(listOfNotNull(coordinates?.let { option(SpotSearch.Suggestion.Spot(it)) })))
         return
     }
@@ -395,7 +395,8 @@ private suspend fun searchOnline(q: String, model: PanoramaViewModel, show: (Pic
     delay(SpotSearch.PLACE_DEBOUNCE_MS)
     coroutineScope {
         val peaks = async { model.searchOnlinePeaks(q) }
-        val places = SpotSearch.places(model.searchPlaces(q), emptyList())
+        // Two letters can be a whole peak name ("K2") but not a place worth asking for.
+        val places = if (q.length < SpotSearch.PLACE_MIN_LENGTH) emptyList() else SpotSearch.places(model.searchPlaces(q), emptyList())
         show(PickerResults(SpotSearch.onlineSuggestions(q, null, peaks.await(), places).map(option)))
     }
 }
@@ -494,9 +495,10 @@ private fun spotAction(picked: Picked, state: PanoramaState, model: PanoramaView
 
 // --- "Download an area": terrain and peaks around a place that no ready-made area covers ---
 
-/** "Download an area": a place (searched once typing pauses), your location, or coordinates; then one Download button with the size. */
+/** "Download an area": a mountain ([peaks], shown at once), a place (searched once typing pauses), your location, or coordinates; then one Download button with the size. */
 @Composable
-fun AreaPicker(currentPoint: GeoPoint?, onDismiss: () -> Unit, onDownload: (DownloadArea) -> Unit, search: (suspend (String) -> List<AreaPlace>)? = null) {
+fun AreaPicker(currentPoint: GeoPoint?, onDismiss: () -> Unit, onDownload: (DownloadArea) -> Unit, state: PanoramaState = PanoramaState(),
+               peaks: suspend (String) -> List<SpotSearch.PeakHit> = { emptyList() }, search: (suspend (String) -> List<AreaPlace>)? = null) {
     val strings = rememberTrailStrings()
     val platform = LocalPlatformServices.current
     LocationPicker(strings(Str.download_an_area), strings(Str.picker_area_subtitle), strings(Str.picker_area_search), currentPoint,
@@ -507,13 +509,14 @@ fun AreaPicker(currentPoint: GeoPoint?, onDismiss: () -> Unit, onDownload: (Down
                 return@LocationPicker
             }
             show(PickerResults(searching = true))
+            val mountains = peaks(q)
+            fun options(places: List<AreaPlace>) = SpotSearch.downloadSuggestions(q, mountains, places).map { spotOption(it, state, strings, null, onDismiss) }
+            show(PickerResults(options(emptyList()), searching = true))
             delay(SpotSearch.PLACE_DEBOUNCE_MS)
-            show(try {
-                val places = search?.invoke(q) ?: platform.searchPlaces(q)
-                PickerResults(places.map { place -> PickerOption("place:${place.name}:${place.point}", Res.drawable.ic_pin_drop, place.name,
-                    place.detail.ifBlank { coordinatesText(place.point, strings) }, Picked.Spot(place.point, place.name)) })
-            } catch (cancelled: CancellationException) { throw cancelled }
-            catch (_: Exception) { PickerResults(problem = strings(Str.area_search_failed)) })
+            show(try { PickerResults(options(search?.invoke(q) ?: platform.searchPlaces(q))) }
+            catch (cancelled: CancellationException) { throw cancelled }
+            // The mountains found on the phone stay; only with nothing to offer is it a problem.
+            catch (_: Exception) { if (mountains.isEmpty()) PickerResults(problem = strings(Str.area_search_failed)) else PickerResults(options(emptyList())) })
         },
         action = { picked ->
             val spot = picked as? Picked.Spot

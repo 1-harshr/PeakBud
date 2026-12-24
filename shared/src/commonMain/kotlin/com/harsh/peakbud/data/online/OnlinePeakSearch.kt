@@ -6,11 +6,11 @@ import com.harsh.peakbud.platform.*
 import okio.Buffer
 import okio.use
 
-/** Finds OpenStreetMap peaks anywhere by name, from the public Photon service, for choosing a spot in online mode. */
+/** Finds OpenStreetMap peaks and volcanoes (Mount Fuji is only tagged as one) anywhere by name, from the public Photon service, for choosing a spot in online mode. */
 class OnlinePeakSearch(private val http: HttpConnector = platformHttp()) {
     /** Peaks whose names resemble [query], best first. Blocking; throws when the service can't be reached. */
     fun find(query: String, checkpoint: () -> Unit = {}): List<AreaPlace> =
-        http.open("$ENDPOINT?q=${formUrlEncode(query.take(100))}&osm_tag=natural:peak&limit=$LIMIT&lang=en",
+        http.open("$ENDPOINT?q=${formUrlEncode(query.take(100))}&osm_tag=natural:peak&osm_tag=natural:volcano&limit=$LIMIT&lang=en",
             mapOf("User-Agent" to "PeakBud/1.0 (online view)"), connectTimeoutMs = 8_000, readTimeoutMs = 8_000).use { connection ->
             require(connection.responseCode == 200) { "Peak search unavailable (${connection.responseCode})" }
             val output = Buffer()

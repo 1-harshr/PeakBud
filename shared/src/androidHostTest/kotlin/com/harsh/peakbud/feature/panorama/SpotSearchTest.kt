@@ -135,6 +135,9 @@ class SpotSearchTest {
         val places = listOf(AreaPlace("Kedarkantha", "Uttarakhand", GeoPoint(31.0229, 78.1715)), AreaPlace("Sankri", "Uttarakhand", GeoPoint(31.077, 78.183)),
             AreaPlace("Sankri", "Uttarakhand", GeoPoint(31.077, 78.183)))
         assertEquals(listOf("Sankri"), SpotSearch.places(places, listOf(hit)).map { it.name })
+        // A geocoder's point for the mountain can be over a kilometre off; a different place that near stays.
+        val off = listOf(AreaPlace("Mount Kedarkantha", "", GeoPoint(31.033, 78.1714)), AreaPlace("Kedarkantha Base", "", GeoPoint(31.033, 78.1714)))
+        assertEquals(listOf("Kedarkantha Base"), SpotSearch.places(off, listOf(hit)).map { it.name })
     }
 
     @Test fun suggestionsPutCoordinatesFirstMixByRankAndKeepRoomForPlaces() {
@@ -153,5 +156,40 @@ class SpotSearchTest {
         assertTrue(onlyPlaces.first() is SpotSearch.Suggestion.Spot)
         assertEquals(4, onlyPlaces.size)
         assertTrue(SpotSearch.suggestions(null, emptyList(), emptyList(), emptyList()).isEmpty())
+    }
+
+    @Test fun aMountainsTitleDoesNotHideIt() {
+        assertEquals(0, SpotSearch.peakRank("mount everest", "everest"))
+        assertEquals(0, SpotSearch.peakRank("mount everest", "mt everest"))
+        assertEquals(1, SpotSearch.peakRank("mount everest", "mt ever"))
+        assertEquals(0, SpotSearch.peakRank("shivling", "mount shivling"))
+        assertNull(SpotSearch.peakRank("broad peak", "mont b"))
+        assertEquals(1, SpotSearch.peakRank("mount everest", "mount"))
+        val entries = listOf(SpotSearch.Entry(peak("a", "Everest Mountain", -30.0, 150.6, 9000.0), null), SpotSearch.Entry(peak("b", "Mount Everest", 27.99, 86.93, 8849.0), null))
+        assertEquals(listOf("b", "a"), SpotSearch.peaks("everest", entries, emptyList(), GeoPoint(0.0, 0.0)).map { it.peak.id })
+        val online = listOf(AreaPlace("Fuji Mountain", "Oregon", GeoPoint(43.66, -122.1)), AreaPlace("Mount Fuji", "Japan", GeoPoint(35.36, 138.73)))
+        val rows = SpotSearch.onlineSuggestions("fuji", null, online, listOf(AreaPlace("Fuji", "Shizuoka", GeoPoint(35.16, 138.68))))
+        assertEquals(listOf("Mount Fuji", "Fuji", "Fuji Mountain"), rows.map { (it as SpotSearch.Suggestion.Place).place.name })
+    }
+
+    @Test fun downloadSearchMixesMountainsAndPlacesByName() {
+        fun hit(id: String, name: String, rank: Int, lat: Double) = SpotSearch.PeakHit(peak(id, name, lat, 78.0), rank, null, 0.0)
+        fun names(rows: List<SpotSearch.Suggestion>) = rows.map { when (it) {
+            is SpotSearch.Suggestion.Summit -> it.hit.peak.name; is SpotSearch.Suggestion.Place -> it.place.name; else -> error("unexpected $it") } }
+        // A town typed in full stays above summits that only start with its name.
+        val town = AreaPlace("Manali", "Himachal Pradesh", GeoPoint(32.24, 77.19))
+        assertEquals(listOf("Manali", "Manali Peak"), names(SpotSearch.downloadSuggestions("manali", listOf(hit("a", "Manali Peak", 1, 32.5)), listOf(town))))
+        // A mountain wins a tie, and the geocoder's copy of the same summit is dropped.
+        val devi = hit("b", "Nanda Devi", 0, 30.37)
+        val rows = SpotSearch.downloadSuggestions("nanda devi", listOf(devi), listOf(AreaPlace("Nanda Devi", "copy", devi.peak.point), AreaPlace("Nanda Devi", "village", GeoPoint(29.0, 80.0))))
+        assertTrue(rows.first() is SpotSearch.Suggestion.Summit)
+        assertEquals(2, rows.size)
+        // Many summits still leave two rows for places; before places arrive the summits stand alone.
+        val many = (0 until 9).map { hit("m$it", "Kedar $it", 1, 31.0 + it / 10.0) }
+        val places = (0 until 4).map { AreaPlace("Kedar town $it", "", GeoPoint(29.0 + it / 10.0, 79.0)) }
+        val full = SpotSearch.downloadSuggestions("kedar", many, places)
+        assertEquals(SpotSearch.MAX_SUGGESTIONS, full.size)
+        assertEquals(2, full.count { it is SpotSearch.Suggestion.Place })
+        assertEquals(listOf("Nanda Devi"), names(SpotSearch.downloadSuggestions("nanda devi", listOf(devi), emptyList())))
     }
 }

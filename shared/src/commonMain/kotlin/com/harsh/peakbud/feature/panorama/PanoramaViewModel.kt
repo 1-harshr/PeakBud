@@ -557,14 +557,20 @@ class PanoramaViewModel(
         coordinates?.let { return SpotMatches(coordinates = it) }
         // Online mode uses no names from the phone: peaks are looked up live (searchOnlinePeaks), and areas are for downloading.
         if (input.isOnline) return SpotMatches()
-        return withContext(Dispatchers.IO) {
-            // Coordinates are handled above; one letter finds no peaks, so the index needn't be built for it.
-            val entries = try { spotEntries(input.packs) } catch (cancelled: CancellationException) { throw cancelled }
-                catch (error: Exception) { Telemetry.error("search peaks", error); worldEntries }
-            val peaks = if (SpotSearch.fold(query).length < SpotSearch.PEAK_MIN_LENGTH) emptyList() else SpotSearch.peaks(query, entries, input.packs, input.point)
-            SpotMatches(peaks = peaks,
-                areas = SpotSearch.areas(query, input.packs, input.catalog))
-        }
+        return withContext(Dispatchers.IO) { SpotMatches(peaks = searchPeaks(query), areas = SpotSearch.areas(query, input.packs, input.catalog)) }
+    }
+
+    /**
+     * Peaks matching [query] in the phone's own lists (downloaded areas and the world list), in either mode: "Download an
+     * area" prepares for offline use even while online mode is on. Never leaves the phone and is never logged.
+     */
+    suspend fun searchPeaks(query: String): List<SpotSearch.PeakHit> = withContext(Dispatchers.IO) {
+        // One letter finds no peaks, so the index needn't be built for it.
+        if (SpotSearch.fold(query).length < SpotSearch.PEAK_MIN_LENGTH) return@withContext emptyList()
+        val input = mutable.value
+        val entries = try { spotEntries(input.packs) } catch (cancelled: CancellationException) { throw cancelled }
+            catch (error: Exception) { Telemetry.error("search peaks", error); worldEntries }
+        SpotSearch.peaks(query, entries, input.packs, input.point)
     }
 
     /** What a shortened map link stands for, asked of Google when the person taps; null offline or on any failure. Not logged. */
