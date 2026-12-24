@@ -228,7 +228,7 @@ private fun MainScreen(state: PanoramaState, model: PanoramaViewModel, view: Sim
             // A download, from start to "ready", clear of the settings button; the bottom keeps the notices that ask for something.
             com.harsh.peakbud.ui.DownloadBar(state, model, onOpen = onAreas.takeUnless { state.isOnline }, modifier = Modifier.align(Alignment.TopCenter)
                 .padding(start = railInset).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.End))
-                .padding(horizontal = if (rail) SimpleSpace.md else TopClearance, vertical = SimpleSpace.sm).widthIn(max = 420.dp))
+                .padding(horizontal = if (rail) SimpleSpace.md else TopClearance, vertical = SimpleSpace.sm).widthIn(max = 360.dp))
 
             // Landscape camera: the shutter on the end edge, like a camera app, clear of the peak names.
             if (landscape && camera && !nothing && !state.isDemo) com.harsh.peakbud.feature.camera.CameraShutter(photos, state,

@@ -271,6 +271,7 @@ class PanoramaViewModel(
             refreshDownloads()
             mutable.update { it.copy(pausedDownloads = pausedRecord.read()) }
             offerInterruptedDownload(packs)
+            clearLeftovers()
             val selected = runCatching { settings.selectedRegion.first() }.getOrNull()
             val saved = packs.firstOrNull { it.key == selected && it.kind == PackKind.AREA }
             // Opened in Demo mode: keep the saved area for when Demo mode is switched off.
@@ -944,6 +945,20 @@ class PanoramaViewModel(
         Telemetry.event("download_interrupted", "when" to "closed")
         setPaused(left, true)
         mutable.update { it.copy(interrupted = InterruptedDownload(left, StopReason.CLOSED)) }
+    }
+
+    /** At launch: files of downloads nobody can resume any more (a cancelled far view, say) only take up space. */
+    private suspend fun clearLeftovers() {
+        val state = mutable.value
+        // Not while something may still want them: a download running, a far view to resume, or an area the catalogue doesn't list.
+        if (RunningDownloads.count > 0 || state.interrupted?.download is ActiveDownload.FarView) return
+        val paused = state.pausedDownloads.keys.map { id -> state.catalog.firstOrNull { it.id == id } ?: return }
+        val wanted = paused.flatMapTo(HashSet()) { region -> region.tiles.map { it.url } } + state.interrupted?.download?.partialAddresses().orEmpty()
+        val left = state.pendingDownloads.map { it.address }.filter { it !in wanted }
+        if (left.isEmpty()) return
+        withContext(Dispatchers.IO) { left.forEach { runCatching { downloader.discard(it) } } }
+        Telemetry.log("cleared ${left.size} files of abandoned downloads")
+        refreshDownloads()
     }
 
     /** Retry on the interrupted notice: start it again; finished transfers are reused and partial ones resume. */
