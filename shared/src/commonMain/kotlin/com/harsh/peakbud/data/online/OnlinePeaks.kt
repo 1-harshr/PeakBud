@@ -14,18 +14,16 @@ import kotlinx.coroutines.IO
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import okio.Buffer
 import okio.IOException
 import okio.Path
-import okio.use
 
 /**
  * Peak names for an online view, live from OpenStreetMap through OpenFreeMap's public map tiles (which allow use in apps,
@@ -36,12 +34,17 @@ import okio.use
  */
 class OnlinePeaks(
     private val directory: Path,
-    private val http: HttpConnector = platformTileHttp(),
+    http: HttpConnector = platformTileHttp(),
     private val now: () -> Long = ::currentTimeMillis,
+    private val limitMs: Long = LIMIT_MS,
 ) {
     /** The peaks found; [complete] is false when some of the tiles could not be had. */
     class Found(val peaks: List<Peak>, val complete: Boolean)
 
+    /** One view's names, near and far: once the service's address couldn't be had, none of its other tiles asks for it again. */
+    class Load { internal var addressFailure: Exception? = null }
+
+    private val requests = OnlineRequests(http, PARALLEL)
     private val lock = Lock()
     private val memory = LruCache<Long, List<Peak>>(MEMORY_TILES)
     private val addressLock = Mutex()
@@ -49,26 +52,30 @@ class OnlinePeaks(
     private var addressAt = 0L
 
     /** Named peaks within [RADIUS_M] of [point], nearer ones in more detail. */
-    suspend fun near(point: GeoPoint): Found {
-        val found = fetch(NEAR_LAYERS.flatMap { (zoom, radius) -> OnlinePlan.boxTiles(point, radius, zoom) })
+    suspend fun near(point: GeoPoint, load: Load = Load()): Found {
+        val found = fetch(load, NEAR_LAYERS.flatMap { (zoom, radius) -> OnlinePlan.boxTiles(point, radius, zoom) })
         return Found(found.peaks.filter { Geography.distance(point, it.point) <= RADIUS_M }, found.complete)
     }
 
     /** The prominent named peaks on or beside the distant ground of [area]. */
-    suspend fun far(area: FarNames): Found {
-        val found = fetch(area.tiles)
+    suspend fun far(area: FarNames, load: Load = Load()): Found {
+        val found = fetch(load, area.tiles)
         return Found(found.peaks.filter { area.maySee(it.point) }, found.complete)
     }
 
-    private suspend fun fetch(keys: List<Long>): Found = withContext(Dispatchers.IO) {
+    /** What of [keys] arrives within [limitMs]: a service that answers slowly or never mustn't keep people waiting for minutes. */
+    private suspend fun fetch(load: Load, keys: List<Long>): Found = withContext(Dispatchers.IO) {
+        val began = monotonicMillis()
         val semaphore = Semaphore(PARALLEL)
         val tiles = coroutineScope {
             keys.map { key ->
                 async {
-                    semaphore.withPermit {
-                        try { tile(key) }
-                        catch (cancelled: CancellationException) { throw cancelled }
-                        catch (_: Exception) { null }
+                    withTimeoutOrNull(limitMs - (monotonicMillis() - began)) {
+                        semaphore.withPermit {
+                            try { tile(key, load) }
+                            catch (cancelled: CancellationException) { throw cancelled }
+                            catch (_: Exception) { null }
+                        }
                     }
                 }
             }.awaitAll()
@@ -78,27 +85,32 @@ class OnlinePeaks(
         Found(peaks, tiles.none { it == null })
     }
 
-    private suspend fun tile(key: Long): List<Peak> {
+    private suspend fun tile(key: Long, load: Load): List<Peak> {
         lock.withLock { memory[key] }?.let { return it }
         val file = directory.resolve("${TileKey.zoom(key)}_${TileKey.x(key)}_${TileKey.y(key)}.tsv")
         val saved = fileSystem.metadataOrNull(file)?.lastModifiedAtMillis
         val stored = if (saved == null) null else runCatching { read(file.readText()) }.getOrNull()
-        val peaks = if (stored != null && now() - saved!! <= MAX_AGE_MS) stored else try { download(key).also { save(file, it) } }
+        val peaks = if (stored != null && now() - saved!! <= MAX_AGE_MS) stored else try { download(key, load).also { save(file, it) } }
             catch (cancelled: CancellationException) { throw cancelled }
             catch (error: Exception) { stored ?: throw error }
         lock.withLock { memory[key] = peaks }
         return peaks
     }
 
-    private suspend fun download(key: Long): List<Peak> {
-        val url = tileAddress().replace("{z}", TileKey.zoom(key).toString()).replace("{x}", TileKey.x(key).toString()).replace("{y}", TileKey.y(key).toString())
+    private suspend fun download(key: Long, load: Load): List<Peak> {
+        val url = tileAddress(load).replace("{z}", TileKey.zoom(key).toString()).replace("{x}", TileKey.x(key).toString()).replace("{y}", TileKey.y(key).toString())
         return PeakTile.parse(bytes(url), key)
     }
 
     /** Where this week's tiles are; the address changes with every weekly update of the map. */
-    private suspend fun tileAddress(): String = addressLock.withLock {
-        address?.takeIf { now() - addressAt < ADDRESS_AGE_MS } ?: parseJsonObject(bytes(SOURCE).decodeToString()).getJsonArray("tiles").first().jsonPrimitive.content
-            .also { require(it.startsWith("https://")); address = it; addressAt = now() }
+    private suspend fun tileAddress(load: Load): String = addressLock.withLock {
+        address?.takeIf { now() - addressAt < ADDRESS_AGE_MS }?.let { return it }
+        load.addressFailure?.let { throw it }
+        try {
+            parseJsonObject(bytes(SOURCE).decodeToString()).getJsonArray("tiles").first().jsonPrimitive.content
+                .also { require(it.startsWith("https://")); address = it; addressAt = now() }
+        } catch (cancelled: CancellationException) { throw cancelled }
+        catch (error: Exception) { load.addressFailure = error; throw error }
     }
 
     private suspend fun bytes(url: String): ByteArray {
@@ -111,12 +123,9 @@ class OnlinePeaks(
         throw failure ?: IOException("Peak names unavailable")
     }
 
-    private suspend fun request(url: String): ByteArray {
-        val context = currentCoroutineContext()
-        return http.open(url, mapOf("User-Agent" to USER_AGENT), connectTimeoutMs = 8_000, readTimeoutMs = 12_000).use { connection ->
-            if (connection.responseCode != 200) throw IOException("Peak name service returned HTTP ${connection.responseCode}")
-            Buffer().also { copyBounded(connection.body, it, MAX_BYTES, { context.ensureActive() }, "Map tile too large") }.readByteArray()
-        }
+    private suspend fun request(url: String): ByteArray = requests.get(url, connectTimeoutMs = 8_000, readTimeoutMs = 12_000) { connection, checkpoint ->
+        if (connection.responseCode != 200) throw IOException("Peak name service returned HTTP ${connection.responseCode}")
+        Buffer().also { copyBounded(connection.body, it, MAX_BYTES, checkpoint, "Map tile too large") }.readByteArray()
     }
 
     private fun save(file: Path, peaks: List<Peak>) {
@@ -143,9 +152,10 @@ class OnlinePeaks(
         private const val ADDRESS_AGE_MS = 24L * 3_600_000
         private const val PARALLEL = 12
         private const val ATTEMPTS = 2
+        /** Longest wait for the near, or the far, names; tiles that made it by then are kept, so asking again goes on from there. */
+        private const val LIMIT_MS = 40_000L
         private const val MEMORY_TILES = 256
         private const val MAX_BYTES = 4L * 1_048_576
-        private const val USER_AGENT = "PeakBud/1.0 (online view)"
     }
 }
 

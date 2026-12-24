@@ -14,7 +14,7 @@ import com.harsh.peakbud.platform.JvmHttpConnector
 import java.nio.file.Files
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.*
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.*
 import okio.Buffer
 import okio.BufferedSource
 import okio.IOException
@@ -178,7 +178,7 @@ class OnlineViewTest {
         }
     }
 
-    @Test fun oceanTilesReadAsSeaLevelAndAreRemembered() {
+    @Test fun oceanTilesReadAsSeaLevelAndAreRemembered(): Unit = runBlocking {
         val cache = Files.createTempDirectory("online-ocean").toFile()
         val server = SyntheticTerrain(missing = true) { _, _ -> 0.0 }
         val tiles = TerrariumTiles(cache.toOkioPath(), server)
@@ -265,6 +265,95 @@ class OnlineViewTest {
         cache.deleteRecursively()
     }
 
+    /** The names server doesn't answer: its address is asked for once per load, not once per tile. */
+    @Test fun anUnreachableNamesServerIsAskedOnce(): Unit = runBlocking {
+        val spot = GeoPoint(30.46, 78.07)
+        val cache = Files.createTempDirectory("online-dead").toFile()
+        val asked = AtomicInteger()
+        var up = false
+        val server = PeakServer(listOf(TestPeak(1, "Near Top", GeoPoint(30.47, 78.1), 2_000)))
+        val names = OnlinePeaks(cache.toOkioPath(), { url, headers, connect, read -> if (up) server.open(url, headers, connect, read) else { asked.incrementAndGet(); throw IOException("timed out") } })
+        val load = OnlinePeaks.Load()
+        assertFalse(names.near(spot, load).complete)
+        assertFalse(names.near(spot, load).complete)
+        assertEquals("one address, tried twice", 2, asked.get())
+        // Asking again is a new load, and works as soon as the server is back.
+        up = true
+        assertTrue(names.near(spot).complete)
+        cache.deleteRecursively()
+    }
+
+    @Test fun slowNamesAreGivenUpAfterAWhileAndWhatCameIsKept(): Unit = runBlocking {
+        val cache = Files.createTempDirectory("online-slow").toFile()
+        val stuck = java.util.concurrent.CountDownLatch(1)
+        val server = PeakServer(listOf(TestPeak(1, "Near Top", GeoPoint(30.47, 78.1), 2_000))).apply { failing = { if ("/10/" in it) stuck.await(); false } }
+        val began = System.nanoTime()
+        val found = OnlinePeaks(cache.toOkioPath(), server, limitMs = 1_500).near(GeoPoint(30.46, 78.07))
+        assertTrue((System.nanoTime() - began) / 1e9 < 5)
+        assertFalse(found.complete)
+        assertEquals(listOf("Near Top"), found.peaks.map { it.name })
+        stuck.countDown(); cache.deleteRecursively()
+    }
+
+    /** Stalled requests hold a bounded number of threads, none the rest of the app needs, and cancelling lets go of them. */
+    @Test fun aStalledLoadIsCancelledAtOnceAndAsksForNothingMore(): Unit = runBlocking {
+        val cache = Files.createTempDirectory("online-stall").toFile()
+        val open = AtomicInteger(); val requests = AtomicInteger()
+        val tiles = TerrariumTiles(cache.toOkioPath(), { _, _, _, _ ->
+            requests.incrementAndGet()
+            object : HttpConnection {
+                private val end = java.util.concurrent.CountDownLatch(1)
+                override val responseCode: Int get() { open.incrementAndGet(); try { end.await() } finally { open.decrementAndGet() }; throw IOException("closed") }
+                override fun header(name: String): String? = null
+                override val body: BufferedSource get() = throw IOException("closed")
+                override fun abort() = end.countDown()
+                override fun close() {}
+            }
+        })
+        val loads = List(4) { n -> launch(Dispatchers.IO) { tiles.getAll(List(60) { TileKey.of(12, n * 100 + it, 7) }) } }
+        withTimeout(5_000) { while (open.get() < 48) delay(5) }
+        delay(100)
+        assertEquals("never more than its own threads", 48, open.get())
+        // The shared pool is free: a setting can be saved meanwhile.
+        withTimeout(1_000) { withContext(Dispatchers.IO) { } }
+        withTimeout(2_000) { loads.forEach { it.cancel() }; loads.joinAll(); while (open.get() > 0) delay(5) }
+        val made = requests.get()
+        // The threads let go of may pick up what another load had waiting, but only until that load's turn to stop comes.
+        assertTrue("$made", made <= 4 * TerrariumTiles.PARALLEL)
+        delay(100)
+        assertEquals("no request is made again, or begun, after cancelling", made, requests.get())
+        cache.deleteRecursively()
+    }
+
+    /** Retry: the names on screen stay, no coarse view comes back, and lost terrain is asked for again. */
+    @Test fun askingAgainKeepsNamesAndFillsInTerrain(): Unit = runBlocking {
+        val spot = GeoPoint(30.46, 78.07)
+        val cache = Files.createTempDirectory("online-again").toFile()
+        val ground = SyntheticTerrain { _, _ -> 1_000.0 }
+        var lossy = true; var part = true
+        val tiles = TerrariumTiles(cache.toOkioPath().resolve("t"), { url, headers, connect, read -> if (lossy && "/11/" in url) throw IOException("lost") else ground.open(url, headers, connect, read) })
+        // "Wide Top" is only in the wider tiles, which fail at first.
+        val server = PeakServer(listOf(TestPeak(1, "Near Top", GeoPoint(30.47, 78.1), 2_000), TestPeak(2, "Wide Top", GeoPoint(30.89, 78.1), 3_000)))
+        fun wide(url: String) = url.endsWith(".pbf") && "/11/" !in url && "/12/" !in url
+        server.failing = { part && wide(it) }
+        val view = OnlineView(tiles, OnlinePeaks(cache.toOkioPath().resolve("n"), server), { relief })
+        assertFalse(view.load(spot, 1.6, null, progress = {}) { })
+        server.failing = { Thread.sleep(50); part && wide(it) }
+        suspend fun again(): Pair<Boolean, List<OnlineView.Stage>> {
+            val stages = java.util.Collections.synchronizedList(mutableListOf<OnlineView.Stage>())
+            return view.load(spot, 1.6, null, progress = {}, again = true) { stages += it } to stages
+        }
+        val (stillNot, kept) = again()
+        assertFalse(stillNot)
+        assertTrue(kept.isNotEmpty() && kept.all { it.final && it.peaks.map { peak -> peak.name } == listOf("Near Top") && it.missingTiles > 0 })
+        lossy = false; part = false
+        val (complete, stages) = again()
+        assertTrue(complete)
+        assertTrue(stages.all { stage -> stage.final && stage.missingTiles == 0 && stage.peaks.any { it.name == "Near Top" } })
+        assertEquals(2, stages.last().peaks.size)
+        cache.deleteRecursively()
+    }
+
     @Test fun peakSearchAnswersAreRead() {
         val found = OnlinePeakSearch.parse("""{"type":"FeatureCollection","features":[
             {"type":"Feature","properties":{"name":"Dhaulagiri","state":"Gandaki Province","country":"Nepal"},"geometry":{"type":"Point","coordinates":[83.4894884,28.6976088]}},
@@ -311,9 +400,9 @@ class OnlineViewTest {
      * Online near terrain against the 1″ SRTM tile a downloaded area holds: PEAKBUD_LIVE_CACHE with an earlier live run's
      * tiles, PEAKBUD_HGT a folder holding N30E078.hgt.
      */
-    @Test fun liveNearTerrainMatchesHgt() {
-        val cacheDir = System.getenv("PEAKBUD_LIVE_CACHE") ?: return
-        val hgtDir = System.getenv("PEAKBUD_HGT") ?: return
+    @Test fun liveNearTerrainMatchesHgt(): Unit = runBlocking {
+        val cacheDir = System.getenv("PEAKBUD_LIVE_CACHE") ?: return@runBlocking
+        val hgtDir = System.getenv("PEAKBUD_HGT") ?: return@runBlocking
         val spot = GeoPoint(30.4598, 78.0664)
         val tiles = TerrariumTiles(java.io.File(cacheDir).toOkioPath().resolve("tiles"), JvmHttpConnector())
         val plan = OnlinePlan.plan(spot, null)
