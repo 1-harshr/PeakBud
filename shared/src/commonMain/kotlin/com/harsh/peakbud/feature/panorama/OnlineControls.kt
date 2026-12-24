@@ -26,6 +26,7 @@ import com.harsh.peakbud.data.settings.ONLINE_RANGES_KM
 import com.harsh.peakbud.data.terrain.DemoTerrain
 import com.harsh.peakbud.platform.formatUs
 import com.harsh.peakbud.resources.*
+import com.harsh.peakbud.ui.platform.*
 import com.harsh.peakbud.ui.text.Str
 import com.harsh.peakbud.ui.text.TrailStrings
 import com.harsh.peakbud.ui.text.rememberTrailStrings
