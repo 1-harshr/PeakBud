@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -430,7 +431,7 @@ internal fun PageScaffold(title: String, onBack: () -> Unit, content: @Composabl
     val strings = rememberTrailStrings()
     SystemBarsEffect(lightBackground = MaterialTheme.colorScheme.background.luminance() > .5f)
     Scaffold(topBar = {
-        TopAppBar(title = { Text(title) }, navigationIcon = {
+        TopAppBar(title = { Text(title, Modifier.semantics { heading() }) }, navigationIcon = {
             IconButton(onClick = onBack) { Icon(painterResource(Res.drawable.ic_arrow_back), contentDescription = strings(Str.back)) }
         }, colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background))
     }, containerColor = MaterialTheme.colorScheme.background) { padding ->

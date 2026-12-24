@@ -6,6 +6,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.*
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.boundsInRoot
@@ -44,6 +45,7 @@ import androidx.compose.ui.graphics.luminance
 import com.harsh.peakbud.data.settings.ThemeMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -590,7 +592,7 @@ private fun AppHeader(compact: Boolean, title: String, context: String?, onConte
         Column(Modifier.weight(1f).heightIn(min = TrailSize.touchTarget).clip(MaterialTheme.shapes.small)
             .then(if (onContext != null) Modifier.clickable(onClickLabel = strings(Str.location_details), role = Role.Button, onClick = onContext) else Modifier),
             verticalArrangement = Arrangement.Center) {
-            Text(title, style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
+            Text(title, Modifier.semantics { if (onContext == null) heading() }, style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
                 color = MaterialTheme.colorScheme.onBackground, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (!context.isNullOrBlank()) Text(context, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
@@ -1144,7 +1146,7 @@ private fun EmptyState(text: String, action: Pair<String, () -> Unit>? = null) {
 @Composable
 private fun SectionLabel(text: String, modifier: Modifier = Modifier) {
     val strings = rememberTrailStrings()
-    Text(text.uppercase(), modifier.padding(start = TrailSpace.xs, top = TrailSpace.sm, bottom = TrailSpace.xxs), style = MaterialTheme.typography.labelMedium,
+    Text(text.uppercase(), modifier.padding(start = TrailSpace.xs, top = TrailSpace.sm, bottom = TrailSpace.xxs).semantics { heading() }, style = MaterialTheme.typography.labelMedium,
         fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
@@ -1309,7 +1311,7 @@ private fun CoverageMapScreen(state: PanoramaState, model: PanoramaViewModel, on
             Column(Modifier.fillMaxSize().systemBarsPadding()) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = TrailSpace.xs, vertical = TrailSpace.xs), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = onClose) { Icon(painterResource(Res.drawable.ic_arrow_back), contentDescription = strings(Str.back)) }
-                    Text(strings(Str.coverage_map), style = MaterialTheme.typography.titleLarge)
+                    Text(strings(Str.coverage_map), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
                 }
                 CoverageMap(state, Modifier.weight(1f).padding(horizontal = TrailSpace.sm), TrailSpace.sm, model::coverageChoice, { install ->
                     when (install) {
@@ -1360,7 +1362,7 @@ private fun SettingsDialog(state: PanoramaState, model: PanoramaViewModel, onTut
         containerColor = MaterialTheme.colorScheme.background) {
         TrailSystemBars(MaterialTheme.colorScheme.background.luminance() > .5f)
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = TrailSpace.sheet).padding(bottom = TrailSpace.xl), verticalArrangement = Arrangement.spacedBy(TrailSpace.sm)) {
-            Text(strings(Str.settings), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = TrailSpace.xs))
+            Text(strings(Str.settings), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = TrailSpace.xs).semantics { heading() })
             val simple = prefs.simpleMode
             SettingsGroup { ModeChoice(simple) { model.updatePreferences(prefs.copy(simpleMode = it)) } }
             SettingsGroup { OnlineChoice(state, { if (it) model.goOnline() else model.goOffline() }) { model.updatePreferences(prefs.copy(onlineRangeKm = it)) } }
@@ -1447,13 +1449,13 @@ private fun SettingsGroup(content: @Composable ColumnScope.() -> Unit) {
 
 @Composable
 private fun SettingSwitch(title: String, detail: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable { onChange(!checked) }.padding(horizontal = TrailSpace.lg, vertical = TrailSpace.lg), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().toggleable(checked, role = Role.Switch, onValueChange = onChange).padding(horizontal = TrailSpace.lg, vertical = TrailSpace.lg), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
             detail?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
         Spacer(Modifier.width(TrailSpace.md))
-        Switch(checked, onChange)
+        Switch(checked, null)
     }
 }
 
