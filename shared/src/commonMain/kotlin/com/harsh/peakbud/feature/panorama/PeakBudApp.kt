@@ -297,35 +297,31 @@ fun PeakBudApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, rea
     selectedPeak?.let { peak ->
         var details by remember(peak.peak.id) { mutableStateOf(false) }
         val secondary = MaterialTheme.colorScheme.onSurfaceVariant
-        AlertDialog(onDismissRequest = { selectedPeak = null }, containerColor = MaterialTheme.colorScheme.surface, title = { Text(peak.peak.name) }, text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(TrailSpace.sm)) {
-                Text(peak.peak.publishedHeightM?.let { height(it, state, strings) }
-                    ?: peak.geometryHeightM?.let { strings(Str.approximate_height, height(it, state, strings)) } ?: strings(Str.height_unknown), style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSurface)
-                Text(listOf(strings(Str.away, distance(peak.distanceM, state, strings)), strings(Str.bearing_with_cardinal, peak.bearingDeg.toInt(), cardinal(peak.bearingDeg, strings))).joinToString(" · "),
-                    style = MaterialTheme.typography.bodyLarge, color = secondary)
-                // In view needs no explaining; anything else says why.
-                if (peak.visibility != Visibility.TERRAIN_VISIBLE) Text(peakReason(peak, strings), style = MaterialTheme.typography.bodyMedium)
-                TextButton(onClick = { details = !details }, contentPadding = PaddingValues(TrailSpace.none)) { Text(strings(if (details) Str.hide_details else Str.show_details)) }
-                AnimatedVisibility(details) {
-                    Column(verticalArrangement = Arrangement.spacedBy(TrailSpace.sm)) {
-                        if (peak.visibility == Visibility.TERRAIN_VISIBLE) Text(peakReason(peak, strings), style = MaterialTheme.typography.bodySmall, color = secondary)
-                        peak.elevationDeg?.let { Text(angleText(it, strings), style = MaterialTheme.typography.bodySmall, color = secondary) }
-                        Text(strings(Str.nsource , coordinate(peak.peak.point.latitude), coordinate(peak.peak.point.longitude), peak.peak.source), style = MaterialTheme.typography.bodySmall, color = secondary)
-                        peak.geometryHeightM?.let { Text(strings(Str.the_map_puts_the_ground_here_at_the_official_summit_height_may_differ , height(it, state, strings)), style = MaterialTheme.typography.bodySmall, color = secondary) }
-                        TextButton(onClick = { Telemetry.event("open_in_maps"); platform.openInMaps(peak.peak.point, peak.peak.name) }, contentPadding = PaddingValues(TrailSpace.none)) { Text(strings(Str.open_in_maps)) }
-                        // The focused peak stays ringed until it is let go here.
-                        if (state.focusedPeakId == peak.peak.id) TextButton(onClick = { model.focus(null); selectedPeak = null }, contentPadding = PaddingValues(TrailSpace.none)) { Text(strings(Str.stop_showing)) }
-                    }
+        fun toHome() { model.focus(peak.peak.id); model.pan(Geography.wrap180(peak.bearingDeg - state.heading)); selectedPeak = null; tab = 1 }
+        // The place left to look for it: from the camera that is Home; from anywhere else, the camera.
+        PeakPanel(peak.peak.name, listOfNotNull(
+            PanelAction(strings(Str.show_on_home), ::toHome).takeIf { tab != 1 },
+            PanelAction(strings(Str.find_in_camera)) { model.focus(peak.peak.id); selectedPeak = null; tab = 0 }.takeIf { !cameraTab },
+        ), onDismiss = { selectedPeak = null }) {
+            Text(peak.peak.publishedHeightM?.let { height(it, state, strings) }
+                ?: peak.geometryHeightM?.let { strings(Str.approximate_height, height(it, state, strings)) } ?: strings(Str.height_unknown), style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSurface)
+            Text(listOf(strings(Str.away, distance(peak.distanceM, state, strings)), strings(Str.bearing_with_cardinal, peak.bearingDeg.toInt(), cardinal(peak.bearingDeg, strings))).joinToString(" · "),
+                style = MaterialTheme.typography.bodyLarge, color = secondary)
+            // In view needs no explaining; anything else says why.
+            if (peak.visibility != Visibility.TERRAIN_VISIBLE) Text(peakReason(peak, strings), style = MaterialTheme.typography.bodyMedium)
+            TextButton(onClick = { details = !details }, contentPadding = PaddingValues(TrailSpace.none)) { Text(strings(if (details) Str.hide_details else Str.show_details)) }
+            AnimatedVisibility(details) {
+                Column(verticalArrangement = Arrangement.spacedBy(TrailSpace.sm)) {
+                    if (peak.visibility == Visibility.TERRAIN_VISIBLE) Text(peakReason(peak, strings), style = MaterialTheme.typography.bodySmall, color = secondary)
+                    peak.elevationDeg?.let { Text(angleText(it, strings), style = MaterialTheme.typography.bodySmall, color = secondary) }
+                    Text(strings(Str.nsource , coordinate(peak.peak.point.latitude), coordinate(peak.peak.point.longitude), peak.peak.source), style = MaterialTheme.typography.bodySmall, color = secondary)
+                    peak.geometryHeightM?.let { Text(strings(Str.the_map_puts_the_ground_here_at_the_official_summit_height_may_differ , height(it, state, strings)), style = MaterialTheme.typography.bodySmall, color = secondary) }
+                    TextButton(onClick = { Telemetry.event("open_in_maps"); platform.openInMaps(peak.peak.point, peak.peak.name) }, contentPadding = PaddingValues(TrailSpace.none)) { Text(strings(Str.open_in_maps)) }
+                    // The focused peak stays ringed until it is let go here.
+                    if (state.focusedPeakId == peak.peak.id) TextButton(onClick = { model.focus(null); selectedPeak = null }, contentPadding = PaddingValues(TrailSpace.none)) { Text(strings(Str.stop_showing)) }
                 }
             }
-        }, confirmButton = {
-            // The one place left to look for it: from the camera that is Home; from anywhere else, the camera.
-            if (cameraTab) TextButton(onClick = { model.focus(peak.peak.id); model.pan(Geography.wrap180(peak.bearingDeg - state.heading)); selectedPeak = null; tab = 1 }) { Text(strings(Str.show_on_home)) }
-            else Row {
-                if (tab != 1) TextButton(onClick = { model.focus(peak.peak.id); model.pan(Geography.wrap180(peak.bearingDeg - state.heading)); selectedPeak = null; tab = 1 }) { Text(strings(Str.show_on_home)) }
-                TextButton(onClick = { model.focus(peak.peak.id); selectedPeak = null; tab = 0 }) { Text(strings(Str.find_in_camera)) }
-            }
-        })
+        }
     }
     attribution?.let { text ->
         // The readable credits first; the full record (file URLs, hashes) on request.
@@ -1069,7 +1065,7 @@ private fun Regions(state: PanoramaState, modifier: Modifier, bottomSpace: Dp, o
 @Composable
 private fun CoverageMapScreen(state: PanoramaState, model: PanoramaViewModel, onDelete: (RegionPack) -> Unit, onClose: () -> Unit) {
     val strings = rememberTrailStrings()
-    Dialog(onDismissRequest = onClose, properties = fullScreenDialogProperties()) {
+    FullScreenPage(onClose) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             TrailSystemBars(MaterialTheme.colorScheme.background.luminance() > .5f)
             Column(Modifier.fillMaxSize().systemBarsPadding()) {
@@ -1094,73 +1090,68 @@ private fun SettingsDialog(state: PanoramaState, model: PanoramaViewModel, onTut
     val strings = rememberTrailStrings()
     var phoneHeight by remember { mutableFloatStateOf(state.preferences.phoneHeightM.toFloat()) }
     val prefs = state.preferences
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = MaterialTheme.colorScheme.background) {
-        TrailSystemBars(MaterialTheme.colorScheme.background.luminance() > .5f)
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = TrailSpace.sheet).padding(bottom = TrailSpace.xl), verticalArrangement = Arrangement.spacedBy(TrailSpace.sm)) {
-            Text(strings(Str.settings), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = TrailSpace.xs).semantics { heading() })
-            val simple = prefs.simpleMode
-            SettingsGroup { ModeChoice(simple) { model.updatePreferences(prefs.copy(simpleMode = it)) } }
-            SettingsGroup { OnlineChoice(state, { if (it) model.goOnline() else model.goOffline() }) { model.updatePreferences(prefs.copy(onlineRangeKm = it)) } }
-            SectionLabel(strings(Str.display))
+    SettingsPage(strings(Str.settings), onDismiss) {
+        val simple = prefs.simpleMode
+        SettingsGroup { ModeChoice(simple) { model.updatePreferences(prefs.copy(simpleMode = it)) } }
+        SettingsGroup { OnlineChoice(state, { if (it) model.goOnline() else model.goOffline() }) { model.updatePreferences(prefs.copy(onlineRangeKm = it)) } }
+        SectionLabel(strings(Str.display))
+        SettingsGroup {
+            ChoiceRow(strings(Str.appearance), ThemeMode.entries.map { it to strings(when (it) { ThemeMode.SYSTEM -> Str.theme_system; ThemeMode.LIGHT -> Str.theme_light; ThemeMode.DARK -> Str.theme_dark }) },
+                prefs.themeMode) { model.updatePreferences(prefs.copy(themeMode = it)) }
+            RowDivider(Modifier.padding(horizontal = TrailSpace.lg))
+            SettingSwitch(strings(Str.feet_and_miles), null, prefs.useFeet) { model.updatePreferences(prefs.copy(useFeet = it)) }
+            RowDivider(Modifier.padding(horizontal = TrailSpace.lg))
+            SettingSwitch(strings(Str.true_heights), null, prefs.trueScale) { model.updatePreferences(prefs.copy(trueScale = it)) }
+        }
+        SectionLabel(strings(Str.help))
+        SettingsGroup {
+            LinkRow(strings(Str.tutorial), onTutorial)
+        }
+        if (!simple) {
+            SectionLabel(strings(Str.demo))
             SettingsGroup {
-                ChoiceRow(strings(Str.appearance), ThemeMode.entries.map { it to strings(when (it) { ThemeMode.SYSTEM -> Str.theme_system; ThemeMode.LIGHT -> Str.theme_light; ThemeMode.DARK -> Str.theme_dark }) },
-                    prefs.themeMode) { model.updatePreferences(prefs.copy(themeMode = it)) }
+                SettingSwitch(strings(Str.demo_mode), null, prefs.demoMode) { model.updatePreferences(prefs.copy(demoMode = it)) }
+            }
+        }
+        SectionLabel(strings(Str.privacy))
+        SettingsGroup {
+            SettingSwitch(strings(Str.send_crash_reports_and_usage), strings(Str.helps_fix_problems_your_location_is_never_sent), prefs.shareDiagnostics) { model.updatePreferences(prefs.copy(shareDiagnostics = it)) }
+        }
+        // Rarely needed: folded away so it doesn't sit beside everyday settings, and left out of Simple mode.
+        var advanced by rememberSaveable { mutableStateOf(false) }
+        if (!simple) Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).clickable { advanced = !advanced }.padding(top = TrailSpace.sm),
+            verticalAlignment = Alignment.CenterVertically) {
+            SectionLabel(strings(Str.simple_more), Modifier.weight(1f))
+            Icon(painterResource(if (advanced) Res.drawable.ic_expand_less else Res.drawable.ic_expand_more),
+                contentDescription = strings(if (advanced) Str.hide_details else Str.show_details), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        AnimatedVisibility(advanced && !simple) {
+            SettingsGroup {
+                SettingSwitch(strings(Str.show_maybe_visible_peaks), null, prefs.showUncertain) { model.updatePreferences(prefs.copy(showUncertain = it)) }
                 RowDivider(Modifier.padding(horizontal = TrailSpace.lg))
-                SettingSwitch(strings(Str.feet_and_miles), null, prefs.useFeet) { model.updatePreferences(prefs.copy(useFeet = it)) }
+                SettingSwitch(strings(Str.follow_phone_tilt), null, prefs.followTilt) { model.updatePreferences(prefs.copy(followTilt = it)) }
                 RowDivider(Modifier.padding(horizontal = TrailSpace.lg))
-                SettingSwitch(strings(Str.true_heights), null, prefs.trueScale) { model.updatePreferences(prefs.copy(trueScale = it)) }
-            }
-            SectionLabel(strings(Str.help))
-            SettingsGroup {
-                LinkRow(strings(Str.tutorial), onTutorial)
-            }
-            if (!simple) {
-                SectionLabel(strings(Str.demo))
-                SettingsGroup {
-                    SettingSwitch(strings(Str.demo_mode), null, prefs.demoMode) { model.updatePreferences(prefs.copy(demoMode = it)) }
-                }
-            }
-            SectionLabel(strings(Str.privacy))
-            SettingsGroup {
-                SettingSwitch(strings(Str.send_crash_reports_and_usage), strings(Str.helps_fix_problems_your_location_is_never_sent), prefs.shareDiagnostics) { model.updatePreferences(prefs.copy(shareDiagnostics = it)) }
-            }
-            // Rarely needed: folded away so it doesn't sit beside everyday settings, and left out of Simple mode.
-            var advanced by rememberSaveable { mutableStateOf(false) }
-            if (!simple) Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).clickable { advanced = !advanced }.padding(top = TrailSpace.sm),
-                verticalAlignment = Alignment.CenterVertically) {
-                SectionLabel(strings(Str.simple_more), Modifier.weight(1f))
-                Icon(painterResource(if (advanced) Res.drawable.ic_expand_less else Res.drawable.ic_expand_more),
-                    contentDescription = strings(if (advanced) Str.hide_details else Str.show_details), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            AnimatedVisibility(advanced && !simple) {
-                SettingsGroup {
-                    SettingSwitch(strings(Str.show_maybe_visible_peaks), null, prefs.showUncertain) { model.updatePreferences(prefs.copy(showUncertain = it)) }
-                    RowDivider(Modifier.padding(horizontal = TrailSpace.lg))
-                    SettingSwitch(strings(Str.follow_phone_tilt), null, prefs.followTilt) { model.updatePreferences(prefs.copy(followTilt = it)) }
-                    RowDivider(Modifier.padding(horizontal = TrailSpace.lg))
-                    GroupCell {
-                        SettingSlider(strings(Str.phone_height), strings(Str.phone_height_value, phoneHeight), phoneHeight, .5f..3f, { phoneHeight = it }) {
-                            model.updatePreferences(prefs.copy(phoneHeightM = phoneHeight.toDouble()))
-                        }
+                GroupCell {
+                    SettingSlider(strings(Str.phone_height), strings(Str.phone_height_value, phoneHeight), phoneHeight, .5f..3f, { phoneHeight = it }) {
+                        model.updatePreferences(prefs.copy(phoneHeightM = phoneHeight.toDouble()))
                     }
                 }
             }
-            SectionLabel(strings(Str.about), Modifier.padding(top = TrailSpace.sm))
-            SettingsGroup {
-                val platform = LocalPlatformServices.current
-                val email = strings(Str.support_email)
-                GroupCell { Column(Modifier.padding(horizontal = TrailSpace.lg, vertical = TrailSpace.lg)) {
-                    Text(strings(Str.developed_by), style = MaterialTheme.typography.bodyLarge)
-                    val version = platform.appVersion
-                    version?.let { Text(strings(Str.app_version, it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                } }
-                RowDivider(Modifier.padding(horizontal = TrailSpace.lg))
-                LinkRow(strings(Str.report_an_issue)) { platform.openEmail(email, strings(Str.support_subject)) }
-            }
-            Text(strings(Str.peak_visibility_is_worked_out_from_maps_clouds_trees_location_errors_and_nea),
-                Modifier.padding(start = TrailSpace.xs, top = TrailSpace.sm), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+        SectionLabel(strings(Str.about), Modifier.padding(top = TrailSpace.sm))
+        SettingsGroup {
+            val platform = LocalPlatformServices.current
+            val email = strings(Str.support_email)
+            GroupCell { Column(Modifier.padding(horizontal = TrailSpace.lg, vertical = TrailSpace.lg)) {
+                Text(strings(Str.developed_by), style = MaterialTheme.typography.bodyLarge)
+                val version = platform.appVersion
+                version?.let { Text(strings(Str.app_version, it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            } }
+            RowDivider(Modifier.padding(horizontal = TrailSpace.lg))
+            LinkRow(strings(Str.report_an_issue)) { platform.openEmail(email, strings(Str.support_subject)) }
+        }
+        Text(strings(Str.peak_visibility_is_worked_out_from_maps_clouds_trees_location_errors_and_nea),
+            Modifier.padding(start = TrailSpace.xs, top = TrailSpace.sm), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

@@ -117,9 +117,10 @@ fun SimpleApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, read
         SimplePage.MAIN -> MainScreen(state, model, view, onView = { view = it }, onSettings = { page = SimplePage.SETTINGS },
             onAreas = ::openAreas, onGps = ::gps, cameraFov = cameraFov, onFov = { cameraFov = it },
             onPeak = { selected = it }, onSearch = { search = true })
-        SimplePage.SETTINGS -> SimpleSettings(state, model, onBack = { page = SimplePage.MAIN }, onAreas = ::openAreas,
-            onTutorial = { tutorial = true })
-        SimplePage.AREAS -> SimpleAreas(state, model, onBack = { page = areasFrom }, onUsed = { page = SimplePage.MAIN })
+        SimplePage.SETTINGS -> PagePane(onBack = { page = SimplePage.MAIN }) {
+            SimpleSettings(state, model, onBack = { page = SimplePage.MAIN }, onAreas = ::openAreas, onTutorial = { tutorial = true })
+        }
+        SimplePage.AREAS -> PagePane(onBack = { page = areasFrom }) { SimpleAreas(state, model, onBack = { page = areasFrom }, onUsed = { page = SimplePage.MAIN }) }
     }
     com.harsh.peakbud.feature.photo.PhotoLabelHost(state, model)
     if (search) SpotPicker(state, model, onDismiss = { search = false }, onShowPeak = { peak ->

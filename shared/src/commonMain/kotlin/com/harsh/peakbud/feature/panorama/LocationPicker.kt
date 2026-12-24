@@ -37,7 +37,6 @@ import com.harsh.peakbud.data.regions.Vicinity
 import com.harsh.peakbud.device.AreaPlace
 import com.harsh.peakbud.platform.LocalPlatformServices
 import com.harsh.peakbud.platform.formatUs
-import com.harsh.peakbud.platform.fullScreenDialogProperties
 import com.harsh.peakbud.resources.*
 import com.harsh.peakbud.resources.Res
 import com.harsh.peakbud.telemetry.Telemetry
@@ -129,7 +128,7 @@ private fun LocationPicker(title: String, subtitle: String, searchLabel: String,
         PickMode.COORDINATES -> coordinates?.let { Picked.Spot(it, coordinatesText(it, strings), name = null) }
     }
 
-    Dialog(onDismissRequest = onBack, properties = fullScreenDialogProperties()) {
+    FullScreenPage(onBack) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             TrailSystemBars(MaterialTheme.colorScheme.background.luminance() > .5f)
             BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {

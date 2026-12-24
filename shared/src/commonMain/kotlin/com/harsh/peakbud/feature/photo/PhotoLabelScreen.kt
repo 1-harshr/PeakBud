@@ -44,7 +44,7 @@ import com.harsh.peakbud.feature.share.ShareBrand
 import com.harsh.peakbud.platform.IncomingLinks
 import com.harsh.peakbud.platform.LocalPlatformServices
 import com.harsh.peakbud.platform.PhotoPlaceAccess
-import com.harsh.peakbud.platform.fullScreenDialogProperties
+import com.harsh.peakbud.ui.platform.FullScreenPage
 import com.harsh.peakbud.platform.rememberPhotoPicker
 import com.harsh.peakbud.platform.rememberPhotoPlaceAccess
 import com.harsh.peakbud.resources.*
@@ -114,7 +114,7 @@ private fun PhotoLabelScreen(session: PhotoLabelState, state: PanoramaState, mod
         }
     }
 
-    Dialog(onDismissRequest = model.photos::close, properties = fullScreenDialogProperties()) {
+    FullScreenPage(model.photos::close) {
         Surface(Modifier.fillMaxSize(), color = Color.Black, contentColor = Color.White) {
             TrailSystemBars(false)
             Column(Modifier.fillMaxSize().safeDrawingPadding()) {

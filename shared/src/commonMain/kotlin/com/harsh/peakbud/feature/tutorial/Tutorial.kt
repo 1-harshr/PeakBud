@@ -30,7 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.window.Dialog
-import com.harsh.peakbud.platform.fullScreenDialogProperties
+import com.harsh.peakbud.ui.platform.FullScreenPage
 import com.harsh.peakbud.ui.text.Str
 import com.harsh.peakbud.ui.text.StringRes
 import com.harsh.peakbud.resources.Res
@@ -82,7 +82,7 @@ fun TutorialScreen(preferences: Preferences, firstRun: Boolean = false, onClose:
     )
     val pager = rememberPagerState { pages.size }
     val scope = rememberCoroutineScope()
-    Dialog(onDismissRequest = onClose, properties = fullScreenDialogProperties()) {
+    FullScreenPage(onClose) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
                 // Side by side whenever the screen is wider than tall: a stacked illustration would be a thin strip.
