@@ -57,6 +57,8 @@ import com.harsh.peakbud.ui.text.Plurals
 import com.harsh.peakbud.ui.text.Str
 import com.harsh.peakbud.ui.text.TrailStrings
 import com.harsh.peakbud.ui.text.rememberTrailStrings
+import com.harsh.peakbud.ui.platform.MapControls
+import com.harsh.peakbud.ui.platform.SceneAction
 import com.harsh.peakbud.ui.theme.*
 import kotlin.math.*
 import org.jetbrains.compose.resources.DrawableResource
@@ -203,11 +205,10 @@ fun CoverageMap(state: PanoramaState, modifier: Modifier, bottomSpace: Dp, plan:
             if (state.importing != null) ImportProgress(state, onCancel)
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.SpaceBetween) {
                 Legend(colors, legend, { legend = !legend }, Modifier.weight(1f, fill = false))
-                Column(verticalArrangement = Arrangement.spacedBy(TrailSpace.xs)) {
-                    MapIconButton(Res.drawable.ic_add, strings(Str.map_zoom_in)) { userMoved = true; camera = camera?.zoomAround(2f, Offset(width / 2, height / 2), width, height, tilePx, minZoom, maxZoom) }
-                    MapIconButton(Res.drawable.ic_remove, strings(Str.map_zoom_out)) { userMoved = true; camera = camera?.zoomAround(.5f, Offset(width / 2, height / 2), width, height, tilePx, minZoom, maxZoom) }
-                    MapIconButton(Res.drawable.ic_my_location, strings(Str.map_recenter)) { userMoved = false; camera = home() }
-                }
+                MapControls(listOf(
+                    SceneAction(Res.drawable.ic_add, strings(Str.map_zoom_in)) { userMoved = true; camera = camera?.zoomAround(2f, Offset(width / 2, height / 2), width, height, tilePx, minZoom, maxZoom) },
+                    SceneAction(Res.drawable.ic_remove, strings(Str.map_zoom_out)) { userMoved = true; camera = camera?.zoomAround(.5f, Offset(width / 2, height / 2), width, height, tilePx, minZoom, maxZoom) },
+                    SceneAction(Res.drawable.ic_my_location, strings(Str.map_recenter)) { userMoved = false; camera = home() }), Modifier)
             }
             if (tiles.unavailable) Surface(Modifier.align(Alignment.CenterHorizontally), shape = CircleShape, color = MaterialTheme.colorScheme.inverseSurface, contentColor = MaterialTheme.colorScheme.inverseOnSurface) {
                 Text(strings(Str.map_unavailable_offline), Modifier.padding(horizontal = TrailSpace.md, vertical = TrailSpace.xs), style = MaterialTheme.typography.labelMedium)
@@ -395,11 +396,6 @@ private fun LegendRow(label: String, swatch: DrawScope.() -> Unit) {
         Canvas(Modifier.size(TrailSize.iconSmall), onDraw = swatch)
         Text(label, style = MaterialTheme.typography.labelSmall)
     }
-}
-
-@Composable
-private fun MapIconButton(icon: DrawableResource, description: String, onClick: () -> Unit) {
-    FilledTonalIconButton(onClick = onClick, modifier = Modifier.size(TrailSize.touchTarget)) { Icon(painterResource(icon), contentDescription = description) }
 }
 
 /** The running download in words, with how far it is once that is known. */

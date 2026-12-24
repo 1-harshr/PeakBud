@@ -425,7 +425,7 @@ private fun CameraTab(state: PanoramaState, model: PanoramaViewModel, cameraFov:
                     verticalArrangement = Arrangement.spacedBy(TrailSpace.sm)) {
                     Box(Modifier.fillMaxWidth()) {
                         HeadingChip(state, pose, alignment.aligned, Modifier.align(Alignment.Center)) { sheet = true }
-                        GlassIconButton(Res.drawable.ic_settings, strings(Str.settings), Modifier.align(Alignment.CenterEnd), onSettings)
+                        CameraButton(Res.drawable.ic_settings, strings(Str.settings), Modifier.align(Alignment.CenterEnd), onSettings)
                     }
                     if (state.followingCompass && state.cameraPose != null && !state.poseReliable)
                         GlassPill(color = TrailCameraColors.warningSurface) { Text(strings(Str.compass_unsteady_wave_your_phone_in_a_figure_eight), style = MaterialTheme.typography.labelMedium) }
@@ -455,10 +455,10 @@ private fun CameraTab(state: PanoramaState, model: PanoramaViewModel, cameraFov:
         }
         // Coordinates and altitude live in the compass sheet ("Your position"), not over the view.
         // Photos are taken in full screen, so its button says what people come for; tapping the view also toggles it.
-        if (showControls) GlassIconButton(if (demo) Res.drawable.ic_fullscreen else Res.drawable.ic_photo_camera, strings(if (demo) Str.enter_full_screen else Str.camera_take_photo_mode),
+        if (showControls) CameraButton(if (demo) Res.drawable.ic_fullscreen else Res.drawable.ic_photo_camera, strings(if (demo) Str.enter_full_screen else Str.camera_take_photo_mode),
             Modifier.align(Alignment.BottomEnd).then(if (bottomBar) Modifier.navigationBarsPadding() else Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.End + WindowInsetsSides.Bottom)))
                 .padding(end = TrailSpace.lg, bottom = barSpace)) { onImmersive(true) }
-        if (immersive) GlassIconButton(Res.drawable.ic_fullscreen_exit, strings(Str.exit_full_screen),
+        if (immersive) CameraButton(Res.drawable.ic_fullscreen_exit, strings(Str.exit_full_screen),
             Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(TrailSpace.lg)) { onImmersive(false) }
         // Photos are taken in full screen only, where the view is clear of controls: bottom centre, or the end edge in landscape.
         if (immersive && !demo) com.harsh.peakbud.feature.camera.CameraShutter(photos, state, modifier =
@@ -568,13 +568,6 @@ internal fun alignmentProblemText(problem: AlignmentProblem?): StringRes = when 
     AlignmentProblem.ROUGH_LOCATION -> Str.align_problem_rough_location
     AlignmentProblem.NO_CAMERA -> Str.align_problem_no_camera
     AlignmentProblem.NO_SKYLINE, null -> Str.align_problem_no_skyline
-}
-
-@Composable
-private fun GlassIconButton(icon: DrawableResource, description: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Surface(onClick = onClick, shape = CircleShape, color = TrailCameraColors.scrim, contentColor = Color.White, modifier = modifier.size(TrailSize.touchTarget)) {
-        Box(contentAlignment = Alignment.Center) { Icon(painterResource(icon), contentDescription = description, Modifier.size(TrailSize.iconMedium)) }
-    }
 }
 
 @Composable
@@ -759,16 +752,16 @@ private fun PanoramaPanel(state: PanoramaState, model: PanoramaViewModel, layer:
             dragHint = state.hintsSeen?.contains(com.harsh.peakbud.data.settings.Hint.DRAG_SKYLINE) == false,
             onDragged = { model.markHintSeen(com.harsh.peakbud.data.settings.Hint.DRAG_SKYLINE) })
         val controls = state.scene != null || !state.isDemo && !state.noRegion
-        if (controls && fullScreen) Column(Modifier.align(Alignment.BottomEnd)
-            .windowInsetsPadding(WindowInsets.safeDrawing).padding(end = TrailSpace.sm, bottom = TrailSpace.lg)
-            .onGloballyPositioned { buttonsZone = it.boundsInRoot() },
-            verticalArrangement = Arrangement.spacedBy(TrailSpace.sm), horizontalAlignment = Alignment.CenterHorizontally) {
-            MapButton(Res.drawable.ic_fullscreen_exit, strings(Str.exit_full_screen), active = false, small = true) { onFullScreen(false) }
-            if (state.scene != null) MapButton(if (circle) Res.drawable.ic_landscape else Res.drawable.ic_circle_view,
-                strings(if (circle) Str.show_skyline_view else Str.show_circle_view), active = false, small = true) { onCircle(!circle) }
-            if (state.scene != null) MapButton(Res.drawable.ic_share, strings(Str.share_view), active = false, small = true, onClick = onShare)
-            FollowButtons(state, model, onGps)
-        }
+        // The ways back to following the phone, each only while the view has let go of it: a drag drops the compass, a chosen spot the location.
+        val follow = if (state.isDemo) emptyList() else listOfNotNull(
+            SceneAction(Res.drawable.ic_explore, strings(Str.follow_phone), model::toggleCompass).takeIf { !state.followingCompass },
+            SceneAction(Res.drawable.ic_my_location, strings(Str.use_my_location_chip), onGps).takeIf { !state.followingGps })
+        if (controls && fullScreen) SceneControls(listOfNotNull(
+            SceneAction(Res.drawable.ic_fullscreen_exit, strings(Str.exit_full_screen)) { onFullScreen(false) },
+            SceneAction(if (circle) Res.drawable.ic_landscape else Res.drawable.ic_circle_view, strings(if (circle) Str.show_skyline_view else Str.show_circle_view)) { onCircle(!circle) }.takeIf { state.scene != null },
+            SceneAction(Res.drawable.ic_share, strings(Str.share_view), onShare).takeIf { state.scene != null }), follow, fullScreen = true, wide = wide,
+            Modifier.align(Alignment.BottomEnd).windowInsetsPadding(WindowInsets.safeDrawing).padding(end = TrailSpace.sm, bottom = TrailSpace.lg)
+                .onGloballyPositioned { buttonsZone = it.boundsInRoot() })
         // Bottom of Home: at most one notice, then the controls. Nothing over the sky or under the header.
         if (!fullScreen) Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
             .padding(start = com.harsh.peakbud.ui.simple.theme.LocalViewStartInset.current, end = com.harsh.peakbud.ui.simple.theme.LocalViewEndInset.current)
@@ -780,21 +773,10 @@ private fun PanoramaPanel(state: PanoramaState, model: PanoramaViewModel, layer:
                     // The header names a chosen spot, and the location button beside this comes back from it.
                     if (state.isOnline) OnlineControls(state)
                 }
-                Column(Modifier.onGloballyPositioned { buttonsZone = it.boundsInRoot() },
-                    verticalArrangement = Arrangement.spacedBy(TrailSpace.sm), horizontalAlignment = Alignment.End) {
-                    val view = @Composable {
-                        MapButton(Res.drawable.ic_fullscreen, strings(Str.enter_full_screen), active = false) { onFullScreen(true) }
-                        MapButton(Res.drawable.ic_share, strings(Str.share_view), active = false, onClick = onShare)
-                    }
-                    // Landscape has no height for four in a column: two rows instead.
-                    if (wide) {
-                        if (state.scene != null) Row(horizontalArrangement = Arrangement.spacedBy(TrailSpace.sm)) { view() }
-                        Row(horizontalArrangement = Arrangement.spacedBy(TrailSpace.sm)) { FollowButtons(state, model, onGps) }
-                    } else {
-                        if (state.scene != null) view()
-                        FollowButtons(state, model, onGps)
-                    }
-                }
+                SceneControls(if (state.scene == null) emptyList() else listOf(
+                    SceneAction(Res.drawable.ic_fullscreen, strings(Str.enter_full_screen)) { onFullScreen(true) },
+                    SceneAction(Res.drawable.ic_share, strings(Str.share_view), onShare)), follow, fullScreen = false, wide = wide,
+                    Modifier.onGloballyPositioned { buttonsZone = it.boundsInRoot() })
             }
         }
         val waiting = if (state.isOnline) onlineWaiting(state, strings) else strings(Str.tracing_the_ridgelines).takeIf { state.calculating && state.scene == null }
@@ -909,30 +891,6 @@ private fun NoticeCard(notice: AppNotice) {
             notice.onClose?.let { close ->
                 IconButton(onClick = close) { Icon(painterResource(Res.drawable.ic_close), strings(Str.dismiss), Modifier.size(TrailSize.iconMedium), tint = colors.onSurfaceVariant) }
             }
-        }
-    }
-}
-
-/** The ways back to following the phone, each only while the view has let go of it: a drag drops the compass, a chosen spot the location. */
-@Composable
-private fun FollowButtons(state: PanoramaState, model: PanoramaViewModel, onGps: () -> Unit) {
-    val strings = rememberTrailStrings()
-    if (state.isDemo) return
-    if (!state.followingCompass) MapButton(Res.drawable.ic_explore, strings(Str.follow_phone), active = false, onClick = model::toggleCompass)
-    if (!state.followingGps) MapButton(Res.drawable.ic_my_location, strings(Str.use_my_location_chip), active = false, onClick = onGps)
-}
-
-/** Round floating button in the style of map apps; its icon takes the accent colour when its mode is on. */
-@Composable
-private fun MapButton(icon: DrawableResource, description: String, active: Boolean, small: Boolean = false, onClick: () -> Unit) {
-    // A small button draws a smaller disc but keeps the full 48 dp touch target around it.
-    Box(Modifier.size(TrailSize.touchTarget), contentAlignment = Alignment.Center) {
-        Surface(onClick = onClick, shape = CircleShape, shadowElevation = TrailSpace.xs,
-            // On: the icon turns the accent colour on the same white disc, as map apps show "following".
-            color = MaterialTheme.colorScheme.surface,
-            contentColor = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(if (small) TrailSize.chip else TrailSize.touchTarget).semantics { contentDescription = description; if (!small) selected = active }) {
-            Box(contentAlignment = Alignment.Center) { Icon(painterResource(icon), null, Modifier.size(if (small) TrailSize.iconSmall else TrailSize.iconMedium)) }
         }
     }
 }
