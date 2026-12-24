@@ -448,17 +448,22 @@ class PanoramaViewModel(
      * else, and always in online mode, the view comes from the internet and nothing has to be downloaded first.
      */
     val photos = PhotoLabeler(viewModelScope, object : PhotoTerrain {
-        override suspend fun view(point: GeoPoint, ground: (Double) -> Double?, naming: (OnlineView.Names) -> Unit, show: suspend (PhotoView) -> Unit) {
+        private fun area(point: GeoPoint) = mutable.value.let { SpotSearch.standingArea(point, it.packs, it.activePack) }
+        override fun online(point: GeoPoint) = mutable.value.isOnline || area(point) == null
+        override suspend fun placeName(point: GeoPoint) = platform.placeName(point)
+        override suspend fun view(point: GeoPoint, again: Boolean, ground: (Double) -> Double?, naming: (OnlineView.Names) -> Unit, show: suspend (PhotoView) -> Unit) {
             val input = mutable.value
-            val pack = SpotSearch.standingArea(point, input.packs, input.activePack)
+            val pack = area(point)
             if (pack != null && !input.isOnline) { downloaded(pack, point, input, ground, show); return }
+            var retries = 0
             try {
-                online.load(point, input.preferences.phoneHeightM, null, progress = {}, naming = naming, raise = ground) { stage ->
-                    val scene = onlineScene(stage, point, input.preferences.phoneHeightM, 0.0)
-                    show(PhotoView(scene) { heading, halfWidth, checkpoint ->
-                        AlignmentHorizon.sector(scene.observer, stage.terrain, heading, halfWidth, stage.settings.radiusM, .2, checkpoint = checkpoint)
-                    })
-                }
+                // As on Home, what is missing is asked for again now and then.
+                while (!online.load(point, input.preferences.phoneHeightM, null, progress = {}, naming = naming, raise = ground, again = again || retries > 0) { stage ->
+                        val scene = onlineScene(stage, point, input.preferences.phoneHeightM, 0.0)
+                        show(PhotoView(scene, final = stage.final) { heading, halfWidth, checkpoint ->
+                            AlignmentHorizon.sector(scene.observer, stage.terrain, heading, halfWidth, stage.settings.radiusM, .2, checkpoint = checkpoint)
+                        })
+                    } && retries < MISSING_RETRIES_MS.size) delay(MISSING_RETRIES_MS[retries++])
             } catch (unavailable: OnlineUnavailableException) {
                 if (pack == null) throw unavailable
                 naming(OnlineView.Names.LOADED)
@@ -467,7 +472,8 @@ class PanoramaViewModel(
         }
         private suspend fun downloaded(pack: RegionPack, point: GeoPoint, input: PanoramaState, ground: (Double) -> Double?, show: suspend (PhotoView) -> Unit) {
             val scene = withContext(Dispatchers.IO) { calculateScene(pack, point, input, ground, 0.0) }
-            show(PhotoView(scene, pack.name) { heading, halfWidth, checkpoint ->
+            // The area's name says where the photo was taken only around the spots it is named for, not everywhere it has terrain.
+            show(PhotoView(scene, pack.name.takeIf { pack.observerBounds.contains(point) }) { heading, halfWidth, checkpoint ->
                 terrainSector(CameraAlignmentController.Target(pack, point, scene.observer.groundHeightM, scene.observer.phoneHeightM, 60.0), heading, halfWidth, checkpoint)
             })
         }

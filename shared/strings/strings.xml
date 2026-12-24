@@ -495,12 +495,15 @@
     <string name="photo_names_title">Peaks in your photo</string>
     <string name="photo_opening">Opening your photo…</string>
     <string name="photo_working">Finding the peaks in view…</string>
+    <string name="photo_working_online">Looking up the mountains around this place online. May use up to 50 MB.</string>
     <string name="photo_unreadable">This photo couldn\'t be opened. Try another one.</string>
     <string name="photo_view_failed">Couldn\'t work out the view for this photo.</string>
     <string name="photo_no_place">This photo doesn\'t say where it was taken.</string>
     <string name="photo_place_hidden">Android hides where a photo was taken until you allow it. PeakBud reads it only from photos you pick, and may look up the mountains around that place online.</string>
+    <string name="photo_place_refused">PeakBud isn\'t allowed to read where this photo was taken.</string>
     <string name="photo_read_place">Read its location</string>
     <string name="photo_choose_place">Choose the place</string>
+    <string name="photo_change_place">Change place</string>
     <string name="photo_where">Where was it taken?</string>
     <string name="photo_where_detail">Pick the spot you took the photo from.</string>
     <string name="photo_use_place">Use this place</string>
@@ -512,6 +515,13 @@
     <string name="photo_save">Save</string>
     <string name="photo_try_another">Choose another photo</string>
     <string name="photo_adjust_description">Your photo with peak names. Drag to move the names, pinch to spread them.</string>
+    <string name="photo_move_left">Move the names left</string>
+    <string name="photo_move_right">Move the names right</string>
+    <string name="photo_move_up">Move the names up</string>
+    <string name="photo_move_down">Move the names down</string>
+    <string name="photo_spread">Spread the names</string>
+    <string name="photo_gather">Draw the names together</string>
+    <string name="photo_remove_name">Remove this name</string>
     <string name="photo_when">%1$s · %2$s</string>
     <!-- Toasts: short confirmations that clear themselves. -->
     <string name="download_started_toast">Downloading %1$s</string>
