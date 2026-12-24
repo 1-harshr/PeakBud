@@ -885,36 +885,22 @@ private fun PeakList(state: PanoramaState, modifier: Modifier, bottomSpace: Dp, 
                 Visibility.UNCERTAIN -> MaterialTheme.colorScheme.tertiary
                 else -> MaterialTheme.colorScheme.onSurfaceVariant
             }
-            // Rows read as one grouped card: only the first and last get outer corners.
-            val shape = RoundedCornerShape(topStart = if (index == 0) TrailRadius.large else TrailRadius.small, topEnd = if (index == 0) TrailRadius.large else TrailRadius.small,
-                bottomStart = if (index == peaks.lastIndex) TrailRadius.large else TrailRadius.small, bottomEnd = if (index == peaks.lastIndex) TrailRadius.large else TrailRadius.small)
-            Surface(onClick = { onPeak(peak) }, shape = shape, color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
-                Row(Modifier.padding(horizontal = TrailSpace.lg, vertical = TrailSpace.md), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(TrailSpace.xxs)) {
-                        Text(peak.peak.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(listOfNotNull(
-                            peak.peak.publishedHeightM?.let { height(it, state, strings) } ?: peak.geometryHeightM?.let { strings(Str.approximate_height, height(it, state, strings)) },
-                            distance(peak.distanceM, state, strings),
-                            peak.elevationDeg?.let { angleText(it, strings) },
-                        ).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Spacer(Modifier.width(TrailSpace.md))
-                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(TrailSpace.xs)) {
-                        Text(strings(Str.bearing_with_cardinal , peak.bearingDeg.toInt(), cardinal(peak.bearingDeg, strings)), style = MaterialTheme.typography.labelLarge)
-                        // Most rows are in view; a pill on every row is noise, so only the exceptions get one.
-                        when (peak.visibility) {
-                            Visibility.TERRAIN_VISIBLE -> null; Visibility.UNCERTAIN -> strings(Str.maybe)
-                            Visibility.OCCLUDED -> strings(Str.hidden); Visibility.UNKNOWN -> strings(Str.no_data)
-                        }?.let { StatusPill(it, tone) }
-                    }
-                }
-            }
+            PeakRow(index, peaks.size, peak.peak.name, listOfNotNull(
+                peak.peak.publishedHeightM?.let { height(it, state, strings) } ?: peak.geometryHeightM?.let { strings(Str.approximate_height, height(it, state, strings)) },
+                distance(peak.distanceM, state, strings),
+                peak.elevationDeg?.let { angleText(it, strings) },
+            ).joinToString(" · "), strings(Str.bearing_with_cardinal , peak.bearingDeg.toInt(), cardinal(peak.bearingDeg, strings)),
+                // Most rows are in view; a pill on every row is noise, so only the exceptions get one.
+                when (peak.visibility) {
+                    Visibility.TERRAIN_VISIBLE -> null; Visibility.UNCERTAIN -> strings(Str.maybe)
+                    Visibility.OCCLUDED -> strings(Str.hidden); Visibility.UNKNOWN -> strings(Str.no_data)
+                }, tone) { onPeak(peak) }
         }
     }
 }
 
 @Composable
-private fun StatusPill(text: String, tone: Color) {
+internal fun StatusPill(text: String, tone: Color) {
     val strings = rememberTrailStrings()
     Surface(shape = CircleShape, color = tone.copy(alpha = .12f), contentColor = tone) {
         Text(text, Modifier.padding(horizontal = TrailSpace.sm, vertical = TrailSpace.xxs), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
@@ -933,13 +919,6 @@ private fun EmptyState(text: String, action: Pair<String, () -> Unit>? = null) {
             }
         }
     }
-}
-
-@Composable
-private fun SectionLabel(text: String, modifier: Modifier = Modifier) {
-    val strings = rememberTrailStrings()
-    Text(text.uppercase(), modifier.padding(start = TrailSpace.xs, top = TrailSpace.sm, bottom = TrailSpace.xxs).semantics { heading() }, style = MaterialTheme.typography.labelMedium,
-        fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 @Composable
@@ -997,7 +976,7 @@ private fun Regions(state: PanoramaState, modifier: Modifier, bottomSpace: Dp, o
                 Icon(painterResource(Res.drawable.ic_map), contentDescription = strings(Str.coverage_map))
             }
         }
-        LazyColumn(Modifier.weight(1f), state = listState, verticalArrangement = Arrangement.spacedBy(TrailSpace.sm), contentPadding = PaddingValues(bottom = maxOf(bottomSpace, keyboardSpace) + TrailSpace.sm)) {
+        LazyColumn(Modifier.weight(1f), state = listState, verticalArrangement = Arrangement.spacedBy(RegionCardGap), contentPadding = PaddingValues(bottom = maxOf(bottomSpace, keyboardSpace) + TrailSpace.sm)) {
             if (catalog.isEmpty() && legacy.isEmpty()) item { EmptyState(strings(Str.no_hiking_areas_match , query)) }
             val nearbyUnavailable = here != null && words.isEmpty() && nearby == null && !covered && !flat && state.packs.none { it.id.startsWith("nearby-") }
             if (nearby != null || nearbyUnavailable) item { SectionLabel(strings(Str.near_you)) }
@@ -1005,7 +984,7 @@ private fun Regions(state: PanoramaState, modifier: Modifier, bottomSpace: Dp, o
                 item(key = "nearby") {
                     val downloading = state.downloadingRegionId == plan.id
                     val saved = state.isPaused(plan)
-                    RegionCard(plan.name, listOf(strings(Str.nearby_area_subtitle), storageSize(plan.downloadBytes, strings)).joinToString(" · "),
+                    RegionCard(0, 1, plan.name, listOf(strings(Str.nearby_area_subtitle), storageSize(plan.downloadBytes, strings)).joinToString(" · "),
                         if (downloading) strings(Str.downloading) else if (saved) strings(Str.paused) else strings(Str.you_are_here), MaterialTheme.colorScheme.primary, highlighted = true) {
                         when {
                             downloading -> CircularProgressIndicator(Modifier.padding(TrailSpace.md).size(TrailSize.icon), strokeWidth = TrailStroke.progress)
@@ -1021,51 +1000,51 @@ private fun Regions(state: PanoramaState, modifier: Modifier, bottomSpace: Dp, o
                     modifier = Modifier.padding(horizontal = TrailSpace.xs))
             }
             if (onDevice.isNotEmpty() || legacy.isNotEmpty() || far.isNotEmpty()) item { SectionLabel(strings(Str.downloaded)) }
-            items(onDevice, key = { it.id }) { region ->
+            val downloaded = onDevice.size + legacy.size + far.size
+            itemsIndexed(onDevice, key = { _, it -> it.id }) { index, region ->
                 val installed = installedFor(region)!!
                 val active = installed.key == state.activePack?.key
-                RegionCard(region.name, strings(Str.area_country_and_range, region.country, roundedDistance(region.radiusKm * 1000.0, state, strings)), if (active) strings(Str.in_use) else null,
+                RegionCard(index, downloaded, region.name, strings(Str.area_country_and_range, region.country, roundedDistance(region.radiusKm * 1000.0, state, strings)), if (active) strings(Str.in_use) else null,
                     MaterialTheme.colorScheme.primary, highlighted = active,
-                    menu = { close ->
-                        if (!simple) DropdownMenuItem(text = { Text(strings(Str.extend_view)) }, leadingIcon = { Icon(painterResource(Res.drawable.ic_landscape), null) }, enabled = state.importing == null, onClick = { close(); onExtend(installed) })
-                        DropdownMenuItem(text = { Text(strings(Str.map_credits)) }, leadingIcon = { Icon(painterResource(Res.drawable.ic_info), null) }, onClick = { close(); onAttribution(installed) })
-                        DropdownMenuItem(text = { Text(strings(Str.delete_2)) }, leadingIcon = { Icon(painterResource(Res.drawable.ic_delete), null) }, enabled = state.importing == null, onClick = { close(); onDelete(installed) })
-                    }) {
+                    menu = listOfNotNull(
+                        RowAction(strings(Str.extend_view), Res.drawable.ic_landscape, state.importing == null) { onExtend(installed) }.takeIf { !simple },
+                        RowAction(strings(Str.map_credits), Res.drawable.ic_info, true) { onAttribution(installed) },
+                        RowAction(strings(Str.delete_2), Res.drawable.ic_delete, state.importing == null, danger = true) { onDelete(installed) },
+                    )) {
                     if (active) FilledTonalButton(onClick = { onSelect(installed) }, contentPadding = PaddingValues(horizontal = TrailSpace.lg)) { Text(strings(Str.open)) }
                     else OutlinedButton(onClick = { onSelect(installed) }, contentPadding = PaddingValues(horizontal = TrailSpace.lg)) { Text(strings(Str.use)) }
                 }
             }
-            items(legacy, key = { it.key }) { pack ->
+            itemsIndexed(legacy, key = { _, it -> it.key }) { index, pack ->
                 val active = pack.key == state.activePack?.key
-                RegionCard(pack.name, strings(Str.peaks_up_to, roundedDistance(pack.radiusM, state, strings)), if (active) strings(Str.in_use) else null, MaterialTheme.colorScheme.primary, highlighted = active,
-                    menu = { close ->
-                        if (!simple) DropdownMenuItem(text = { Text(strings(Str.extend_view)) }, leadingIcon = { Icon(painterResource(Res.drawable.ic_landscape), null) }, enabled = state.importing == null, onClick = { close(); onExtend(pack) })
-                        DropdownMenuItem(text = { Text(strings(Str.map_credits)) }, leadingIcon = { Icon(painterResource(Res.drawable.ic_info), null) }, onClick = { close(); onAttribution(pack) })
-                        DropdownMenuItem(text = { Text(strings(Str.delete_2)) }, leadingIcon = { Icon(painterResource(Res.drawable.ic_delete), null) }, enabled = state.importing == null, onClick = { close(); onDelete(pack) })
-                    }) {
+                RegionCard(onDevice.size + index, downloaded, pack.name, strings(Str.peaks_up_to, roundedDistance(pack.radiusM, state, strings)), if (active) strings(Str.in_use) else null, MaterialTheme.colorScheme.primary, highlighted = active,
+                    menu = listOfNotNull(
+                        RowAction(strings(Str.extend_view), Res.drawable.ic_landscape, state.importing == null) { onExtend(pack) }.takeIf { !simple },
+                        RowAction(strings(Str.map_credits), Res.drawable.ic_info, true) { onAttribution(pack) },
+                        RowAction(strings(Str.delete_2), Res.drawable.ic_delete, state.importing == null, danger = true) { onDelete(pack) },
+                    )) {
                     if (active) FilledTonalButton(onClick = { onSelect(pack) }, contentPadding = PaddingValues(horizontal = TrailSpace.lg)) { Text(strings(Str.open)) }
                     else OutlinedButton(onClick = { onSelect(pack) }, contentPadding = PaddingValues(horizontal = TrailSpace.lg)) { Text(strings(Str.use)) }
                 }
             }
-            items(far, key = { it.key }) { pack ->
-                RegionCard(strings(Str.far_view_name, pack.name), listOf(strings(Str.far_view_subtitle, pack.name), storageSize(pack.terrainBytes, strings)).joinToString(" · "), null, MaterialTheme.colorScheme.primary,
-                    menu = { close ->
-                        DropdownMenuItem(text = { Text(strings(Str.map_credits)) }, leadingIcon = { Icon(painterResource(Res.drawable.ic_info), null) }, onClick = { close(); onAttribution(pack) })
-                        DropdownMenuItem(text = { Text(strings(Str.delete_2)) }, leadingIcon = { Icon(painterResource(Res.drawable.ic_delete), null) }, enabled = state.importing == null, onClick = { close(); onDelete(pack) })
-                    }) { Icon(painterResource(Res.drawable.ic_landscape), null, tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+            itemsIndexed(far, key = { _, it -> it.key }) { index, pack ->
+                RegionCard(onDevice.size + legacy.size + index, downloaded, strings(Str.far_view_name, pack.name), listOf(strings(Str.far_view_subtitle, pack.name), storageSize(pack.terrainBytes, strings)).joinToString(" · "), null, MaterialTheme.colorScheme.primary,
+                    menu = listOfNotNull(
+                        RowAction(strings(Str.map_credits), Res.drawable.ic_info, true) { onAttribution(pack) },
+                        RowAction(strings(Str.delete_2), Res.drawable.ic_delete, state.importing == null, danger = true) { onDelete(pack) },
+                    )) { Icon(painterResource(Res.drawable.ic_landscape), null, tint = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
             if (available.isNotEmpty()) item { SectionLabel(if (words.isNotEmpty()) strings(Str.results)
                 else if (distances.isNotEmpty()) strings.quantity(Plurals.explore_area_count, available.size, available.size) + " · " + strings(Str.closest_first)
                 else strings.quantity(Plurals.explore_area_count, available.size, available.size)) }
-            items(available, key = { it.id }) { region ->
+            itemsIndexed(available, key = { _, it -> it.id }) { index, region ->
                 val saved = state.isPaused(region)
                 val downloading = state.downloadingRegionId == region.id
                 // Two lines: name, then distance · country · download size. The description is still searched.
                 val away = distances[region.id]?.takeUnless { it < 1.0 && region.trek != null }?.let { if (it < 1.0) strings(Str.you_are_here) else strings(Str.distance_away, roundedDistance(it, state, strings)) }
-                RegionCard(region.name, listOfNotNull(away, if (region.trek != null) trekSubtitle(region, strings) else listOf(region.country, storageSize(region.downloadBytes, strings)).joinToString(" · ")).joinToString(" · "),
+                RegionCard(index, available.size, region.name, listOfNotNull(away, if (region.trek != null) trekSubtitle(region, strings) else listOf(region.country, storageSize(region.downloadBytes, strings)).joinToString(" · ")).joinToString(" · "),
                     if (downloading) strings(Str.downloading) else if (saved) strings(Str.paused) else null, MaterialTheme.colorScheme.tertiary,
-                    menu = if (saved && !downloading) { close -> DropdownMenuItem(text = { Text(strings(Str.discard_download)) }, leadingIcon = { Icon(painterResource(Res.drawable.ic_delete), null) },
-                        enabled = state.importing == null, onClick = { close(); onDiscard(region) }) } else null) {
+                    menu = listOfNotNull(RowAction(strings(Str.discard_download), Res.drawable.ic_delete, state.importing == null, danger = true) { onDiscard(region) }.takeIf { saved && !downloading })) {
                     when {
                         downloading -> CircularProgressIndicator(Modifier.padding(TrailSpace.md).size(TrailSize.icon), strokeWidth = TrailStroke.progress)
                         saved -> FilledTonalButton(enabled = state.importing == null, onClick = { onDownload(region) }, contentPadding = PaddingValues(horizontal = TrailSpace.lg)) { Text(strings(Str.resume)) }
@@ -1116,34 +1095,6 @@ private fun CoverageMapScreen(state: PanoramaState, model: PanoramaViewModel, on
     }
 }
 
-/** Two lines: the name (with a status pill such as In use beside it) and one short [subtitle]. */
-@Composable
-private fun RegionCard(name: String, subtitle: String?, status: String?, statusTone: Color, highlighted: Boolean = false,
-                       menu: (@Composable ColumnScope.(close: () -> Unit) -> Unit)? = null, action: @Composable () -> Unit) {
-    val strings = rememberTrailStrings()
-    Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surface,
-        border = androidx.compose.foundation.BorderStroke(if (highlighted) TrailStroke.selected else TrailStroke.thin, if (highlighted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant)) {
-        Row(Modifier.padding(start = TrailSpace.lg, end = if (menu != null) TrailSpace.xs else TrailSpace.md, top = TrailSpace.md, bottom = TrailSpace.md), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(TrailSpace.xxs)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(TrailSpace.sm)) {
-                    Text(name, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    status?.let { StatusPill(it, statusTone) }
-                }
-                subtitle?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis) }
-            }
-            Spacer(Modifier.width(TrailSpace.md))
-            action()
-            menu?.let { items ->
-                var open by remember { mutableStateOf(false) }
-                Box {
-                    IconButton(onClick = { open = true }) { Icon(painterResource(Res.drawable.ic_more_vert), contentDescription = strings(Str.more_options_for , name), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
-                    DropdownMenu(open, { open = false }, shape = MaterialTheme.shapes.medium, containerColor = MaterialTheme.colorScheme.surface) { items { open = false } }
-                }
-            }
-        }
-    }
-}
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SettingsDialog(state: PanoramaState, model: PanoramaViewModel, onTutorial: () -> Unit, onDismiss: () -> Unit) {
@@ -1162,9 +1113,9 @@ private fun SettingsDialog(state: PanoramaState, model: PanoramaViewModel, onTut
             SettingsGroup {
                 ChoiceRow(strings(Str.appearance), ThemeMode.entries.map { it to strings(when (it) { ThemeMode.SYSTEM -> Str.theme_system; ThemeMode.LIGHT -> Str.theme_light; ThemeMode.DARK -> Str.theme_dark }) },
                     prefs.themeMode) { model.updatePreferences(prefs.copy(themeMode = it)) }
-                HorizontalDivider(Modifier.padding(horizontal = TrailSpace.lg), color = MaterialTheme.colorScheme.outlineVariant)
+                RowDivider(Modifier.padding(horizontal = TrailSpace.lg))
                 SettingSwitch(strings(Str.feet_and_miles), null, prefs.useFeet) { model.updatePreferences(prefs.copy(useFeet = it)) }
-                HorizontalDivider(Modifier.padding(horizontal = TrailSpace.lg), color = MaterialTheme.colorScheme.outlineVariant)
+                RowDivider(Modifier.padding(horizontal = TrailSpace.lg))
                 SettingSwitch(strings(Str.true_heights), null, prefs.trueScale) { model.updatePreferences(prefs.copy(trueScale = it)) }
             }
             SectionLabel(strings(Str.help))
@@ -1198,9 +1149,9 @@ private fun SettingsDialog(state: PanoramaState, model: PanoramaViewModel, onTut
             AnimatedVisibility(advanced && !simple) {
                 SettingsGroup {
                     SettingSwitch(strings(Str.show_maybe_visible_peaks), strings(Str.include_peaks_that_terrain_might_hide), prefs.showUncertain) { model.updatePreferences(prefs.copy(showUncertain = it)) }
-                    HorizontalDivider(Modifier.padding(horizontal = TrailSpace.lg), color = MaterialTheme.colorScheme.outlineVariant)
+                    RowDivider(Modifier.padding(horizontal = TrailSpace.lg))
                     SettingSwitch(strings(Str.follow_phone_tilt), strings(Str.follow_phone_tilt_detail), prefs.followTilt) { model.updatePreferences(prefs.copy(followTilt = it)) }
-                    HorizontalDivider(Modifier.padding(horizontal = TrailSpace.lg), color = MaterialTheme.colorScheme.outlineVariant)
+                    RowDivider(Modifier.padding(horizontal = TrailSpace.lg))
                     SettingSlider(strings(Str.phone_height), strings(Str.phone_height_value, phoneHeight), phoneHeight, .5f..3f, { phoneHeight = it }) {
                         model.updatePreferences(prefs.copy(phoneHeightM = phoneHeight.toDouble()))
                     }
@@ -1217,7 +1168,7 @@ private fun SettingsDialog(state: PanoramaState, model: PanoramaViewModel, onTut
                     val version = platform.appVersion
                     version?.let { Text(strings(Str.app_version, it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 }
-                HorizontalDivider(Modifier.padding(horizontal = TrailSpace.lg), color = MaterialTheme.colorScheme.outlineVariant)
+                RowDivider(Modifier.padding(horizontal = TrailSpace.lg))
                 Row(Modifier.fillMaxWidth().clickable {
                     platform.openEmail(email, strings(Str.support_subject))
                 }.padding(horizontal = TrailSpace.lg, vertical = TrailSpace.md), verticalAlignment = Alignment.CenterVertically) {
@@ -1231,23 +1182,6 @@ private fun SettingsDialog(state: PanoramaState, model: PanoramaViewModel, onTut
             Text(strings(Str.peak_visibility_is_worked_out_from_maps_clouds_trees_location_errors_and_nea),
                 Modifier.padding(start = TrailSpace.xs, top = TrailSpace.sm), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-    }
-}
-
-@Composable
-private fun SettingsGroup(content: @Composable ColumnScope.() -> Unit) {
-    Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surface) { Column(content = content) }
-}
-
-@Composable
-private fun SettingSwitch(title: String, detail: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().toggleable(checked, role = Role.Switch, onValueChange = onChange).padding(horizontal = TrailSpace.lg, vertical = TrailSpace.lg), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
-            detail?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-        }
-        Spacer(Modifier.width(TrailSpace.md))
-        Switch(checked, null)
     }
 }
 
