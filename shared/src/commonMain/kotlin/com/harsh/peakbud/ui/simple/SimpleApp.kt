@@ -24,6 +24,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.harsh.peakbud.data.online.OnlineView
 import com.harsh.peakbud.core.geo.Geography
 import com.harsh.peakbud.core.model.PeakView
 import com.harsh.peakbud.device.DeviceReadings
@@ -60,6 +61,7 @@ fun SimpleApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, read
     var page by rememberSaveable { mutableStateOf(SimplePage.MAIN) }
     var selected by remember { mutableStateOf<PeakView?>(null) }
     var tutorial by rememberSaveable { mutableStateOf(false) }
+    var search by rememberSaveable { mutableStateOf(false) }
     var cameraFov by remember { mutableStateOf<Pair<Double, Double>?>(null) }
     // The camera's on-screen horizontal field of view, kept for the session: the Skyline's 1× (see SimpleZoom).
     var cameraHfov by rememberSaveable { mutableStateOf<Double?>(null) }
@@ -108,13 +110,15 @@ fun SimpleApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, read
         SimplePage.MAIN -> MainScreen(state, model, view, onView = { view = it }, onSettings = { page = SimplePage.SETTINGS },
             onAreas = { page = SimplePage.AREAS }, onTreks = { page = SimplePage.TREKS }, onGps = ::gps, cameraFov = cameraFov, onFov = { cameraFov = it; it?.first?.takeIf { f -> f.isFinite() && f > 0 }?.let { f -> cameraHfov = f } },
             zoomReference = cameraHfov ?: SimpleZoom.DEFAULT_REFERENCE_FOV,
-            onPeak = { selected = it })
+            onPeak = { selected = it }, onSearch = { search = true })
         SimplePage.SETTINGS -> SimpleSettings(state, model, onBack = { page = SimplePage.MAIN }, onAreas = { page = SimplePage.AREAS }, onTreks = { page = SimplePage.TREKS },
             onTutorial = { tutorial = true })
         SimplePage.AREAS -> SimpleAreas(state, model, onBack = { page = SimplePage.SETTINGS }, onUsed = { page = SimplePage.MAIN })
         SimplePage.TREKS -> SimpleAreas(state, model, onBack = { page = SimplePage.SETTINGS }, onUsed = { page = SimplePage.MAIN }, treks = true)
     }
     com.harsh.peakbud.feature.photo.PhotoLabelHost(state, model)
+    if (search && state.isOnline) SpotPicker(state, model, onDismiss = { search = false }, onShowPeak = { peak ->
+        model.focus(peak.peak.id); model.pan(Geography.wrap180(peak.bearingDeg - state.heading)); search = false })
     selected?.let { peak ->
         PeakSheet(peak, state, view, landscape && onMain, onDismiss = { selected = null }, onSkyline = {
             model.focus(peak.peak.id); model.pan(Geography.wrap180(peak.bearingDeg - state.heading)); selected = null; view = SimpleView.SKYLINE
@@ -139,7 +143,7 @@ fun SimpleApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, read
 @Composable
 private fun MainScreen(state: PanoramaState, model: PanoramaViewModel, view: SimpleView, onView: (SimpleView) -> Unit, onSettings: () -> Unit,
                        onAreas: () -> Unit, onTreks: () -> Unit, onGps: () -> Unit, cameraFov: Pair<Double, Double>?, onFov: (Pair<Double, Double>?) -> Unit,
-                       zoomReference: Double, onPeak: (PeakView) -> Unit) {
+                       zoomReference: Double, onPeak: (PeakView) -> Unit, onSearch: () -> Unit) {
     val strings = rememberTrailStrings()
     val camera = view == SimpleView.CAMERA
     val scope = rememberCoroutineScope()
@@ -223,7 +227,7 @@ private fun MainScreen(state: PanoramaState, model: PanoramaViewModel, view: Sim
 
             // Passing news (a download started or finished) and, while one runs, a small "downloading" pill: top centre,
             // clear of the settings button, so the bottom keeps only notices that ask for something.
-            com.harsh.peakbud.ui.StatusPill(state, model, onDownloads = onAreas, modifier = Modifier.align(Alignment.TopCenter)
+            com.harsh.peakbud.ui.StatusPill(state, model, onDownloads = onAreas.takeUnless { state.isOnline }, modifier = Modifier.align(Alignment.TopCenter)
                 .padding(start = railInset).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
                 .padding(horizontal = if (rail) SimpleSpace.md else TopClearance, vertical = SimpleSpace.sm))
 
@@ -232,11 +236,17 @@ private fun MainScreen(state: PanoramaState, model: PanoramaViewModel, view: Sim
                 onOpenPhoto = com.harsh.peakbud.platform.rememberPhotoPicker(model.photos::open), modifier = Modifier.align(Alignment.CenterEnd).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.End)).padding(end = SimpleSpace.md), vertical = true)
             if (rail && !camera && !nothing && state.scene != null) Box(Modifier.align(Alignment.BottomEnd)
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.End)).padding(SimpleSpace.md)) { zoomChip() }
-            if (!camera && state.calculating && state.scene == null) Surface(Modifier.align(Alignment.Center), shape = CircleShape, color = veil) {
+            // Online mode's pill, below the compass letters at the top; the camera always looks from where you are.
+            if (state.isOnline) OnlineControls(state, model::goOffline, Modifier.align(Alignment.TopStart)
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(if (rail) WindowInsetsSides.Top + WindowInsetsSides.End else WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                .padding(start = railInset + SimpleSpace.md, top = OnlinePillTop, end = if (rail) SimpleSpace.md else SettingsClearance), color = veil,
+                onSearch = onSearch.takeIf { !camera }, onLocate = onGps.takeIf { !camera && !state.followingGps })
+            val waiting = if (state.isOnline) onlineWaiting(state, strings) else strings(Str.simple_finding_peaks).takeIf { state.calculating && state.scene == null }
+            if (!camera && waiting != null) Surface(Modifier.align(Alignment.Center), shape = CircleShape, color = veil) {
                 Row(Modifier.padding(horizontal = SimpleSpace.lg, vertical = SimpleSpace.sm), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(SimpleSpace.sm)) {
                     CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-                    Text(strings(Str.simple_finding_peaks), style = MaterialTheme.typography.labelLarge)
+                    Text(waiting, style = MaterialTheme.typography.labelLarge)
                 }
             }
 
@@ -256,18 +266,23 @@ private fun MainScreen(state: PanoramaState, model: PanoramaViewModel, view: Sim
                 val recommended = if (nothing) recommendationView(state, strings) else null
                 // A running download is the small pill at the top (StatusPill), not a notice here.
                 when {
+                    state.isOnline -> onlineProblem(state, strings)?.let { problem ->
+                        Notice(problem.text, strings(Str.retry), model::retryOnline, notice,
+                            secondary = (strings(Str.online_leave) to model::goOffline).takeIf { problem.canLeave })
+                    }
                     recommended != null -> Surface(notice.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surface,
                         shadowElevation = 2.dp) {
-                        RecommendationContent(recommended, state, model, onAreas, Modifier.padding(start = SimpleSpace.lg, end = SimpleSpace.lg, top = SimpleSpace.md), onTreks = onTreks)
+                        RecommendationContent(recommended, state, model, onAreas, Modifier.padding(start = SimpleSpace.lg, end = SimpleSpace.lg, top = SimpleSpace.md), onTreks = onTreks, onOnline = model::goOnline)
                     }
-                    nothing -> Notice(strings(if (state.noRegion) Str.simple_no_area_title else Str.simple_outside_area), strings(Str.simple_choose_area), onAreas, notice)
+                    nothing -> Notice(strings(if (state.noRegion) Str.simple_no_area_title else Str.simple_outside_area), strings(Str.simple_choose_area), onAreas, notice,
+                        secondary = strings(Str.online_open) to model::goOnline)
                 }
                 // Messages pass like toasts: up for a few seconds, or until dismissed.
                 state.message?.let { text ->
                     LaunchedEffect(text) { kotlinx.coroutines.delay(com.harsh.peakbud.feature.panorama.Toast.MESSAGE_SHOWN_MS); model.clearMessage() }
                     Notice(text, strings(Str.dismiss), model::clearMessage, notice)
                 }
-                state.interrupted?.let {
+                if (!state.isOnline) state.interrupted?.let {
                     Notice(strings(if (it.closed) Str.download_interrupted_closed else Str.download_interrupted_background, it.download.name),
                         strings(Str.retry), model::retryInterrupted, notice, onClose = model::dismissInterrupted)
                 }
@@ -283,9 +298,10 @@ private fun MainScreen(state: PanoramaState, model: PanoramaViewModel, view: Sim
                         com.harsh.peakbud.feature.panorama.storageSize(offer.downloadBytes, strings),
                         strings(Str.extend_view_action), { model.extendView(offer) }, notice, onClose = model::dismissFarOffer)
                 }
-                if (!state.isDemo && !nothing && !state.followingGps && !state.locationBlocked && !camera) Notice(strings(Str.simple_location_off), strings(Str.use_my_location), onGps, notice)
-                // The height filter hid every peak: say so in one line, with a way out.
-                if (state.scene != null && !state.calculating && shown.isEmpty()) emptyFilterHint(filter, state.preferences.useFeet, strings)?.let { hint ->
+                if (!state.isDemo && !nothing && !state.followingGps && !state.locationBlocked && !camera && !(state.isOnline && state.spotName != null)) Notice(strings(Str.simple_location_off), strings(Str.use_my_location), onGps, notice)
+                // The height filter hid every peak: say so in one line, with a way out. Online, only once every name is in.
+                val named = !state.isOnline || state.onlineNames == OnlineView.Names.LOADED
+                if (state.scene != null && !state.calculating && shown.isEmpty() && named) emptyFilterHint(filter, state.preferences.useFeet, strings)?.let { hint ->
                     Notice(hint, strings(Str.simple_show_all), { model.updatePreferences(state.preferences.copy(heightFilter = HeightFilter.ALL_VISIBLE)) }, notice)
                 }
             }
@@ -294,6 +310,8 @@ private fun MainScreen(state: PanoramaState, model: PanoramaViewModel, view: Sim
 }
 
 private val RailWidth = 80.dp           // Material 3 NavigationRail
+private val OnlinePillTop = 32.dp       // under the compass letters
+private val SettingsClearance = 72.dp   // beside the settings button
 private val TopClearance = 56.dp        // portrait: the settings button
 private val NavBarClearance = 80.dp     // portrait: Material 3 NavigationBar
 

@@ -131,6 +131,24 @@
     <string name="demo">Demo</string>
     <string name="demo_mode">Demo mode</string>
     <string name="adds_a_made_up_landscape_so_you_can_try_peakbud_without_downloading">Try PeakBud anywhere with a made-up mountain range. Uses demo camera footage and a demo spot instead of your camera and location.</string>
+    <string name="online">Online</string>
+    <string name="offline">Offline</string>
+    <string name="online_title">Offline or online</string>
+    <string name="offline_detail">Uses areas you download. Works without internet.</string>
+    <string name="online_open">View online</string>
+    <string name="online_with_place">Online · %1$s</string>
+    <string name="online_with_names_loading">Online · Loading names…</string>
+    <string name="online_leave">Go offline</string>
+    <string name="online_loading">Loading mountains…</string>
+    <string name="online_finding_you">Finding your location…</string>
+    <string name="online_names_missing">Couldn\'t load peak names.</string>
+    <string name="online_some_names_missing">Some peak names couldn\'t load.</string>
+    <string name="online_search_label">Search a peak or place</string>
+    <string name="online_search_subtitle">Look from anywhere in the world.</string>
+    <string name="online_mode_detail">Shows the mountains anywhere, with nothing to download. Needs internet, and shares roughly where you look from.</string>
+    <string name="online_view">Online view</string>
+    <string name="online_unavailable">Couldn\'t load the mountains. Check your internet connection.</string>
+    <string name="online_partial">Some terrain couldn\'t load, so parts of this view are less detailed.</string>
     <string name="privacy">Privacy</string>
     <string name="spot_coordinates_ground">Coordinates · ground height %1$s</string>
     <string name="spot_peak_in_area">%1$s · in %2$s</string>
@@ -299,7 +317,7 @@
     <string name="standing_height_detail">How high your phone is above the ground. Raise it if you\'re on a viewing tower or rooftop; it can change which nearby peaks count as in view.</string>
     <!-- Home explainer -->
     <string name="home_info_title">What you\'re seeing</string>
-    <string name="home_info_intro">A drawing of the mountains around you, made from the downloaded map. It is not a photo, so it works indoors and without the camera.</string>
+    <string name="home_info_intro">A drawing of the mountains around you, made from map data. It is not a photo, so it works indoors and without the camera.</string>
     <string name="home_info_strip_title">Strip along the top</string>
     <string name="home_info_strip">The direction you\'re looking. N is north and the numbers are compass bearings; the small mark in the middle is straight ahead.</string>
     <string name="home_info_lines_title">Lines on the left</string>
