@@ -27,6 +27,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import com.harsh.peakbud.platform.NativeSearch
+import com.harsh.peakbud.ui.system.NativeCoordinates
+import com.harsh.peakbud.ui.system.NativePicker
 import com.harsh.peakbud.platform.NativeCover
 import com.harsh.peakbud.core.geo.Geography
 import com.harsh.peakbud.core.model.GeoPoint
@@ -71,13 +74,13 @@ internal sealed interface Picked {
 
 /** One search result row. [key] keeps the selection when the list refreshes as you type. */
 internal class PickerOption(val key: String, val icon: DrawableResource, val title: String, val detail: String?, val picked: Picked,
-                            val trailing: (@Composable () -> Unit)? = null)
+                            val trailing: (@Composable () -> Unit)? = null, /** Shows it in the view as it is, where [trailing] offers that. */ val showInView: (() -> Unit)? = null)
 
 /** Results for what is typed; [searching] while more are on the way, [problem] when the search couldn't run. */
 internal data class PickerResults(val options: List<PickerOption> = emptyList(), val searching: Boolean = false, val problem: String? = null)
 
 /** The button at the bottom for the current pick: [summary] under its name, then one clear action. */
-internal class PickerAction(val summary: String?, val label: String, val enabled: Boolean, val onClick: () -> Unit)
+internal class PickerAction(val summary: String?, val label: String, val enabled: Boolean, /** Nothing to confirm: no download. */ val atOnce: Boolean = false, val onClick: () -> Unit)
 
 private enum class PickMode { PLACE, COORDINATES }
 
@@ -129,6 +132,13 @@ private fun LocationPicker(title: String, subtitle: String, searchLabel: String,
         PickMode.COORDINATES -> coordinates?.let { Picked.Spot(it, coordinatesText(it, strings), name = null) }
     }
 
+    val onLatitude: (String) -> Unit = { text -> fillCoordinates(text)?.let { (lat, lon) -> latitude = lat.first; south = lat.second; longitude = lon.first; west = lon.second }
+        ?: run { latitude = digitsOnly(text); if (text.trimStart().startsWith("-")) south = true } }
+    val onLongitude: (String) -> Unit = { text -> fillCoordinates(text)?.let { (lat, lon) -> latitude = lat.first; south = lat.second; longitude = lon.first; west = lon.second }
+        ?: run { longitude = digitsOnly(text); if (text.trimStart().startsWith("-")) west = true } }
+    if (NativePicker(title, NativeSearch(searchLabel, query, focus = filled == null).also { it.onQuery = { text -> query = text.take(MapLinks.MAX_LENGTH); pickOnly = false } }, options, results, picked, action,
+            onPick = { chosenKey = it }, onBack = onBack, coordinates = NativeCoordinates(latitude, longitude, south, west, latitudeBad(latitude), longitudeBad(longitude),
+                onLatitude, onLongitude, { south = it }, { west = it }).takeIf { mode == PickMode.COORDINATES }, onCoordinates = { mode = if (it) PickMode.COORDINATES else PickMode.PLACE })) return
     NativeCover(whole = true)
     Dialog(onDismissRequest = onBack, properties = fullScreenDialogProperties()) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -163,10 +173,7 @@ private fun LocationPicker(title: String, subtitle: String, searchLabel: String,
                             PickMode.PLACE -> PlacePane(query, { query = it.take(MapLinks.MAX_LENGTH); pickOnly = false }, searchLabel, options, results, chosenKey,
                                 focusFirst = filled == null, onPick = { chosenKey = it.key }, onBack = onBack.takeIf { typing })
                             PickMode.COORDINATES -> CoordinatesPane(latitude, longitude, south, west,
-                                onLatitude = { text -> fillCoordinates(text)?.let { (lat, lon) -> latitude = lat.first; south = lat.second; longitude = lon.first; west = lon.second }
-                                    ?: run { latitude = digitsOnly(text); if (text.trimStart().startsWith("-")) south = true } },
-                                onLongitude = { text -> fillCoordinates(text)?.let { (lat, lon) -> latitude = lat.first; south = lat.second; longitude = lon.first; west = lon.second }
-                                    ?: run { longitude = digitsOnly(text); if (text.trimStart().startsWith("-")) west = true } },
+                                onLatitude = onLatitude, onLongitude = onLongitude,
                                 onSouth = { south = it }, onWest = { west = it }) { if (typing) ActionBar(picked, action, low) }
                         }
                     }
@@ -242,8 +249,8 @@ private fun CoordinatesPane(latitude: String, longitude: String, south: Boolean,
     val strings = rememberTrailStrings()
     val focusRequester = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focusRequester.requestFocus() } }
-    val latBad = latitude.isNotEmpty() && latitude.toCoordinate()?.let { it > 90 } != false
-    val lonBad = longitude.isNotEmpty() && longitude.toCoordinate()?.let { it > 180 } != false
+    val latBad = latitudeBad(latitude)
+    val lonBad = longitudeBad(longitude)
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = TrailSpace.lg, vertical = TrailSpace.md),
         verticalArrangement = Arrangement.spacedBy(TrailSpace.md)) {
         CoordinateField(latitude, onLatitude, strings(Str.picker_latitude), strings(Str.picker_latitude_example),
@@ -306,6 +313,9 @@ private fun ActionBar(picked: Picked?, action: @Composable (Picked) -> PickerAct
 // --- Coordinates ---
 
 private fun String.toCoordinate(): Double? = trim().replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() }
+
+private fun latitudeBad(text: String) = text.isNotEmpty() && text.toCoordinate()?.let { it > 90 } != false
+private fun longitudeBad(text: String) = text.isNotEmpty() && text.toCoordinate()?.let { it > 180 } != false
 
 /** What may be typed in a coordinate box: digits and one decimal point (a minus sign switches the hemisphere instead). */
 private fun digitsOnly(text: String): String {
@@ -458,9 +468,10 @@ private fun spotOption(suggestion: SpotSearch.Suggestion, state: PanoramaState, 
             // The same summit in the current view can be shown there instead of standing on it.
             val inView = state.scene?.peaks?.firstOrNull { it.peak.id == hit.peak.id }
                 ?: state.scene?.peaks?.firstOrNull { Geography.distance(it.peak.point, hit.peak.point) <= SAME_SUMMIT_M }
+            val show = inView?.takeIf { onShowPeak != null }?.let { view -> { Telemetry.event("spot_search", "kind" to "peak"); onShowPeak?.invoke(view); onDismiss() } }
             PickerOption("peak:${hit.peak.id}", Res.drawable.ic_landscape, hit.peak.name, detail, Picked.Spot(hit.peak.point, hit.peak.name, summit = true),
-                trailing = inView?.takeIf { onShowPeak != null }?.let { view -> {
-                    TextButton(onClick = { Telemetry.event("spot_search", "kind" to "peak"); onShowPeak?.invoke(view); onDismiss() },
+                showInView = show, trailing = show?.let { {
+                    TextButton(onClick = show,
                         modifier = Modifier.semantics { contentDescription = strings(Str.spot_show_in_view_description, hit.peak.name) }) {
                         Text(strings(Str.spot_show_in_view))
                     }
@@ -497,7 +508,7 @@ private fun spotAction(picked: Picked, state: PanoramaState, model: PanoramaView
             val pack = picked.hit.pack
             val region = picked.hit.region
             when {
-                pack != null -> PickerAction(strings(Str.downloaded), strings(Str.picker_open_area, pack.name), true) {
+                pack != null -> PickerAction(strings(Str.downloaded), strings(Str.picker_open_area, pack.name), true, atOnce = true) {
                     Telemetry.event("spot_search", "kind" to "area"); model.selectRegion(pack); onDismiss()
                 }
                 region != null -> PickerAction(strings(Str.picker_needs_area),
@@ -508,7 +519,7 @@ private fun spotAction(picked: Picked, state: PanoramaState, model: PanoramaView
             }
         }
         is Picked.ShortLink -> PickerAction(null, strings(Str.picker_find_link), false) {}  // handled by SpotPicker
-        is Picked.Spot -> if (state.looksOnline) PickerAction(null, strings(Str.picker_look_here), true) {
+        is Picked.Spot -> if (state.looksOnline) PickerAction(null, strings(Str.picker_look_here), true, atOnce = true) {
             Telemetry.event("spot_search", "kind" to if (picked.summit) "peak" else "place")
             // "My current location" goes back to following it.
             if (picked.here && state.isOnline) model.standAtMyLocation()
@@ -519,7 +530,7 @@ private fun spotAction(picked: Picked, state: PanoramaState, model: PanoramaView
             val covering = remember(picked, state.catalog, state.packs) { coveringAreas(picked.point, state).firstOrNull() }
             val around = remember(picked) { runCatching { DownloadArea.plan(picked.point, picked.title.take(100)) }.getOrNull() }
             when {
-                standing != null -> PickerAction(strings(Str.picker_in_area, standing.name), strings(Str.picker_look_here), true) {
+                standing != null -> PickerAction(strings(Str.picker_in_area, standing.name), strings(Str.picker_look_here), true, atOnce = true) {
                     Telemetry.event("spot_search", "kind" to if (picked.summit) "peak" else "place")
                     if (if (picked.here) model.standAtMyLocation() else model.standAt(picked.point, picked.groundM, picked.summit, picked.name)) onDismiss()
                 }
