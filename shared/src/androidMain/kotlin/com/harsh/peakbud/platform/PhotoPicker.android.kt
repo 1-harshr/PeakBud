@@ -13,14 +13,18 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.exifinterface.media.ExifInterface
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.harsh.peakbud.core.photo.PhotoTags
 import com.harsh.peakbud.telemetry.Telemetry
 import java.time.LocalDateTime
@@ -42,10 +46,24 @@ actual fun rememberPhotoPicker(onPicked: (suspend () -> PickedPhoto?) -> Unit): 
 }
 
 @Composable
-actual fun rememberPhotoPlaceAccess(onResult: (Boolean) -> Unit): () -> Unit {
+actual fun rememberPhotoPlaceAccess(onResult: (PhotoPlaceAccess) -> Unit): () -> Unit {
     val callback by rememberUpdatedState(onResult)
-    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { callback(it) }
-    return remember(ask) { { if (Build.VERSION.SDK_INT >= 29) ask.launch(Manifest.permission.ACCESS_MEDIA_LOCATION) else callback(true) } }
+    val context = LocalContext.current
+    var refused by remember { mutableStateOf(false) }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
+        refused = !allowed
+        callback(when {
+            allowed -> PhotoPlaceAccess.ALLOWED
+            // After a second refusal the system answers for the person without asking.
+            context.activity()?.let { ActivityCompat.shouldShowRequestPermissionRationale(it, Manifest.permission.ACCESS_MEDIA_LOCATION) } == true -> PhotoPlaceAccess.REFUSED
+            else -> PhotoPlaceAccess.BLOCKED
+        })
+    }
+    LifecycleResumeEffect(Unit) {
+        if (refused && !needsPlaceAccess(context)) { refused = false; callback(PhotoPlaceAccess.ALLOWED) }
+        onPauseOrDispose {}
+    }
+    return remember(ask) { { if (Build.VERSION.SDK_INT >= 29) ask.launch(Manifest.permission.ACCESS_MEDIA_LOCATION) else callback(PhotoPlaceAccess.ALLOWED) } }
 }
 
 private fun needsPlaceAccess(context: Context): Boolean = Build.VERSION.SDK_INT >= 29 &&

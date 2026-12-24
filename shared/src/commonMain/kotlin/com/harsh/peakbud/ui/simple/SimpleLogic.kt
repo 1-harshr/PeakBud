@@ -4,7 +4,9 @@ import com.harsh.peakbud.core.model.MountainScene
 import com.harsh.peakbud.core.model.PeakView
 import com.harsh.peakbud.core.projection.peaksAbove
 import com.harsh.peakbud.core.projection.toLabel
+import com.harsh.peakbud.core.geo.Geography
 import com.harsh.peakbud.data.settings.HeightFilter
+import com.harsh.peakbud.feature.panorama.PanoramaState
 import com.harsh.peakbud.ui.text.Str
 import com.harsh.peakbud.ui.text.TrailStrings
 import kotlin.math.abs
@@ -69,7 +71,7 @@ fun eyeLineLabel(place: String?, standingM: Double?, feet: Boolean, strings: Tra
     whereAmI(place?.substringBefore(',')?.trim()?.takeIf { it.isNotEmpty() }, standingM, feet, strings)
 
 /** Simple UI labels: the name with the height difference to you as the secondary detail ("Dom  +1,436 m"). */
-fun withHeightDifference(candidates: List<com.harsh.peakbud.ui.theme.PinCandidate<PeakView>>, state: com.harsh.peakbud.feature.panorama.PanoramaState,
+fun withHeightDifference(candidates: List<com.harsh.peakbud.ui.theme.PinCandidate<PeakView>>, state: PanoramaState,
                          strings: TrailStrings): List<com.harsh.peakbud.ui.theme.PinCandidate<PeakView>> {
     val standing = state.scene?.observer?.groundHeightM
     return candidates.map { c ->
@@ -79,8 +81,41 @@ fun withHeightDifference(candidates: List<com.harsh.peakbud.ui.theme.PinCandidat
 }
 
 /** The eye-line label for [state] ("You · 3,109 m"; no place name, by the user's choice), or null when your height is unknown. */
-fun eyeLineLabel(state: com.harsh.peakbud.feature.panorama.PanoramaState, strings: TrailStrings): String? =
+fun eyeLineLabel(state: PanoramaState, strings: TrailStrings): String? =
     if (state.isDemo) null else state.scene?.observer?.groundHeightM?.let { eyeLineLabel(null, it, state.preferences.useFeet, strings) }
+
+/** What the Simple UI's one notice is about, most important first. */
+internal enum class SimpleNotice { MESSAGE, ONLINE, LOCATION, EMPTY, SWITCHED, FARTHER, FILTER }
+
+/**
+ * The one notice worth showing now, or null. [nothing]: there is no view from here (the camera says so itself);
+ * [onlineProblem]: something is missing from the online view; [filtered]: the height filter hid every peak.
+ */
+internal fun simpleNotice(state: PanoramaState, camera: Boolean, nothing: Boolean, onlineProblem: Boolean, filtered: Boolean): SimpleNotice? = when {
+    state.message != null -> SimpleNotice.MESSAGE
+    onlineProblem -> SimpleNotice.ONLINE
+    state.locationBlocked -> SimpleNotice.LOCATION
+    nothing && !camera -> SimpleNotice.EMPTY
+    state.switchedFrom != null -> SimpleNotice.SWITCHED
+    !camera && state.scene != null && state.importing == null && state.farOffer != null -> SimpleNotice.FARTHER
+    filtered -> SimpleNotice.FILTER
+    else -> null
+}
+
+/** What the view waits for before it can move to where you are; [searching] while a fix may still come. */
+internal data class Locating(val text: String, val searching: Boolean)
+
+/** How far the last fix may be from the view's spot and still be "here": refreshing it then needs no sign. */
+private const val HERE_M = 500.0
+
+/** The sign that location is being looked for while the view shows somewhere else (or nothing); null once it is here. */
+internal fun locating(state: PanoramaState, strings: TrailStrings): Locating? {
+    if (!state.followingGps || state.gpsFresh || state.isDemo) return null
+    if (state.gpsFix?.let { Geography.distance(it.point, state.point) <= HERE_M } == true) return null
+    val finding = strings(Str.finding_your_location)
+    val text = state.gpsStatus ?: finding
+    return if (text in listOf(finding, strings(Str.finding_your_location_open_sky_helps), strings(Str.location_is_out_of_date_updating))) Locating(finding, true) else Locating(text, false)
+}
 
 /** The Skyline's zoom as a camera-style factor: 1× is the view it starts with. */
 object SimpleZoom {

@@ -70,10 +70,13 @@ fun CompassDialView(state: PanoramaState, modifier: Modifier, onPan: (Double) ->
     val select by rememberUpdatedState(onPeak)
     val scene = state.scene
     // The candidates, most important first (the focused peak leads, even when hidden): the names and the extra dots.
-    val candidates = remember(scene, state.preferences.showUncertain, state.preferences.simpleMode, state.focusedPeakId) {
+    // Hidden peaks only as far as the header says peaks are named, or as the farthest peak in view.
+    val namedM = viewRange(state) ?: 0.0
+    val candidates = remember(scene, namedM, state.preferences.showUncertain, state.preferences.simpleMode, state.focusedPeakId) {
         val all = scene?.peaks.orEmpty()
-        CompassDial.aroundYou(all.toLabel(state.preferences.showUncertain, state.focusedPeakId, state.preferences.simpleMode),
-            state.focusedPeakId).take(MAX_DIAL_NAMES + MAX_DIAL_EXTRA_DOTS) + CompassDial.hiddenAround(all, state.focusedPeakId, MAX_DIAL_HIDDEN)
+        val inView = CompassDial.aroundYou(all.toLabel(state.preferences.showUncertain, state.focusedPeakId, state.preferences.simpleMode),
+            state.focusedPeakId).take(MAX_DIAL_NAMES + MAX_DIAL_EXTRA_DOTS)
+        inView + CompassDial.hiddenAround(all, state.focusedPeakId, MAX_DIAL_HIDDEN, maxOf(namedM, inView.maxOfOrNull { it.distanceM } ?: 0.0))
     }
     val reach = remember(scene, candidates) { scene?.let { CompassDial.reach(candidates.map { it.distanceM }, it.radiusM) } ?: 0.0 }
     val cardinals = listOf(strings(Str.n), strings(Str.e), strings(Str.s), strings(Str.w))

@@ -34,7 +34,7 @@ emulator standing at Lal Tibba, Mussoorie (first run, offline, online, camera, s
 | 8 | 2 | H8 | Several notices could stack up | Fixed: one at a time |
 | 9 | 2 | H6 recognition over recall | Tutorial ended with settings to remember | Fixed: pages removed |
 | 10 | 2 | H4 consistency | Areas and treks were two lists with the same search box | Fixed: one list, closest first |
-| 11 | 2 | H8 | Rare settings sat beside everyday ones | Fixed: More settings / Advanced |
+| 11 | 2 | H8 | Rare settings sat beside everyday ones | Fixed: More settings |
 | 12 | 2 | H8 | Classic camera had two chips for one sheet, and the shutter hid behind "Full screen" | Fixed: one chip, "Take a photo" |
 | 13 | 2 | H4 | Classic peak dialog said "Height unknown" where the list said "About 1,982 m" | Fixed |
 | 14 | 1 | H2 | "Max" and an always-on "1×" chip meant little | Fixed: view distance in Settings; zoom shown only when zoomed |

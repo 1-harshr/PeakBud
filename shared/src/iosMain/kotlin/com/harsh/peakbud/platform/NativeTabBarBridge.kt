@@ -11,8 +11,8 @@ import androidx.compose.ui.unit.dp
  * `UITabBar` over the full-screen Compose view.
  */
 interface NativeTabBarHost {
-    /** [accent] is ARGB; [dark] asks for the dark appearance (content under the bar is dark). */
-    fun render(tabs: List<NativeTab>, selected: Int, visible: Boolean, accent: Int, dark: Boolean)
+    /** [accent] and [darkAccent] (for when the bar looks dark) are ARGB; [dark] asks for the dark appearance (content under the bar is dark). */
+    fun render(tabs: List<NativeTab>, selected: Int, visible: Boolean, accent: Int, darkAccent: Int, dark: Boolean)
 }
 
 /**
@@ -34,13 +34,14 @@ class NativeTabBarBridge : NativeTabBar {
     private var selected = 0
     private var visible = false
     private var accent = 0
+    private var darkAccent = 0
     private var dark = false
     private var onSelect: (Int) -> Unit = {}
 
-    override fun publish(tabs: List<NativeTab>, selected: Int, visible: Boolean, accent: Int, dark: Boolean, onSelect: (Int) -> Unit) {
+    override fun publish(tabs: List<NativeTab>, selected: Int, visible: Boolean, accent: Int, darkAccent: Int, dark: Boolean, onSelect: (Int) -> Unit) {
         this.onSelect = onSelect
-        if (tabs == this.tabs && selected == this.selected && visible == this.visible && accent == this.accent && dark == this.dark) return
-        this.tabs = tabs; this.selected = selected; this.visible = visible; this.accent = accent; this.dark = dark
+        if (tabs == this.tabs && selected == this.selected && visible == this.visible && accent == this.accent && darkAccent == this.darkAccent && dark == this.dark) return
+        this.tabs = tabs; this.selected = selected; this.visible = visible; this.accent = accent; this.darkAccent = darkAccent; this.dark = dark
         push()
     }
 
@@ -52,8 +53,9 @@ class NativeTabBarBridge : NativeTabBar {
 
     /** Called by Swift when the person taps tab [index]. */
     fun tabTapped(index: Int) {
-        if (tabs.getOrNull(index)?.enabled == true) onSelect(index)
-        else push()  // put the selection back where the screen has it
+        val tab = tabs.getOrNull(index)
+        if (tab?.enabled == true) onSelect(index)
+        if (tab?.enabled != true || tab.action) push()  // put the selection back where the screen has it
     }
 
     /** Called by Swift whenever the bar is laid out: points from its top edge to the bottom of the screen. */
@@ -63,6 +65,6 @@ class NativeTabBarBridge : NativeTabBar {
     }
 
     private fun push() {
-        host?.render(tabs, selected, visible && !suppressed && tabs.isNotEmpty(), accent, dark)
+        host?.render(tabs, selected, visible && !suppressed && tabs.isNotEmpty(), accent, darkAccent, dark)
     }
 }

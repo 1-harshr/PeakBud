@@ -90,6 +90,13 @@ class PhotoLabelTest {
         val peaks = listOf(peak(355.0, 20.0), peak(5.0, 22.0), peak(180.0, 3.0)) + List(9) { peak(90.0 + it, 25.0, Visibility.OCCLUDED) }
         assertTrue(abs(Geography.wrap180(PhotoAim.guessHeading(peaks, 60.0))) <= 10)
         assertEquals(0.0, PhotoAim.guessHeading(emptyList(), 60.0), 0.0)
+        // A dozen low hills don't outweigh three snow peaks, and the summit underfoot counts for nothing.
+        fun of(bearing: Double, heightM: Double, up: Double, distanceM: Double = 90_000.0) =
+            PeakView(Peak("$bearing", "p", GeoPoint(30.0, 79.0), heightM, "t"), distanceM, bearing, up, heightM, Visibility.TERRAIN_VISIBLE, reason = PeakReason.VISIBLE)
+        val hills = List(12) { of(180.0 + it * 2, 2_100.0, 1.0, 8_000.0) }; val giants = listOf(of(350.0, 7_100.0, 2.0), of(0.0, 6_900.0, 1.8), of(10.0, 7_800.0, 1.9))
+        val underfoot = of(90.0, 8_000.0, 30.0, 40.0)
+        assertTrue(abs(Geography.wrap180(PhotoAim.guessHeading(hills + giants + underfoot, 60.0))) <= 15)
+        assertTrue(PhotoAim.ownSummit(underfoot) && !PhotoAim.ownSummit(hills[0]))
     }
 
     /** A made-up mountain skyline all round, never repeating. */

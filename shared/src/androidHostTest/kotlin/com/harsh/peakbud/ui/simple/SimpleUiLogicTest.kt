@@ -1,5 +1,7 @@
 package com.harsh.peakbud.ui.simple
 
+import com.harsh.peakbud.feature.panorama.PanoramaState
+import com.harsh.peakbud.device.PositionFix
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
@@ -186,5 +188,31 @@ class SimpleUiLogicTest {
             readable("pin name", pins.name, card)
             readable("pin detail", pins.detail, card)
         }
+    }
+
+    @Test fun simpleModeShowsOneNoticeTheMostImportantFirst() {
+        fun notice(state: PanoramaState, camera: Boolean = false, nothing: Boolean = false, online: Boolean = false, filtered: Boolean = false) =
+            simpleNotice(state, camera, nothing, online, filtered)
+        val all = PanoramaState(message = "Something went wrong", locationBlocked = true, scene = scene(100.0))
+        assertEquals(SimpleNotice.MESSAGE, notice(all, nothing = true, filtered = true))
+        assertEquals(SimpleNotice.LOCATION, notice(all.copy(message = null), nothing = true, filtered = true))
+        assertEquals(SimpleNotice.EMPTY, notice(PanoramaState(), nothing = true))
+        assertNull(notice(PanoramaState(), nothing = true, camera = true))  // the camera says so itself
+        // A chosen spot on screen with location not followed needs no notice (#124).
+        assertNull(notice(PanoramaState(scene = scene(100.0), spotName = "Deoria Tal")))
+        assertEquals(SimpleNotice.FILTER, notice(PanoramaState(scene = scene(100.0)), filtered = true))
+    }
+
+    @Test fun lookingForYouIsShownOnlyWhileTheViewIsSomewhereElse() {
+        val strings = com.harsh.peakbud.ui.text.TrailStrings.Default
+        val away = PanoramaState(followingGps = true, point = GeoPoint(31.02, 78.17), gpsStatus = "Finding your location. Open sky helps.")
+        assertEquals(Locating("Finding your location…", true), locating(away, strings))
+        // An old fix elsewhere doesn't count; one at the view's own spot being refreshed does, quietly.
+        assertNotNull(locating(away.copy(gpsFix = PositionFix(GeoPoint(28.6, 77.2), 10f, 0)), strings))
+        assertNull(locating(away.copy(gpsFix = PositionFix(GeoPoint(31.021, 78.17), 10f, 0)), strings))
+        assertNull(locating(away.copy(gpsFresh = true), strings))
+        assertNull(locating(away.copy(followingGps = false), strings))
+        // Location switched off for the phone: said, without a spinner that never ends.
+        assertEquals(Locating("Location is off. Turn it on in Android settings.", false), locating(away.copy(gpsStatus = "Location is off. Turn it on in Android settings."), strings))
     }
 }

@@ -1,7 +1,7 @@
 # PeakBud Simple UI ("Slate") — redesign
 
 A second, complete interface for PeakBud. When **Settings › Mode** is *Simple*, the whole app renders with this
-UI and theme; *Full* keeps the Classic (forest green) UI exactly as it was. Both share one `PanoramaViewModel`, the
+UI and theme; *Advanced* is the Classic (forest green) UI. Everyone starts in Simple. Both share one `PanoramaViewModel`, the
 terrain engine, the camera preview and the drawn skyline — only the screens, chrome and colours differ.
 
 Why tie it to the existing Simple/Full switch rather than a separate "Interface" setting: Simple mode already means
@@ -120,7 +120,7 @@ buttons have a 2 dp shadow.
   appears bottom-right, to take it back.
 - **Zoom chip (Skyline only):** shown only while pinched away from the starting view (100° = 1×, `SimpleZoom`): how far
   ("0.8×", "1.5×", "2×"), and a tap goes back to 1×. Camera has none: its preview does not zoom.
-- **Online:** a search button (look from another place) at the top left; after choosing one, a pill with its name whose
+- **Online:** a search button (look from another place) at the bottom left, clear of the names; after choosing one, a pill with its name whose
   ✕ goes back to where you are. Turning online off and the view distance are in Settings.
 - **Notices:** one at a time, most important first; the next shows when it goes.
 - **Compass letters (Skyline):** N, NE, E … NW at their true bearings along the top edge, in the eye-line label's
@@ -144,13 +144,18 @@ buttons have a 2 dp shadow.
 ### 2. Peak (side card / sheet)
 Name, "12 km away", "4,545 m · 1,436 m above you" ("… below you", "About your height" within 10 m), then *Find in camera* (from Skyline only; in Camera you are already looking at it) and *Open in Maps*.
 
+### Photo
+*Photo* is in the main navigation of both modes (Simple: after Camera; Advanced: last). It opens the photo picker over
+the current view and names the peaks in the photo chosen. It is not in the ⋮ menu or beside the shutter.
+
 ### 3. Settings (page)
+- **Mode**: *Simple* / *Advanced*, first and in the same place in both modes.
 - **Peaks to show** (height filter), **Online view** and, while it is on, **View distance**.
 - **Hiking areas**: download progress (Cancel); the recommended area + Download; downloaded areas (tap to use, delete
   with confirm); *Browse areas and treks*.
-- **Display**: Appearance (Device / Light / Dark), Feet and miles.
+- **Display**: Appearance (Device / Light / Dark), Feet and miles, True heights.
 - **Help and privacy**: Tutorial, crash reports switch (kept in plain sight: it is the consent control).
-- **More settings** (folded): True heights, *Switch to Classic*, *Map credits* (the only place credits appear in Simple).
+- *Map credits* (the only place credits appear in Simple).
 Removed vs Classic: maybe-visible peaks, follow tilt, demo mode, phone height, coverage map, About/developer text,
 report-an-issue, data-source disclaimer.
 
@@ -177,7 +182,7 @@ nothing to see.
 
 ### Navigation
 Main → Settings → Browse areas as a page stack (or Main → Browse areas from the card); system back pops to where you came from (and leaves Camera for Skyline on Main).
-Classic is reached only via Settings › More settings › Switch to Classic; Classic returns via its Mode switch (Simple).
+Settings › Mode, the first row in both modes, switches between Simple and Advanced (Classic).
 
 ### Orientation
 `LandscapeLock` (expect/actual) is composed by the Simple app only. Android: `SCREEN_ORIENTATION_SENSOR_LANDSCAPE`,
@@ -187,7 +192,7 @@ landscape while it is set, and `requestGeometryUpdate` (iOS 16+, deployment targ
 app stays as it is and the portrait layout applies. Classic never sets it, so it rotates exactly as before.
 
 ### Attribution
-Map and peak-name credits are one row at the bottom of Simple Settings (More settings › Map credits), never on the main view.
+Map and peak-name credits are one row at the bottom of Simple Settings (Map credits), never on the main view.
 Classic keeps its own (Regions › ⋮ › Map credits).
 
 ## Out of scope / TODO

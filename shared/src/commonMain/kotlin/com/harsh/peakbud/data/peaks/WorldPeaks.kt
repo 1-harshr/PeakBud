@@ -4,6 +4,7 @@ import com.harsh.peakbud.core.geo.Geography
 import com.harsh.peakbud.core.model.GeoBounds
 import com.harsh.peakbud.core.model.GeoPoint
 import com.harsh.peakbud.core.model.Peak
+import com.harsh.peakbud.feature.panorama.SpotSearch
 import okio.BufferedSource
 import okio.GzipSource
 import okio.buffer
@@ -95,6 +96,30 @@ const val SAME_SUMMIT_M = 250.0
  */
 const val SAME_NAME_M = 2_600.0
 
+/** Two spellings of one name ([spellingKey]) count as one summit only if their heights, when both are given, differ by no more than this. */
+private const val SAME_HEIGHT_M = 35.0
+
+/** Whether [a] and [b] are one summit spelled two ways ("Dhaulagiri IV", "Dhawalāgiri Four"), no farther apart than [SAME_NAME_M]. */
+fun spelledTwice(a: Peak, b: Peak): Boolean {
+    if (abs(a.point.latitude - b.point.latitude) * 111_000 > SAME_NAME_M) return false
+    val key = spellingKey(a.name)
+    if (key.count { it.isLetter() } < SPELLING_MIN || key != spellingKey(b.name)) return false
+    val ha = a.publishedHeightM; val hb = b.publishedHeightM
+    return (ha == null || hb == null || abs(ha - hb) <= SAME_HEIGHT_M) && Geography.distance(a.point, b.point) <= SAME_NAME_M
+}
+
+/** [peaks] without a second record of a summit under another spelling: the first stays, unless only the other has a height. */
+fun withoutRespelled(peaks: List<Peak>): List<Peak> {
+    val dropped = HashSet<Peak>()
+    for (alike in peaks.groupBy { spellingKey(it.name) }.values) {
+        val kept = ArrayList<Peak>()
+        // Records of the same spelling are left as they are: how they are told apart is [mergePeaks]' business.
+        for (peak in alike.sortedBy { it.publishedHeightM == null })
+            if (kept.any { it.name != peak.name && spelledTwice(it, peak) }) dropped += peak else kept += peak
+    }
+    return if (dropped.isEmpty()) peaks else peaks.filter { it !in dropped }
+}
+
 /**
  * The area's own peaks ([local], from its OpenStreetMap list) plus the [world] summits that are not already among them,
  * judged by [SAME_SUMMIT_M] and [SAME_NAME_M]. A local peak with no height takes the world list's.
@@ -109,7 +134,7 @@ fun mergePeaks(local: List<Peak>, world: List<Peak>): List<Peak> {
             // A degree of latitude is 111 km: most records are ruled out before the trigonometry.
             if (abs(local[i].point.latitude - peak.point.latitude) * 111_000 > SAME_NAME_M) return@firstOrNull false
             val d = Geography.distance(local[i].point, peak.point)
-            d <= SAME_SUMMIT_M || d <= SAME_NAME_M && keys[i] == key
+            d <= SAME_SUMMIT_M || d <= SAME_NAME_M && (keys[i] == key || spelledTwice(local[i], peak))
         }
         if (same == null) { result += peak; continue }
         if (result[same].publishedHeightM == null && peak.publishedHeightM != null) result[same] = result[same].copy(publishedHeightM = peak.publishedHeightM)
@@ -126,4 +151,31 @@ internal fun normalizedName(name: String): String {
     }
     val trimmed = if (words.size > 1 && words.first() in setOf("mount", "mt", "monte", "mont", "piz")) words.drop(1) else words
     return trimmed.joinToString("")
+}
+
+/** A [spellingKey] with fewer letters than this says too little to tell names by. */
+const val SPELLING_MIN = 4
+
+/**
+ * What stays the same however a name is written in Latin letters: the consonants of each longer word (h, w and y come and
+ * go too: "Machapuchare", "Machhapuchhre"; "Dhaulagiri", "Dhawalagiri"), "ng" as n ("Kanchenjunga", "Kangchenjunga"),
+ * short words whole, and number words and Roman numerals as digits, so Annapurna II and III stay two mountains.
+ */
+fun spellingKey(name: String): String {
+    val out = StringBuilder()
+    fun add(c: Char) { if (c.isDigit() || out.lastOrNull() != c) out.append(c) }
+    for (word in SpotSearch.untitled(SpotSearch.fold(name)).split(' ')) {
+        val number = NUMBERS[word]
+        when {
+            number != null -> add(number)
+            word.length <= 3 -> word.forEach(::add)
+            else -> word.replace("ng", "n").forEachIndexed { i, c -> if (i == 0 || c !in "aeiouhwy") add(c) }
+        }
+    }
+    return out.toString()
+}
+
+private val NUMBERS: Map<String, Char> = buildMap {
+    listOf("one", "two", "three", "four", "five", "six", "seven", "eight", "nine").forEachIndexed { i, word -> put(word, '1' + i) }
+    listOf("i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix").forEachIndexed { i, word -> put(word, '1' + i) }
 }

@@ -8,15 +8,12 @@ import kotlinx.coroutines.IO
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import okio.Buffer
 import okio.IOException
 import okio.Path
-import okio.use
 
 /**
  * Terrarium elevation tiles fetched on demand for online views: kept decoded in memory for the views of a session, and
@@ -27,10 +24,11 @@ import okio.use
  */
 class TerrariumTiles(
     private val directory: Path,
-    private val http: HttpConnector = platformTileHttp(),
+    http: HttpConnector = platformTileHttp(),
     memoryTiles: Int = MEMORY_TILES,
     private val maxDiskBytes: Long = MAX_DISK_BYTES,
 ) {
+    private val requests = OnlineRequests(http, THREADS)
     private val lock = Lock()
     private val memory = LruCache<Long, ShortArray>(memoryTiles)
     /** Bytes received from the network in this session, for progress and telemetry. */
@@ -51,21 +49,20 @@ class TerrariumTiles(
         return heights
     }
 
-    /** The tile from memory, disk or the network. Blocking; throws [IOException] when it can't be fetched. */
-    fun get(key: Long, checkpoint: () -> Unit = {}): ShortArray {
+    /** The tile from memory, disk or the network; throws [IOException] when it can't be fetched. */
+    suspend fun get(key: Long): ShortArray {
         cached(key)?.let { return it }
-        checkpoint()
         var failure: Exception? = null
         repeat(ATTEMPTS) {
-            try { return fetch(key, checkpoint) }
+            try { return fetch(key) }
             catch (cancelled: CancellationException) { throw cancelled }
             catch (error: IOException) { failure = error }
         }
         throw failure ?: IOException("Terrain tile unavailable")
     }
 
-    private fun fetch(key: Long, checkpoint: () -> Unit): ShortArray {
-        val bytes = http.open(TileKey.url(key), mapOf("User-Agent" to USER_AGENT), connectTimeoutMs = 10_000, readTimeoutMs = 20_000).use { connection ->
+    private suspend fun fetch(key: Long): ShortArray {
+        val bytes = requests.get(TileKey.url(key), connectTimeoutMs = 10_000, readTimeoutMs = 20_000) { connection, checkpoint ->
             when (val status = connection.responseCode) {
                 200 -> Buffer().also { copyBounded(connection.body, it, MAX_TILE_BYTES, checkpoint, "Terrain tile too large") }.readByteArray()
                 // No tile there: open ocean. Remember it, so the next view doesn't ask again.
@@ -99,8 +96,7 @@ class TerrariumTiles(
                 keys.map { key ->
                     async {
                         semaphore.withPermit {
-                            val context = currentCoroutineContext()
-                            val heights = try { get(key) { context.ensureActive() } }
+                            val heights = try { get(key) }
                                 catch (cancelled: CancellationException) { throw cancelled }
                                 catch (error: Exception) { if (required) throw error else null }
                             onTile(key, done.increment())
@@ -146,6 +142,8 @@ class TerrariumTiles(
          * took 7 s). S3 serves far higher rates than this.
          */
         const val PARALLEL = 24
+        /** Requests at once over all loads: the ground nearby and the coarse layer load side by side. */
+        private const val THREADS = 2 * PARALLEL
         private const val ATTEMPTS = 2
         /** Decoded tiles kept between views (128 kB each): 32 MB. */
         const val MEMORY_TILES = 256
@@ -153,6 +151,5 @@ class TerrariumTiles(
         const val MAX_DISK_BYTES = 300L * 1_048_576
         /** A 256 × 256 RGB PNG stored without compression is about 197 kB; anything far larger is not a terrain tile. */
         private const val MAX_TILE_BYTES = 1_048_576L
-        private const val USER_AGENT = "PeakBud/1.0 (online view)"
     }
 }

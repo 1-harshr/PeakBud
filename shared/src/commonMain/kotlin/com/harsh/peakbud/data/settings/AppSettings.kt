@@ -17,8 +17,8 @@ data class Preferences(val useFeet: Boolean = false, val showUncertain: Boolean 
                        /** Home moves up and down as the raised phone tilts, while it follows the phone's direction. */
                        val followTilt: Boolean = true,
                        /**
-                        * Simple mode: only the peaks that are in view, with the detail and tools of Full mode tucked away.
-                        * Stored under its own key; see [simpleModeFor] for the value when it has never been chosen.
+                        * Simple mode: only the peaks that are in view, with the detail and tools of Advanced mode (Classic in the
+                        * code) tucked away. Everyone starts in it (see AppSettings.SIMPLE); the switch is at the top of Settings.
                         */
                        val simpleMode: Boolean = false,
                        /** Simple UI: which visible peaks to show by height (Nearby peaks sheet). */
@@ -36,12 +36,6 @@ data class Preferences(val useFeet: Boolean = false, val showUncertain: Boolean 
  */
 val ONLINE_RANGES_KM = listOf(30, 50, 75, 100, 150, 200, 0)
 
-/**
- * The mode when the user has never chosen one ([stored] is null): Simple for a new install, Full for someone who already
- * used the app before modes existed (they finished or skipped the tutorial), so nothing changes under them.
- */
-fun simpleModeFor(stored: Boolean?, tutorialSeen: Boolean): Boolean = stored ?: !tutorialSeen
-
 /** Hints that teach a gesture and go away for good once the user has done it. */
 object Hint {
     /** "drag to look around" in the Home skyline caption. */
@@ -57,15 +51,14 @@ object Hint {
 /** [store] must be the process-wide instance for its file (DataStore forbids two). See AppGraph. */
 class AppSettings(private val store: DataStore<StoredPreferences>) {
     val preferences = store.data.map { Preferences(it[FEET] ?: false, it[UNCERTAIN] ?: true, it[HEIGHT]?.takeIf { h -> h.isFinite() && h in .5..3.0 } ?: 1.6, it[DEMO] ?: false, it[DIAGNOSTICS] ?: true, runCatching { ThemeMode.valueOf(it[THEME] ?: "SYSTEM") }.getOrDefault(ThemeMode.SYSTEM), it[FOLLOW_TILT] ?: true,
-        simpleModeFor(it[SIMPLE], it[TUTORIAL_SEEN] ?: false),
+        it[SIMPLE] ?: true,
         runCatching { HeightFilter.valueOf(it[HEIGHT_FILTER] ?: "HIGHER") }.getOrDefault(HeightFilter.HIGHER),
         it[TRUE_SCALE] ?: false, it[ONLINE] ?: false,
         it[ONLINE_RANGE]?.takeIf { km -> km in ONLINE_RANGES_KM } ?: 0) }
     val selectedRegion = store.data.map { it[REGION] }
     /** Whether the first-run tutorial was finished or skipped. Its own key, so preference updates never reset it. */
     val tutorialSeen = store.data.map { it[TUTORIAL_SEEN] ?: false }
-    /** Also settles the mode a new install started in, so finishing the tutorial never flips it to Full ([simpleModeFor]). */
-    suspend fun markTutorialSeen() { store.edit { if (it[SIMPLE] == null) it[SIMPLE] = simpleModeFor(null, it[TUTORIAL_SEEN] ?: false); it[TUTORIAL_SEEN] = true } }
+    suspend fun markTutorialSeen() { store.edit { it[TUTORIAL_SEEN] = true } }
     /** One-time hints already dismissed by use (see [Hint]); its own key, like [tutorialSeen]. */
     val hintsSeen = store.data.map { it[HINTS_SEEN].orEmpty() }
     suspend fun markHintSeen(hint: String) { store.edit { it[HINTS_SEEN] = it[HINTS_SEEN].orEmpty() + hint } }
@@ -86,7 +79,11 @@ class AppSettings(private val store: DataStore<StoredPreferences>) {
         private val DEMO = booleanPreferencesKey("demo-mode")
         private val DIAGNOSTICS = booleanPreferencesKey("share-diagnostics")
         private val FOLLOW_TILT = booleanPreferencesKey("follow-tilt")
-        private val SIMPLE = booleanPreferencesKey("simple-mode")
+        /**
+         * Not the earlier "simple-mode": that was saved as off along with any other setting, chosen or not, so it says
+         * nothing about what the person wants. Everyone starts in Simple once; what they pick from then on is kept.
+         */
+        private val SIMPLE = booleanPreferencesKey("simple-interface")
         private val HEIGHT_FILTER = stringPreferencesKey("height-filter")
         private val TRUE_SCALE = booleanPreferencesKey("true-scale")
         private val ONLINE = booleanPreferencesKey("online-mode")

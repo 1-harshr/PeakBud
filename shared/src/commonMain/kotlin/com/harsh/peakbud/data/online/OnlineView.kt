@@ -7,9 +7,12 @@ import com.harsh.peakbud.core.model.TerrainSample
 import com.harsh.peakbud.core.geo.Horizon
 import com.harsh.peakbud.data.regions.ViewReach
 import com.harsh.peakbud.data.regions.ViewReachResult
+import com.harsh.peakbud.data.terrain.LruCache
 import com.harsh.peakbud.data.terrain.Relief
 import com.harsh.peakbud.feature.panorama.SpotSearch
+import com.harsh.peakbud.platform.Lock
 import com.harsh.peakbud.platform.monotonicMillis
+import com.harsh.peakbud.platform.withLock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
@@ -55,15 +58,21 @@ class OnlineView(
     data class Progress(val phase: Phase, val done: Int, val total: Int)
 
     private var loads = 0
+    private val lock = Lock()
+    /** The names last found from a spot, so asking again for the missing ones doesn't take these away meanwhile. */
+    private val found = LruCache<GeoPoint, List<Peak>>(4)
     private val noNames = OnlinePeaks.Found(emptyList(), complete = true)
 
     /**
      * Loads the view from [point] for an eye [phoneHeightM] above the ground (or above [groundOverrideM]), looking no
-     * farther than [maxM],
+     * farther than [maxM]. [raise] may lift the eye off the terrain height it is given (a photo from a drone). Goes on
      * calling [compute] with each stage in turn, and [naming] as peak names come in or fail to. Throws [OnlineUnavailableException] when not even the ground at the spot can be had.
+     * [again]: this view is on screen already and only what was missing from it is asked for, so its names stay in and
+     * the coarse stage is left out. Returns whether everything, terrain and names, is in.
      */
     suspend fun load(point: GeoPoint, phoneHeightM: Double, groundOverrideM: Double?, progress: (Progress) -> Unit,
-                     naming: (Names) -> Unit = {}, maxM: Double = Double.POSITIVE_INFINITY, compute: suspend (Stage) -> Unit) = withContext(Dispatchers.IO) {
+                     naming: (Names) -> Unit = {}, maxM: Double = Double.POSITIVE_INFINITY,
+                     raise: (Double) -> Double? = { null }, again: Boolean = false, compute: suspend (Stage) -> Unit): Boolean = withContext(Dispatchers.IO) {
         val started = monotonicMillis()
         coroutineScope {
             naming(if (names == null) Names.LOADED else Names.LOADING)
@@ -72,14 +81,15 @@ class OnlineView(
                 catch (cancelled: CancellationException) { throw cancelled }
                 catch (_: Exception) { OnlinePeaks.Found(emptyList(), complete = false) }
             }
-            val nearNames = fetchNames { near(point) }
+            val asked = OnlinePeaks.Load()
+            val nearNames = fetchNames { near(point, asked) }
             // 1. The ground under the spot: its eye height decides how far the view may reach.
             progress(Progress(Phase.GROUND, 0, 1))
             val groundKey = OnlinePlan.keyAt(point, OnlineDetail.NEAR_ZOOM)
             val groundTile = try { tiles.getAll(listOf(groundKey), required = true) }
                 catch (cancelled: CancellationException) { throw cancelled }
                 catch (error: Exception) { nearNames.cancel(); throw OnlineUnavailableException(error) }
-            val groundM = groundOverrideM ?: (OnlineTerrain(OnlineDetail(point), groundTile).sample(point) as? TerrainSample.Valid)?.heightM ?: 0.0
+            val groundM = groundOverrideM ?: (OnlineTerrain(OnlineDetail(point), groundTile).sample(point) as? TerrainSample.Valid)?.heightM?.let { raise(it) ?: it } ?: 0.0
             val eyeM = groundM + phoneHeightM
             // The ground nearby is needed whatever the plan says, so it loads while that is worked out.
             val nearKeys = OnlinePlan.nearTiles(point)
@@ -94,7 +104,7 @@ class OnlineView(
             log("online plan: ${plan.near.size} near, ${plan.base.size} base (z${plan.detail.baseZoom}), ${plan.far.size} far, " +
                 "reach ${(plan.radiusM / 1000).toInt()} km, planned in ${monotonicMillis() - started} ms")
             val farArea = if (reach == null) null else FarNames.of(visible)
-            val farNames = fetchNames { if (farArea == null) noNames else far(farArea) }
+            val farNames = fetchNames { if (farArea == null) noNames else far(farArea, asked) }
             // 3. The ground nearby and the coarse layer over everything.
             val first = plan.near + plan.base
             val loaded = HashMap<Long, ShortArray>(groundTile)
@@ -104,11 +114,13 @@ class OnlineView(
             val firstMissing = first.count { it !in loaded }
             log("online nearby ready in ${monotonicMillis() - started} ms, ${loaded.size} tiles, missing $firstMissing")
             /** The names in so far; the same peak can be both near and far. */
-            fun namesNow(): List<Peak> = listOf(nearNames, farNames).filter { it.isCompleted }.flatMap { it.getCompleted().peaks }.distinctBy { it.id }
+            val before = if (again) lock.withLock { found[point] }.orEmpty() else emptyList()
+            fun namesNow(): List<Peak> = (listOf(nearNames, farNames).filter { it.isCompleted }.flatMap { it.getCompleted().peaks } + before).distinctBy { it.id }
+                .also { peaks -> lock.withLock { found[point] = peaks } }
             val settings = CalculationSettings(plan.radiusM, coverageM = plan.detail.nearM)
             // 4. The distant detail, while the first version of the view is worked out.
             val farJob = async { tiles.getAll(plan.far) { _, done -> progress(Progress(Phase.DISTANT, done, plan.far.size)) } }
-            val firstStage = if (plan.far.isEmpty()) null else launch {
+            val firstStage = if (plan.far.isEmpty() || again) null else launch {
                 compute(Stage(OnlineTerrain(plan.detail, HashMap(loaded)), groundM, namesNow(), settings, final = false, firstMissing))
             }
             loaded += farJob.await()
@@ -130,6 +142,7 @@ class OnlineView(
             log("online names: ${nearNames.await().peaks.size} near, ${farNames.await().peaks.size} far (${farArea?.tiles?.size ?: 0} tiles), complete $complete, in ${monotonicMillis() - started} ms")
             naming(when { complete -> Names.LOADED; shown.isEmpty() -> Names.MISSING; else -> Names.SOME_MISSING })
             if (loads++ % 10 == 0) runCatching { tiles.trim() }
+            complete && missing == 0
         }
     }
 

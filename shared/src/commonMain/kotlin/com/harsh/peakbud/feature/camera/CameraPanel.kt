@@ -53,6 +53,7 @@ fun CameraPanel(state: PanoramaState, modifier: Modifier, onRegions: () -> Unit,
                 onBackgroundTap: () -> Unit = {}, onDragNudge: (Double) -> Unit = {}, onDragEnd: () -> Unit = {},
                 pose: CameraPose? = state.cameraPose, aligned: Boolean = false, hiddenPeaks: Set<String> = emptySet(),
                 alignment: CameraAlignmentController? = null, rawPose: () -> CameraPose? = { state.cameraPose }, capture: PhotoCapture? = null,
+                /** Outside every area: the names without a download. */ onOnline: (() -> Unit)? = null,
                 onPeak: (PeakView) -> Unit) {
     val strings = rememberTrailStrings()
     val platform = LocalPlatformServices.current
@@ -101,6 +102,13 @@ fun CameraPanel(state: PanoramaState, modifier: Modifier, onRegions: () -> Unit,
                     if (denied) platform.openAppSettings()
                     else request() }) { Text(if (denied) strings(Str.open_settings) else strings(Str.turn_on_camera)) } } }
                 cameraStatus != null -> null
+                state.noRegion && onOnline != null -> { {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(TrailSpace.sm)) {
+                        Button(onClick = onRegions) { Text(strings(Str.choose_region)) }
+                        OutlinedButton(onClick = onOnline) { Text(strings(Str.online_open)) }
+                    }
+                    Text(strings(Str.online_shares), style = MaterialTheme.typography.bodySmall)
+                } }
                 state.isDemo || state.noRegion -> { { Button(onClick = onRegions) { Text(strings(Str.choose_region)) } } }
                 !state.followingGps -> { { Button(onClick = onGps) { Text(strings(Str.use_my_location)) } } }
                 !state.followingCompass -> { { Button(onClick = onTrack) { Text(strings(Str.turn_on_compass)) } } }

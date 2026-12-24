@@ -33,6 +33,7 @@ data class CatalogRegion(val id: String, val name: String, val country: String, 
     val installedBytes get() = tiles.size * HGT_BYTES
     val radiusKm get() = parseJsonObject(manifest).getDouble("radiusM").toInt() / 1000
     val version get() = parseJsonObject(manifest).getString("version")
+    val viewpoint get() = parseJsonObject(manifest).getJsonObject("viewpoint").let { GeoPoint(it.getDouble("latitude"), it.getDouble("longitude")) }
     /**
      * State-wide packs (hundreds of MB) are not offered as downloads. Their pinned tiles still back "Around me" packs,
      * which fetch only the few tiles near the user. Already installed copies stay usable.

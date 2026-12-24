@@ -1,6 +1,5 @@
 package com.harsh.peakbud.feature.photo
 
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
@@ -41,28 +40,28 @@ private const val TEXT_DP = 12.5f
 internal fun photoPins(scene: MountainScene, aim: PhotoAim, hidden: Set<String>, size: Size, state: PanoramaState, strings: TrailStrings): List<PinCandidate<PeakView>> {
     val lens = aim.lens(size.width.toDouble(), size.height.toDouble())
     return scene.peaks.toLabel(state.preferences.showUncertain, null, state.preferences.simpleMode).mapNotNull { peak ->
-        if (peak.peak.id in hidden) return@mapNotNull null
+        if (peak.peak.id in hidden || PhotoAim.ownSummit(peak)) return@mapNotNull null
         val at = CameraProjector.project(peak.bearingDeg, peak.elevationDeg ?: return@mapNotNull null, aim.pose, lens) ?: return@mapNotNull null
         if (at.x !in 0f..size.width || at.y !in 0f..size.height) null else pinCandidate(peak, at.x, at.y, pinName(peak, strings), state, strings)
     }
 }
 
-/** Draws the names over a photo filling this scope; with [guide], also the terrain's skyline, to line up with the photo's. Returns where each name is. */
-internal fun DrawScope.drawPhotoLabels(scene: MountainScene, aim: PhotoAim, hidden: Set<String>, state: PanoramaState, strings: TrailStrings, text: CanvasText, guide: Boolean): List<Pair<Rect, PeakView>> {
+private fun pinDensity(size: Size) = Density(hypot(size.width, size.height) / DIAGONAL_DP)
+
+/** [pins] placed so that every name drawn on a photo of [size] is whole. */
+internal fun photoLabels(pins: List<PinCandidate<PeakView>>, size: Size, text: CanvasText): List<PeakPins.Placed<PeakView>> =
+    if (size.minDimension < 1f) emptyList() else pinDensity(size).let { PeakPins.arrange(it, text, pins, TEXT_DP * it.density, size) }
+
+/** Draws [labels] over a photo filling this scope; with [guide], also the terrain's skyline seen with that aim, to line up with the photo's. */
+internal fun DrawScope.drawPhotoLabels(labels: List<PeakPins.Placed<PeakView>>, scene: MountainScene, guide: PhotoAim?, text: CanvasText) {
     val area = size
-    val names = ArrayList<Pair<Rect, PeakView>>()
-    if (area.minDimension < 1f) return names
-    val density = Density(hypot(area.width, area.height) / DIAGONAL_DP)
-    CanvasDrawScope().draw(density, LayoutDirection.Ltr, drawContext.canvas, area) {
-        if (guide) drawSkyline(scene, aim)
+    if (area.minDimension < 1f) return
+    CanvasDrawScope().draw(pinDensity(area), LayoutDirection.Ltr, drawContext.canvas, area) {
+        guide?.let { drawSkyline(scene, it) }
         val style = PinStyle(stick = Color.White, dot = Color.White, nameSurface = Color.White, nameText = Color(0xFF1B2B25),
             heightSurface = TrailCameraColors.pinHeight, heightText = Color.White)
-        val textPx = TEXT_DP * density.density
-        val top = 6 * density.density
-        for (pin in PeakPins.place(this, text, photoPins(scene, aim, hidden, area, state, strings), textPx, top))
-            names += PeakPins.draw(this, text, pin.x, pin.y, pin.name, pin.height, pinStyleFor(pin.item, style, false), textPx, top, pin.heightEstimated) to pin.item
+        for (label in labels) PeakPins.draw(this, text, label, pinStyleFor(label.pin.item, style, false), TEXT_DP * density)
     }
-    return names
 }
 
 private fun DrawScope.drawSkyline(scene: MountainScene, aim: PhotoAim) {
@@ -84,7 +83,9 @@ private fun DrawScope.drawSkyline(scene: MountainScene, aim: PhotoAim) {
 /** The names alone on a clear picture of the photo's size, to lay over it. */
 internal fun photoLabelLayer(width: Int, height: Int, scene: MountainScene, aim: PhotoAim, hidden: Set<String>, state: PanoramaState, strings: TrailStrings, text: CanvasText): ImageBitmap =
     ImageBitmap(width, height).also { out ->
-        CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(out), Size(width.toFloat(), height.toFloat())) {
-            drawPhotoLabels(scene, aim, hidden, state, strings, text, guide = false)
+        val size = Size(width.toFloat(), height.toFloat())
+        val labels = photoLabels(photoPins(scene, aim, hidden, size, state, strings), size, text)
+        CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(out), size) {
+            drawPhotoLabels(labels, scene, guide = null, text)
         }
     }

@@ -22,6 +22,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.harsh.peakbud.data.online.OnlineView
 import com.harsh.peakbud.data.settings.ONLINE_RANGES_KM
+import com.harsh.peakbud.data.terrain.DemoTerrain
+import com.harsh.peakbud.platform.formatUs
 import com.harsh.peakbud.resources.*
 import com.harsh.peakbud.ui.text.Str
 import com.harsh.peakbud.ui.text.TrailStrings
@@ -29,6 +31,32 @@ import com.harsh.peakbud.ui.text.rememberTrailStrings
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
 import kotlin.math.roundToInt
+
+/** What the spot chosen online is called: its name, or short coordinates (to about a kilometre) that fit on one line; null when there is none. */
+internal fun chosenPlace(state: PanoramaState, strings: TrailStrings): String? {
+    if (!state.isOnline || state.followingGps || state.point == DemoTerrain.VIEWPOINT) return null
+    state.spotName?.let { return it }
+    fun degrees(value: Double) = formatUs("%.2f", kotlin.math.abs(value))
+    val (latitude, longitude) = state.point
+    return strings(Str.picker_coordinates_value, degrees(latitude), strings(if (latitude < 0) Str.s else Str.n), degrees(longitude), strings(if (longitude < 0) Str.w else Str.e))
+}
+
+/** Online with nowhere to look from: no location, and no spot chosen yet. */
+internal fun needsSpot(state: PanoramaState): Boolean =
+    state.isOnline && state.scene == null && !state.calculating && !state.followingGps && state.point == DemoTerrain.VIEWPOINT
+
+/** The way on from [needsSpot]: search for a place, in the middle of the empty sky. */
+@Composable
+internal fun ChooseSpotHint(onSearch: () -> Unit, modifier: Modifier = Modifier) {
+    val strings = rememberTrailStrings()
+    Column(modifier.padding(24.dp).widthIn(max = 360.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(strings(Str.online_search_subtitle), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Button(onClick = onSearch) {
+            Icon(painterResource(Res.drawable.ic_search), null, Modifier.padding(end = 8.dp).size(18.dp))
+            Text(strings(Str.online_search_label))
+        }
+    }
+}
 
 /**
  * Online mode over the view, shared by Simple and Classic: nothing while it shows where you are. Looking from another
@@ -39,7 +67,7 @@ import kotlin.math.roundToInt
 internal fun OnlineControls(state: PanoramaState, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.surface,
                             onSearch: (() -> Unit)? = null, onLocate: (() -> Unit)? = null) {
     val strings = rememberTrailStrings()
-    val away = state.spotName?.takeIf { onLocate != null }
+    val away = chosenPlace(state, strings)?.takeIf { onLocate != null }
     val loading = state.scene != null && state.onlineNames == OnlineView.Names.LOADING
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         onSearch?.let { RoundButton(Res.drawable.ic_search, strings(Str.choose_a_spot), color, it) }
@@ -112,11 +140,28 @@ internal fun onlineProblem(state: PanoramaState, strings: TrailStrings): OnlineP
     else -> null
 }
 
+/** The first thing in Settings, the same in both modes: which one the app is in, and the way to the other. */
+@Composable
+internal fun ModeChoice(simple: Boolean, onChange: (Boolean) -> Unit) {
+    val strings = rememberTrailStrings()
+    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(strings(Str.mode), style = MaterialTheme.typography.bodyLarge)
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            listOf(true to Str.mode_simple, false to Str.mode_advanced).forEachIndexed { index, (value, label) ->
+                SegmentedButton(selected = simple == value, onClick = { if (simple != value) onChange(value) }, shape = SegmentedButtonDefaults.itemShape(index, 2), icon = {}) {
+                    Text(strings(label), maxLines = 1)
+                }
+            }
+        }
+        Text(strings(if (simple) Str.mode_simple_detail else Str.mode_advanced_detail), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
 /** Settings: look online or use downloaded areas, and, online, how far the view looks. */
 @Composable
 internal fun OnlineChoice(state: PanoramaState, onOnline: (Boolean) -> Unit, onRange: (Int) -> Unit) {
     val strings = rememberTrailStrings()
-    val online = state.preferences.onlineMode
+    val online = state.preferences.onlineMode && !state.preferences.demoMode
     var choosingRange by remember { mutableStateOf(false) }
     if (choosingRange) RangeDialog(state, onRange) { choosingRange = false }
     Row(Modifier.fillMaxWidth().toggleable(online, role = Role.Switch, onValueChange = onOnline).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {

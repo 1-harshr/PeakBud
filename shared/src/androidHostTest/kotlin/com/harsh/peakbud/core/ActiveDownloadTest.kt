@@ -3,6 +3,7 @@ package com.harsh.peakbud.core
 import com.harsh.peakbud.core.model.*
 import com.harsh.peakbud.data.download.ActiveDownload
 import com.harsh.peakbud.data.download.ActiveDownloadRecord
+import com.harsh.peakbud.data.download.PausedDownloads
 import com.harsh.peakbud.data.regions.*
 import java.nio.file.Files
 import okio.Path.Companion.toOkioPath
@@ -19,10 +20,40 @@ class ActiveDownloadTest {
 
     @Test fun everyKindSurvivesARoundTrip() {
         val custom = area.copy(radiusM = 12_000.0)
-        listOf(ActiveDownload.Region("kedarkantha", "Kedarkantha trek"), ActiveDownload.Area(custom),
+        listOf(ActiveDownload.Region("kedarkantha", "Kedarkantha trek"), ActiveDownload.Region("kedarnath", "Kedarnath trek", withFar = true), ActiveDownload.Area(custom),
             ActiveDownload.FarView("kedarkantha-1", "Far view · Kedarkantha trek")).forEach { download ->
             assertEquals(download, ActiveDownload.decode(download.encode()))
         }
+    }
+
+    @Test fun recordsFromBeforeDistantMountainsWereKeptStillOpen() {
+        assertEquals(ActiveDownload.Region("a", "A"), ActiveDownload.decode("""{"version":1,"kind":"region","id":"a","name":"A"}"""))
+    }
+
+    @Test fun pausedAreasAreRememberedByNameNotByTile() {
+        val file = Files.createTempDirectory("paused").toOkioPath().resolve("paused.json")
+        val paused = PausedDownloads(file)
+        assertTrue(paused.read().isEmpty())
+        paused.write(mapOf("kedarnath" to true, "tungnath" to false))
+        assertEquals(mapOf("kedarnath" to true, "tungnath" to false), PausedDownloads(file).read())
+        java.io.File(file.toString()).writeText("{broken")
+        assertTrue(paused.read().isEmpty())
+        // Two areas share a tile; only the one that was started is paused.
+        fun region(id: String) = CatalogRegion(id, id, "India", "", "regions/$id", listOf(CatalogTile("terrain/N30E079.hgt", "https://example.test/N30E079.gz", 9, "")), "{}")
+        val state = com.harsh.peakbud.feature.panorama.PanoramaState(pausedDownloads = mapOf("kedarnath" to false),
+            pendingDownloads = listOf(com.harsh.peakbud.data.download.PendingDownload("https://example.test/N30E079.gz", "example.test", 5, 9, true)))
+        assertTrue(state.isPaused(region("kedarnath")))
+        assertFalse(state.isPaused(region("gaumukh")))
+        assertFalse("nothing of it is here", state.copy(pendingDownloads = emptyList()).isPaused(region("kedarnath")))
+    }
+
+    @Test fun progressCountsTheWholeDownload() {
+        fun at(stage: InstallStage, current: Int, total: Int, received: Long = 0, bytes: Long = 0) = InstallProgress(stage, "A", current, total, received, bytes).fraction
+        assertEquals(0f, at(InstallStage.DOWNLOAD, 1, 4, 0, 100)!!, 0f)
+        assertEquals(.375f, at(InstallStage.DOWNLOAD, 2, 4, 50, 100)!!, 1e-6f)
+        assertEquals(.5f, at(InstallStage.CHECK_TERRAIN, 2, 4)!!, 0f)
+        assertEquals("size unknown", .25f, at(InstallStage.DOWNLOAD, 2, 4, 50, 0)!!, 0f)
+        assertNull(at(InstallStage.PREPARE, 0, 0)); assertNull(at(InstallStage.CHECK_FILES, 2, 4))
     }
 
     @Test fun damagedOrForeignRecordsAreDropped() {
