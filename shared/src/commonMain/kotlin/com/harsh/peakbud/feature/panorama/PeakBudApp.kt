@@ -64,6 +64,14 @@ import com.harsh.peakbud.feature.camera.AlignmentUi
 import com.harsh.peakbud.core.alignment.AlignmentProblem
 import com.harsh.peakbud.core.alignment.AlignmentPhase
 import com.harsh.peakbud.telemetry.Telemetry
+import com.harsh.peakbud.platform.LocalNativeUi
+import com.harsh.peakbud.platform.NativeConfirm
+import com.harsh.peakbud.platform.NativeCover
+import com.harsh.peakbud.platform.buttonGap
+import com.harsh.peakbud.platform.NativeGlassButton
+import com.harsh.peakbud.platform.NativeLook
+import com.harsh.peakbud.platform.NativeNotice
+import com.harsh.peakbud.platform.NativeNoticeCard
 import com.harsh.peakbud.platform.*
 import androidx.compose.ui.text.font.FontWeight
 import com.harsh.peakbud.ui.theme.*
@@ -203,6 +211,7 @@ fun PeakBudApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, rea
         accent = TrailLightColors.primary, darkAccent = TrailDarkColors.primary, onSelect = selectTab,
         dark = cameraTab || MaterialTheme.colorScheme.background.luminance() < .5f)
     val rail = compact && nativeBar == null
+    NativeLook(overCamera = cameraTab)
     Box(Modifier.fillMaxSize().background(if (cameraTab) Color.Black else if (tab == 1 && !state.noRegion) homeSky else MaterialTheme.colorScheme.background)) {
         // Space the floating tab bar occupies above the system navigation bar.
         // Portrait: floating bar at the bottom. Landscape: a vertical rail on the left so the scene keeps its height.
@@ -234,7 +243,8 @@ fun PeakBudApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, rea
                 actions = {
                     if (home && !state.isDemo) SearchButton(MaterialTheme.colorScheme.onSurfaceVariant) { manual = true }
                     // Skyline or circle: one quiet icon showing the view it switches to.
-                    if (home && state.scene != null) IconButton(onClick = { showCircle(!circle) }) {
+                    if (home && state.scene != null && !NativeGlassButton(if (circle) Res.drawable.ic_landscape else Res.drawable.ic_circle_view,
+                            strings(if (circle) Str.show_skyline_view else Str.show_circle_view)) { showCircle(!circle) }) IconButton(onClick = { showCircle(!circle) }) {
                         Icon(painterResource(if (circle) Res.drawable.ic_landscape else Res.drawable.ic_circle_view),
                             contentDescription = strings(if (circle) Str.show_skyline_view else Str.show_circle_view), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
@@ -340,7 +350,9 @@ fun PeakBudApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, rea
         ExtendViewDialog(pack, plan, working, plan?.let { wholeDistance(it.reachM, state, strings) }, { extendPack = null }) { extendPack = null; model.extendView(it) }
     }
     trekDialog?.let { region -> TrekDialog(region, state, model, onDismiss = { trekDialog = null }) }
-    deletePack?.let { pack -> AlertDialog(onDismissRequest = { deletePack = null }, containerColor = MaterialTheme.colorScheme.surface, title = { Text(strings(Str.delete , if (pack.kind == PackKind.FAR) strings(Str.far_view_name, pack.name) else pack.name)) }, text = { Text(strings(Str.its_maps_and_peak_names_will_be_removed_from_this_phone_you_can_download_it)) }, confirmButton = { TextButton(onClick = { model.deleteRegion(pack); deletePack = null }) { Text(strings(Str.delete_2)) } }, dismissButton = { TextButton(onClick = { deletePack = null }) { Text(strings(Str.keep)) } }) }
+    deletePack?.let { pack -> if (!NativeConfirm(strings(Str.delete, if (pack.kind == PackKind.FAR) strings(Str.far_view_name, pack.name) else pack.name),
+            strings(Str.its_maps_and_peak_names_will_be_removed_from_this_phone_you_can_download_it), strings(Str.delete_2), strings(Str.cancel), destructive = true,
+            onConfirm = { model.deleteRegion(pack); deletePack = null }, onDismiss = { deletePack = null })) AlertDialog(onDismissRequest = { deletePack = null }, containerColor = MaterialTheme.colorScheme.surface, title = { Text(strings(Str.delete , if (pack.kind == PackKind.FAR) strings(Str.far_view_name, pack.name) else pack.name)) }, text = { Text(strings(Str.its_maps_and_peak_names_will_be_removed_from_this_phone_you_can_download_it)) }, confirmButton = { TextButton(onClick = { model.deleteRegion(pack); deletePack = null }) { Text(strings(Str.delete_2)) } }, dismissButton = { TextButton(onClick = { deletePack = null }) { Text(strings(Str.keep)) } }) }
 }
 
 /**
@@ -462,6 +474,7 @@ private fun CameraTab(state: PanoramaState, model: PanoramaViewModel, cameraFov:
                 .windowInsetsPadding(WindowInsets.safeDrawing).padding(if (landscape) PaddingValues(end = TrailSpace.lg) else PaddingValues(bottom = TrailSpace.lg)),
             vertical = landscape)
     }
+    if (sheet) NativeCover(whole = true)
     if (sheet) ModalBottomSheet(onDismissRequest = { sheet = false }, sheetState = rememberModalBottomSheetState(),
         containerColor = MaterialTheme.colorScheme.background) {
         TrailSystemBars(MaterialTheme.colorScheme.background.luminance() > .5f)
@@ -568,6 +581,7 @@ internal fun alignmentProblemText(problem: AlignmentProblem?): StringRes = when 
 
 @Composable
 private fun GlassIconButton(icon: DrawableResource, description: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    if (NativeGlassButton(icon, description, modifier, onClick)) return
     Surface(onClick = onClick, shape = CircleShape, color = TrailCameraColors.scrim, contentColor = Color.White, modifier = modifier.size(TrailSize.touchTarget)) {
         Box(contentAlignment = Alignment.Center) { Icon(painterResource(icon), contentDescription = description, Modifier.size(TrailSize.iconMedium)) }
     }
@@ -588,7 +602,7 @@ private fun GlassPill(modifier: Modifier = Modifier, color: Color = TrailCameraC
 private fun AppHeader(compact: Boolean, title: String, context: String?, onContext: (() -> Unit)? = null, modifier: Modifier = Modifier,
                       actions: @Composable RowScope.() -> Unit = {}, onSettings: () -> Unit) {
     val strings = rememberTrailStrings()
-    Row(modifier.fillMaxWidth().padding(top = if (compact) TrailSpace.xs else TrailSpace.sm, bottom = TrailSpace.xxs), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.fillMaxWidth().padding(top = if (compact) TrailSpace.xs else TrailSpace.sm, bottom = TrailSpace.xxs), horizontalArrangement = Arrangement.spacedBy(buttonGap()), verticalAlignment = Alignment.CenterVertically) {
         // On Home the title block opens Location details; the whole block is the (48 dp tall) target.
         Column(Modifier.weight(1f).heightIn(min = TrailSize.touchTarget).clip(MaterialTheme.shapes.small)
             .then(if (onContext != null) Modifier.clickable(onClickLabel = strings(Str.location_details), role = Role.Button, onClick = onContext) else Modifier),
@@ -598,7 +612,7 @@ private fun AppHeader(compact: Boolean, title: String, context: String?, onConte
             if (!context.isNullOrBlank()) Text(context, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         actions()
-        IconButton(onClick = onSettings) { Icon(painterResource(Res.drawable.ic_settings), contentDescription = strings(Str.settings), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+        if (!NativeGlassButton(Res.drawable.ic_settings, strings(Str.settings), onClick = onSettings)) IconButton(onClick = onSettings) { Icon(painterResource(Res.drawable.ic_settings), contentDescription = strings(Str.settings), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
 }
 
@@ -980,6 +994,7 @@ private fun NoticeStack(state: PanoramaState, model: PanoramaViewModel, home: Bo
 /** Shows [notice], easing in and out as it comes and goes, and crossfading when the next one takes its place. */
 @Composable
 private fun NoticeSlot(notice: AppNotice?) {
+    if (LocalNativeUi.current != null) { if (notice != null) NoticeCard(notice); return }  // it eases in and out by itself
     androidx.compose.animation.AnimatedContent(notice, contentKey = { it?.key }, contentAlignment = Alignment.BottomCenter,
         transitionSpec = {
             (androidx.compose.animation.fadeIn() + androidx.compose.animation.slideInVertically { it / 3 }) togetherWith
@@ -994,6 +1009,8 @@ private fun NoticeSlot(notice: AppNotice?) {
 @Composable
 private fun NoticeCard(notice: AppNotice) {
     val strings = rememberTrailStrings()
+    if (NativeNoticeCard(NativeNotice(notice.title, notice.detail, notice.action, notice.secondAction?.first, notice.onClose?.let { strings(Str.dismiss) }), Modifier.widthIn(max = 480.dp),
+            onAction = { if (notice.actionEnabled) notice.onAction() }, onSecond = { notice.secondAction?.second?.invoke() }, onClose = { notice.onClose?.invoke() })) return
     val colors = MaterialTheme.colorScheme
     // Light: a white card over the sky. Dark: a step lighter than the night sky, so it reads as a card.
     val dark = colors.background.luminance() < .5f
@@ -1027,6 +1044,7 @@ private fun FollowButtons(state: PanoramaState, model: PanoramaViewModel, onGps:
 /** Round floating button in the style of map apps; its icon takes the accent colour when its mode is on. */
 @Composable
 private fun MapButton(icon: DrawableResource, description: String, active: Boolean, small: Boolean = false, onClick: () -> Unit) {
+    if (NativeGlassButton(icon, description, onClick = onClick)) return
     // A small button draws a smaller disc but keeps the full 48 dp touch target around it.
     Box(Modifier.size(TrailSize.touchTarget), contentAlignment = Alignment.Center) {
         Surface(onClick = onClick, shape = CircleShape, shadowElevation = TrailSpace.xs,
@@ -1307,6 +1325,7 @@ private fun Regions(state: PanoramaState, modifier: Modifier, bottomSpace: Dp, o
 @Composable
 private fun CoverageMapScreen(state: PanoramaState, model: PanoramaViewModel, onDelete: (RegionPack) -> Unit, onClose: () -> Unit) {
     val strings = rememberTrailStrings()
+    NativeCover(whole = true)
     Dialog(onDismissRequest = onClose, properties = fullScreenDialogProperties()) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             TrailSystemBars(MaterialTheme.colorScheme.background.luminance() > .5f)

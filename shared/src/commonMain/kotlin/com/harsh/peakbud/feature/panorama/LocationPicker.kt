@@ -27,6 +27,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import com.harsh.peakbud.platform.NativeCover
 import com.harsh.peakbud.core.geo.Geography
 import com.harsh.peakbud.core.model.GeoPoint
 import com.harsh.peakbud.core.model.PeakView
@@ -128,6 +129,7 @@ private fun LocationPicker(title: String, subtitle: String, searchLabel: String,
         PickMode.COORDINATES -> coordinates?.let { Picked.Spot(it, coordinatesText(it, strings), name = null) }
     }
 
+    NativeCover(whole = true)
     Dialog(onDismissRequest = onBack, properties = fullScreenDialogProperties()) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             TrailSystemBars(MaterialTheme.colorScheme.background.luminance() > .5f)

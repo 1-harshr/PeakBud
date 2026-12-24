@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.round
 import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.harsh.peakbud.platform.NativeCover
 import com.harsh.peakbud.core.photo.PhotoAim
 import com.harsh.peakbud.data.online.OnlineView
 import com.harsh.peakbud.feature.camera.PhotoCapture
@@ -114,6 +115,7 @@ private fun PhotoLabelScreen(session: PhotoLabelState, state: PanoramaState, mod
         }
     }
 
+    NativeCover(whole = true)
     Dialog(onDismissRequest = model.photos::close, properties = fullScreenDialogProperties()) {
         Surface(Modifier.fillMaxSize(), color = Color.Black, contentColor = Color.White) {
             TrailSystemBars(false)

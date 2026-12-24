@@ -35,6 +35,7 @@ import com.harsh.peakbud.feature.panorama.roundedDistance
 import com.harsh.peakbud.feature.panorama.storageSize
 import com.harsh.peakbud.feature.panorama.TrekDialog
 import com.harsh.peakbud.feature.panorama.trekSubtitle
+import com.harsh.peakbud.platform.NativeConfirm
 import com.harsh.peakbud.resources.*
 import com.harsh.peakbud.ui.simple.theme.SimpleSize
 import com.harsh.peakbud.ui.simple.theme.SimpleSpace
@@ -135,7 +136,8 @@ internal fun SimpleSettings(state: PanoramaState, model: PanoramaViewModel, onBa
             confirmButton = { TextButton(onClick = { credits = null }) { Text(strings(Str.done)) } })
     }
     delete?.let { pack ->
-        AlertDialog(onDismissRequest = { delete = null }, containerColor = MaterialTheme.colorScheme.surface,
+        if (!NativeConfirm(strings(Str.delete, pack.name), strings(Str.its_maps_and_peak_names_will_be_removed_from_this_phone_you_can_download_it), strings(Str.delete_2), strings(Str.cancel),
+                destructive = true, onConfirm = { model.deleteRegion(pack, withFarViews = true); delete = null }, onDismiss = { delete = null })) AlertDialog(onDismissRequest = { delete = null }, containerColor = MaterialTheme.colorScheme.surface,
             title = { Text(strings(Str.delete, pack.name)) },
             text = { Text(strings(Str.its_maps_and_peak_names_will_be_removed_from_this_phone_you_can_download_it)) },
             confirmButton = { TextButton(onClick = { model.deleteRegion(pack, withFarViews = true); delete = null }) { Text(strings(Str.delete_2)) } },

@@ -25,6 +25,7 @@ import com.harsh.peakbud.data.online.OnlineView
 import com.harsh.peakbud.data.settings.ONLINE_RANGES_KM
 import com.harsh.peakbud.data.terrain.DemoTerrain
 import com.harsh.peakbud.platform.formatUs
+import com.harsh.peakbud.platform.NativeGlassButton
 import com.harsh.peakbud.resources.*
 import com.harsh.peakbud.ui.text.Str
 import com.harsh.peakbud.ui.text.TrailStrings
@@ -110,7 +111,8 @@ private fun RangeDialog(state: PanoramaState, onRange: (Int) -> Unit, onDismiss:
 /** Search for a mountain or a place to look from, at the top of the main view in both modes, online or not. */
 @Composable
 internal fun SearchButton(tint: Color = LocalContentColor.current, onClick: () -> Unit) {
-    IconButton(onClick) { Icon(painterResource(Res.drawable.ic_search), rememberTrailStrings()(Str.online_search_label), tint = tint) }
+    val label = rememberTrailStrings()(Str.online_search_label)
+    if (!NativeGlassButton(Res.drawable.ic_search, label, onClick = onClick)) IconButton(onClick) { Icon(painterResource(Res.drawable.ic_search), label, tint = tint) }
 }
 
 /** What is still to come before there is any view online: the position, or the mountains; null when a view shows or loading failed. */

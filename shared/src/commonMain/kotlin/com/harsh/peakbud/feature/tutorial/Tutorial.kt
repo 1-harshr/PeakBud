@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.window.Dialog
+import com.harsh.peakbud.platform.NativeCover
 import com.harsh.peakbud.platform.fullScreenDialogProperties
 import com.harsh.peakbud.ui.text.Str
 import com.harsh.peakbud.ui.text.StringRes
@@ -82,6 +83,7 @@ fun TutorialScreen(preferences: Preferences, firstRun: Boolean = false, onClose:
     )
     val pager = rememberPagerState { pages.size }
     val scope = rememberCoroutineScope()
+    NativeCover(whole = true)
     Dialog(onDismissRequest = onClose, properties = fullScreenDialogProperties()) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
