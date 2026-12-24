@@ -42,7 +42,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.harsh.peakbud.feature.panorama.PanoramaState
-import com.harsh.peakbud.feature.panorama.currentPlace
+import com.harsh.peakbud.feature.panorama.shareDetails
 import com.harsh.peakbud.platform.LocalPlatformServices
 import com.harsh.peakbud.platform.currentTimeMillis
 import com.harsh.peakbud.platform.softwareCopy
@@ -55,7 +55,12 @@ import com.harsh.peakbud.ui.theme.TrailCameraColors
 import com.harsh.peakbud.ui.theme.TrailSpace
 import com.harsh.peakbud.ui.theme.peakLabelTypography
 import com.harsh.peakbud.resources.Res
+import com.harsh.peakbud.resources.ic_logo_mark
 import com.harsh.peakbud.resources.ic_share
+import com.harsh.peakbud.feature.share.ShareBrand
+import com.harsh.peakbud.feature.share.brandWidth
+import com.harsh.peakbud.feature.share.drawBrand
+import com.harsh.peakbud.feature.share.shareUnit
 import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.painterResource
 import kotlinx.coroutines.launch
@@ -89,33 +94,33 @@ fun rememberPhotoCapture(): PhotoCapture {
 
 /** The footer's two lines: where (with height) and when. */
 internal fun photoFooter(state: PanoramaState, strings: TrailStrings, date: String): Pair<String, String> =
-    currentPlace(state, strings) to date
+    shareDetails(state, strings, date)
 
 /**
  * Draws the photo: camera [frame] filling the view, then [labels] (already at view size), then a soft dark fade at the
- * bottom carrying [footer] and the app's name, so it reads on snow and sky alike.
+ * bottom carrying [footer] and the app's logo and name, so it reads on snow and sky alike.
  */
-internal fun composePhoto(frame: ImageBitmap, labels: ImageBitmap?, footer: Pair<String, String>, appName: String,
+internal fun composePhoto(frame: ImageBitmap, labels: ImageBitmap?, footer: Pair<String, String>, brand: ShareBrand,
                           text: CanvasText, density: Density): ImageBitmap {
     val width = frame.width; val height = frame.height
     val out = ImageBitmap(width, height)
     CanvasDrawScope().draw(density, LayoutDirection.Ltr, Canvas(out), Size(width.toFloat(), height.toFloat())) {
         drawImage(frame)
         labels?.let { drawImage(it, dstSize = IntSize(width, height), srcSize = IntSize(it.width, it.height), srcOffset = IntOffset.Zero, dstOffset = IntOffset.Zero) }
-        val unit = minOf(width, height) / 100f  // scale with the photo, not the screen density
+        val unit = shareUnit(width, height)
         val big = unit * 3.6f; val small = unit * 2.8f; val pad = unit * 4f
         val band = big + small + unit * 12f
         drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .55f)), startY = height - band, endY = height.toFloat()),
             topLeft = Offset(0f, height - band), size = Size(width.toFloat(), band))
         val shadow = Shadow(Color.Black.copy(alpha = .6f), Offset(0f, unit * .2f), unit * .8f)
-        val brandWidth = text.width(appName, small)
-        val room = width - pad * 3 - brandWidth
+        val room = width - pad * 3 - brandWidth(brand, text, unit)
         val bigMetrics = text.metrics(big); val smallMetrics = text.metrics(small)
         val secondBaseline = height - pad
         val firstBaseline = secondBaseline - smallMetrics.descent + smallMetrics.ascent - unit * .8f - bigMetrics.descent
         text.draw(this, text.ellipsize(footer.first, big, room), pad, firstBaseline, big, Color.White, shadow = shadow)
         text.draw(this, text.ellipsize(footer.second, small, room), pad, secondBaseline, small, Color.White.copy(alpha = .85f), shadow = shadow)
-        text.draw(this, appName, width - pad - brandWidth, secondBaseline, small, Color.White.copy(alpha = .85f), shadow = shadow)
+        // Centred on the two lines beside it.
+        drawBrand(brand, text, width - pad, (firstBaseline + bigMetrics.ascent + secondBaseline + smallMetrics.descent) / 2, unit, shadow)
     }
     return out
 }
@@ -132,6 +137,7 @@ fun CameraShutter(capture: PhotoCapture, state: PanoramaState, modifier: Modifie
     val platform = LocalPlatformServices.current
     val density = LocalDensity.current
     val type = peakLabelTypography()
+    val brand = ShareBrand(strings(Str.app_name), painterResource(Res.drawable.ic_logo_mark))
     val scope = rememberCoroutineScope()
     // The note after a shot; [offerShare] adds a Share button to it. A new shot restarts its timer.
     var note by remember { mutableStateOf<String?>(null) }
@@ -153,7 +159,7 @@ fun CameraShutter(capture: PhotoCapture, state: PanoramaState, modifier: Modifie
                 val labels = if (capture.labelsShown) runCatching { softwareCopy(capture.labels.toImageBitmap()) }.getOrNull() else null
                 val now = currentTimeMillis()
                 val footer = photoFooter(state, strings, strings(Str.photo_when, platform.formatDate(now), platform.formatTime(now)))
-                val photo = composePhoto(frame, labels, footer, strings(Str.app_name), type.text, density)
+                val photo = composePhoto(frame, labels, footer, brand, type.text, density)
                 val saved = !shareNow && runCatching { platform.savePhoto(photo) }.onFailure { Telemetry.error("save photo", it) }.getOrDefault(false)
                 val taken = PhotoCapture.Photo(photo, saved, listOf(strings(Str.app_name), footer.first).joinToString(" · "))
                 capture.last = taken
