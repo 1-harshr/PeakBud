@@ -206,10 +206,12 @@ fun PeakBudApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, rea
     Box(Modifier.fillMaxSize().background(if (cameraTab) Color.Black else if (tab == 1 && !state.noRegion) homeSky else MaterialTheme.colorScheme.background)) {
         // Space the floating tab bar occupies above the system navigation bar.
         // Portrait: floating bar at the bottom. Landscape: a vertical rail on the left so the scene keeps its height.
-        val railSpace = if (rail) TrailSize.tabWidth + TrailSpace.lg + WindowInsets.displayCutout.asPaddingValues().calculateLeftPadding(androidx.compose.ui.unit.LayoutDirection.Ltr) else TrailSpace.none
+        val railSpace = if (rail) TrailSize.tabWidth + TrailSpace.lg + WindowInsets.safeDrawing.asPaddingValues().calculateLeftPadding(androidx.compose.ui.unit.LayoutDirection.Ltr) else TrailSpace.none
+        // The rail takes the start edge; at the end edge, buttons and lists stay clear of the cutout and a 3-button navigation bar.
+        val endInsets = if (rail) WindowInsets.safeDrawing.only(WindowInsetsSides.End) else WindowInsets(0)
         val barSpace = nativeBar ?: if (compact) WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + TrailSpace.sm
             else TrailSize.bottomBarClearance + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-        if (cameraTab) com.harsh.peakbud.ui.simple.theme.ClearOfScreenSides { CameraTab(state, model, cameraFov, barSpace, railSpace, compact, immersive, bottomBar = nativeBar != null, onImmersive = { immersive = it }, onFov = { cameraFov = it },
+        if (cameraTab) com.harsh.peakbud.ui.simple.theme.ClearOfScreenSides(start = railSpace.takeIf { rail }) { CameraTab(state, model, cameraFov, barSpace, railSpace, compact, immersive, bottomBar = nativeBar != null, onImmersive = { immersive = it }, onFov = { cameraFov = it },
             onRegions = { tab = 3 }, onGps = ::gps, onSettings = { settings = true }, onPeak = { selectedPeak = it }) }
         else if (tab == 1 && fullScreen) com.harsh.peakbud.ui.simple.theme.ClearOfScreenSides { PanoramaPanel(state, model, viewLayer, Modifier.fillMaxSize(), { tab = 3 }, ::gps, { manual = true },
             onShare = ::shareView, fullScreen = true, onFullScreen = { immersive = it }, circle = circle, onCircle = ::showCircle) { selectedPeak = it } }
@@ -217,7 +219,7 @@ fun PeakBudApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, rea
         // Home: the skyline runs edge to edge and under the tab bar; only the header keeps the side margins.
         val home = tab == 1
         // Landscape with the bottom tab bar (iOS): no rail, so keep lists and the header clear of the Dynamic Island.
-        val sideInsets = if (compact && nativeBar != null) WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal) else WindowInsets(0)
+        val sideInsets = if (compact && nativeBar != null) WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal) else endInsets
         val margins = Modifier.windowInsetsPadding(if (home) sideInsets else WindowInsets(0)).padding(horizontal = if (home) TrailSpace.lg else TrailSpace.none)
         Column(Modifier.fillMaxSize().statusBarsPadding().padding(start = railSpace).windowInsetsPadding(if (home) WindowInsets(0) else sideInsets)
             .padding(horizontal = if (home) TrailSpace.none else TrailSpace.lg)
@@ -259,12 +261,12 @@ fun PeakBudApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, rea
         }
         }
         // Peaks and Regions: the same single notice, floating just above the tab bar.
-        if (!cameraTab && tab != 1) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = railSpace).padding(horizontal = TrailSpace.lg)
+        if (!cameraTab && tab != 1) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = railSpace).windowInsetsPadding(endInsets).padding(horizontal = TrailSpace.lg)
             .padding(bottom = barSpace + TrailSpace.sm), contentAlignment = Alignment.BottomCenter) { NoticeStack(state, model, home = false) }
         if (rail) AnimatedVisibility(!fullScreen, Modifier.align(Alignment.CenterStart),
             enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.slideInHorizontally { -it / 2 },
             exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.slideOutHorizontally { -it / 2 }) {
-            TabRail(tab, cameraTab, regionsTab, selectTab, Modifier.displayCutoutPadding().padding(start = TrailSpace.sm))
+            TabRail(tab, cameraTab, regionsTab, selectTab, Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Start)).padding(start = TrailSpace.sm))
         } else if (nativeBar == null) AnimatedVisibility(!fullScreen, Modifier.align(Alignment.BottomCenter),
             enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.slideInVertically { it / 2 },
             exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.slideOutVertically { it / 2 }) {
@@ -418,7 +420,7 @@ private fun CameraTab(state: PanoramaState, model: PanoramaViewModel, cameraFov:
                 // Gradient scrims keep white controls legible over snow and sky without boxing in the scene.
                 Box(Modifier.fillMaxWidth().height(statusTop + TrailSize.cameraScrimDepth).background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(TrailCameraColors.scrim, Color.Transparent))))
                 Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(barSpace + TrailSize.cameraScrimDepth).background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .5f)))))
-                Column(Modifier.fillMaxWidth().statusBarsPadding().padding(start = railSpace).padding(horizontal = TrailSpace.lg, vertical = TrailSpace.sm), horizontalAlignment = Alignment.CenterHorizontally,
+                Column(Modifier.fillMaxWidth().statusBarsPadding().padding(start = railSpace, end = if (bottomBar) TrailSpace.none else com.harsh.peakbud.ui.simple.theme.LocalViewEndInset.current).padding(horizontal = TrailSpace.lg, vertical = TrailSpace.sm), horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(TrailSpace.sm)) {
                     Box(Modifier.fillMaxWidth()) {
                         HeadingChip(state, pose, alignment.aligned, Modifier.align(Alignment.Center)) { sheet = true }
@@ -430,7 +432,7 @@ private fun CameraTab(state: PanoramaState, model: PanoramaViewModel, cameraFov:
                 // Landscape: actions sit in the bottom-right corner, clear of the scene's centre and the left rail.
                 Column(if (landscape && bottomBar) Modifier.align(Alignment.BottomEnd).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.End))
                         .padding(end = TrailSpace.lg, bottom = barSpace + TrailSize.touchTarget + TrailSpace.md)
-                    else if (landscape) Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = TrailSpace.lg, bottom = TrailSize.cameraBarClearance + TrailSpace.lg)
+                    else if (landscape) Modifier.align(Alignment.BottomEnd).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.End + WindowInsetsSides.Bottom)).padding(end = TrailSpace.lg, bottom = TrailSize.cameraBarClearance + TrailSpace.lg)
                     else Modifier.align(Alignment.BottomCenter).padding(bottom = barSpace + TrailSize.cameraBarClearance + TrailSpace.xs),
                     horizontalAlignment = if (landscape) Alignment.End else Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(TrailSpace.sm)) {
@@ -453,7 +455,8 @@ private fun CameraTab(state: PanoramaState, model: PanoramaViewModel, cameraFov:
         // Coordinates and altitude live in the compass sheet ("Your position"), not over the view.
         // Photos are taken in full screen, so its button says what people come for; tapping the view also toggles it.
         if (showControls) GlassIconButton(if (demo) Res.drawable.ic_fullscreen else Res.drawable.ic_photo_camera, strings(if (demo) Str.enter_full_screen else Str.camera_take_photo_mode),
-            Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = TrailSpace.lg, bottom = barSpace)) { onImmersive(true) }
+            Modifier.align(Alignment.BottomEnd).then(if (bottomBar) Modifier.navigationBarsPadding() else Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.End + WindowInsetsSides.Bottom)))
+                .padding(end = TrailSpace.lg, bottom = barSpace)) { onImmersive(true) }
         if (immersive) GlassIconButton(Res.drawable.ic_fullscreen_exit, strings(Str.exit_full_screen),
             Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(TrailSpace.lg)) { onImmersive(false) }
         // Photos are taken in full screen only, where the view is clear of controls: bottom centre, or the end edge in landscape.
