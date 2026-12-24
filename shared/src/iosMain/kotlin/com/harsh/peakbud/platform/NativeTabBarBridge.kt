@@ -58,6 +58,9 @@ class NativeTabBarBridge : NativeTabBar {
         if (tab?.enabled != true || tab.action) push()  // put the selection back where the screen has it
     }
 
+    /** Called by Swift once the system has finished with a tap: the bar shows the tab the screen is on. */
+    fun restoreSelection() = push()
+
     /** Called by Swift whenever the bar is laid out: points from its top edge to the bottom of the screen. */
     fun heightChanged(points: Double) {
         val value = points.coerceAtLeast(0.0).dp

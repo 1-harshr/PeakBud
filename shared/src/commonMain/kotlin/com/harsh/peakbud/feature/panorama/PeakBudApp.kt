@@ -82,6 +82,9 @@ import com.harsh.peakbud.device.*
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 
+/** The tab an item of the tab bar opens, or null for Photo, always the last item ([regions]: whether Regions is there before it). */
+internal fun classicTab(index: Int, regions: Boolean): Int? = index.takeIf { it < if (regions) 4 else 3 }
+
 @Composable
 fun PeakBudApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, readings: DeviceReadings? = null) {
     val strings = rememberTrailStrings()
@@ -182,7 +185,9 @@ fun PeakBudApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, rea
     }
     val homeSubtitle = homeSubtitle(state)
     // Photo, after the last tab, is a feature of its own: it opens the photo picker over whichever tab is showing.
-    fun selectTab(index: Int) { if (index == (if (regionsTab) 4 else 3)) openPhoto() else tab = index }
+    // Passed on as a lambda, not ::selectTab: two references to a local function are equal even when what it captured
+    // (regionsTab) has changed, so remembered callbacks would keep the first one.
+    val selectTab = { index: Int -> classicTab(index, regionsTab)?.let { tab = it } ?: openPhoto() }
     // Light status-bar icons over the camera, dark ones over the paper background.
     val lightChrome = !cameraTab && MaterialTheme.colorScheme.background.luminance() > .5f
     // Camera and Home both have a full-screen mode: system bars, header and tab bar give way to the view.
@@ -193,7 +198,7 @@ fun PeakBudApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, rea
     // iOS: the system tab bar (Liquid Glass) replaces the floating bar and the rail, at the bottom in both orientations.
     val nativeBar = nativeTabBar(listOf(NativeTab(strings(Str.camera), "camera"), NativeTab(strings(Str.home), "house"),
         NativeTab(strings(Str.peaks), "mountain.2"), NativeTab(strings(Str.regions), "map")).take(if (regionsTab) 4 else 3) + NativeTab(strings(Str.photo_tab), "photo", action = true), tab.coerceAtMost(if (regionsTab) 3 else 2), visible = !fullScreen,
-        accent = TrailLightColors.primary, darkAccent = TrailDarkColors.primary, onSelect = ::selectTab,
+        accent = TrailLightColors.primary, darkAccent = TrailDarkColors.primary, onSelect = selectTab,
         dark = cameraTab || MaterialTheme.colorScheme.background.luminance() < .5f)
     val rail = compact && nativeBar == null
     Box(Modifier.fillMaxSize().background(if (cameraTab) Color.Black else if (tab == 1 && !state.noRegion) homeSky else MaterialTheme.colorScheme.background)) {
@@ -256,11 +261,11 @@ fun PeakBudApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, rea
         if (rail) AnimatedVisibility(!fullScreen, Modifier.align(Alignment.CenterStart),
             enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.slideInHorizontally { -it / 2 },
             exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.slideOutHorizontally { -it / 2 }) {
-            TabRail(tab, cameraTab, regionsTab, ::selectTab, Modifier.displayCutoutPadding().padding(start = TrailSpace.sm))
+            TabRail(tab, cameraTab, regionsTab, selectTab, Modifier.displayCutoutPadding().padding(start = TrailSpace.sm))
         } else if (nativeBar == null) AnimatedVisibility(!fullScreen, Modifier.align(Alignment.BottomCenter),
             enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.slideInVertically { it / 2 },
             exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.slideOutVertically { it / 2 }) {
-            FloatingTabBar(tab, cameraTab, regionsTab, ::selectTab, Modifier.navigationBarsPadding().padding(bottom = TrailSpace.md))
+            FloatingTabBar(tab, cameraTab, regionsTab, selectTab, Modifier.navigationBarsPadding().padding(bottom = TrailSpace.md))
         }
     }
     com.harsh.peakbud.feature.photo.PhotoLabelHost(state, model)

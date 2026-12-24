@@ -138,6 +138,8 @@ final class TabBarHostController: UIViewController, UITabBarDelegate, NativeTabB
 
     func tabBar(_ tabBar: UITabBar, didSelect item: UITabBarItem) {
         bridge.tabTapped(index: Int32(item.tag))
+        // UIKit finishes selecting after this returns, so an item that only opens something (Photo) is put back then.
+        DispatchQueue.main.async { [weak self] in self?.bridge.restoreSelection() }
     }
 }
 
