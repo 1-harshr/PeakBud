@@ -30,9 +30,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.round
 import androidx.compose.ui.unit.toSize
-import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.harsh.peakbud.platform.NativeCover
 import com.harsh.peakbud.core.photo.PhotoAim
 import com.harsh.peakbud.data.online.OnlineView
 import com.harsh.peakbud.feature.camera.PhotoCapture
@@ -45,7 +43,8 @@ import com.harsh.peakbud.feature.share.ShareBrand
 import com.harsh.peakbud.platform.IncomingLinks
 import com.harsh.peakbud.platform.LocalPlatformServices
 import com.harsh.peakbud.platform.PhotoPlaceAccess
-import com.harsh.peakbud.platform.fullScreenDialogProperties
+import com.harsh.peakbud.ui.platform.FullScreenPage
+import com.harsh.peakbud.ui.platform.SceneBusy
 import com.harsh.peakbud.platform.rememberPhotoPicker
 import com.harsh.peakbud.platform.rememberPhotoPlaceAccess
 import com.harsh.peakbud.resources.*
@@ -115,8 +114,7 @@ private fun PhotoLabelScreen(session: PhotoLabelState, state: PanoramaState, mod
         }
     }
 
-    NativeCover(whole = true)
-    Dialog(onDismissRequest = model.photos::close, properties = fullScreenDialogProperties()) {
+    FullScreenPage(model.photos::close) {
         Surface(Modifier.fillMaxSize(), color = Color.Black, contentColor = Color.White) {
             TrailSystemBars(false)
             Column(Modifier.fillMaxSize().safeDrawingPadding()) {
@@ -173,7 +171,7 @@ private fun PhotoLabelScreen(session: PhotoLabelState, state: PanoramaState, mod
                             }
                         }
                     }
-                    if (session.step == PhotoStep.OPENING) CircularProgressIndicator(color = Color.White)
+                    if (session.step == PhotoStep.OPENING) SceneBusy(40.dp, Color.White)
                 }
                 Footer(session, model, note, noPeaks = inView?.isEmpty() == true, onPick = pick, onChoose = { choosing = true })
             }

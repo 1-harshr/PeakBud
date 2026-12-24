@@ -1,9 +1,5 @@
 package com.harsh.peakbud.feature.panorama
 
-import androidx.compose.ui.window.Dialog
-import com.harsh.peakbud.platform.backIcon
-import com.harsh.peakbud.platform.NativeMenuButton
-import com.harsh.peakbud.platform.NativeMenuItem
 import com.harsh.peakbud.ui.system.NativeCredits
 import com.harsh.peakbud.ui.system.NativeLocationDetails
 import com.harsh.peakbud.ui.system.NativePeak
@@ -11,24 +7,17 @@ import com.harsh.peakbud.ui.system.NativeSettings
 import com.harsh.peakbud.ui.text.*
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.togetherWith
-import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.*
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -39,12 +28,8 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.layer.drawLayer
 import kotlin.math.roundToInt
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.draw.shadow
 import org.jetbrains.compose.resources.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.graphics.Color
@@ -56,6 +41,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.harsh.peakbud.ui.text.Str
@@ -71,16 +57,9 @@ import com.harsh.peakbud.feature.camera.AlignmentUi
 import com.harsh.peakbud.core.alignment.AlignmentProblem
 import com.harsh.peakbud.core.alignment.AlignmentPhase
 import com.harsh.peakbud.telemetry.Telemetry
-import com.harsh.peakbud.platform.LocalNativeUi
-import com.harsh.peakbud.platform.NativeConfirm
-import com.harsh.peakbud.platform.NativeCover
-import com.harsh.peakbud.platform.buttonGap
-import com.harsh.peakbud.platform.NativeGlassButton
-import com.harsh.peakbud.platform.NativeLook
-import com.harsh.peakbud.platform.NativeNotice
-import com.harsh.peakbud.platform.NativeNoticeCard
 import com.harsh.peakbud.platform.*
 import androidx.compose.ui.text.font.FontWeight
+import com.harsh.peakbud.ui.platform.*
 import com.harsh.peakbud.ui.theme.*
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -222,10 +201,12 @@ fun PeakBudApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, rea
     Box(Modifier.fillMaxSize().background(if (cameraTab) Color.Black else if (tab == 1 && !state.noRegion) homeSky else MaterialTheme.colorScheme.background)) {
         // Space the floating tab bar occupies above the system navigation bar.
         // Portrait: floating bar at the bottom. Landscape: a vertical rail on the left so the scene keeps its height.
-        val railSpace = if (rail) TrailSize.tabWidth + TrailSpace.lg + WindowInsets.displayCutout.asPaddingValues().calculateLeftPadding(androidx.compose.ui.unit.LayoutDirection.Ltr) else TrailSpace.none
+        val railSpace = if (rail) TabSize.rail + WindowInsets.safeDrawing.asPaddingValues().calculateLeftPadding(androidx.compose.ui.unit.LayoutDirection.Ltr) else TrailSpace.none
+        // The rail takes the start edge; at the end edge, buttons and lists stay clear of the cutout and a 3-button navigation bar.
+        val endInsets = if (rail) WindowInsets.safeDrawing.only(WindowInsetsSides.End) else WindowInsets(0)
         val barSpace = nativeBar ?: if (compact) WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + TrailSpace.sm
-            else TrailSize.bottomBarClearance + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-        if (cameraTab) com.harsh.peakbud.ui.simple.theme.ClearOfScreenSides { CameraTab(state, model, cameraFov, barSpace, railSpace, compact, immersive, bottomBar = nativeBar != null, onImmersive = { immersive = it }, onFov = { cameraFov = it },
+            else TabSize.bar + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+        if (cameraTab) com.harsh.peakbud.ui.simple.theme.ClearOfScreenSides(start = railSpace.takeIf { rail }) { CameraTab(state, model, cameraFov, barSpace, railSpace, compact, immersive, bottomBar = nativeBar != null, onImmersive = { immersive = it }, onFov = { cameraFov = it },
             onRegions = { tab = 3 }, onGps = ::gps, onSettings = { settings = true }, onPeak = { selectedPeak = it }) }
         else if (tab == 1 && fullScreen) com.harsh.peakbud.ui.simple.theme.ClearOfScreenSides { PanoramaPanel(state, model, viewLayer, Modifier.fillMaxSize(), { tab = 3 }, ::gps, { manual = true },
             onShare = ::shareView, fullScreen = true, onFullScreen = { immersive = it }, circle = circle, onCircle = ::showCircle) { selectedPeak = it } }
@@ -233,7 +214,7 @@ fun PeakBudApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, rea
         // Home: the skyline runs edge to edge and under the tab bar; only the header keeps the side margins.
         val home = tab == 1
         // Landscape with the bottom tab bar (iOS): no rail, so keep lists and the header clear of the Dynamic Island.
-        val sideInsets = if (compact && nativeBar != null) WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal) else WindowInsets(0)
+        val sideInsets = if (compact && nativeBar != null) WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal) else endInsets
         val margins = Modifier.windowInsetsPadding(if (home) sideInsets else WindowInsets(0)).padding(horizontal = if (home) TrailSpace.lg else TrailSpace.none)
         Column(Modifier.fillMaxSize().statusBarsPadding().padding(start = railSpace).windowInsetsPadding(if (home) WindowInsets(0) else sideInsets)
             .padding(horizontal = if (home) TrailSpace.none else TrailSpace.lg)
@@ -276,16 +257,16 @@ fun PeakBudApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, rea
         }
         }
         // Peaks and Regions: the same single notice, floating just above the tab bar.
-        if (!cameraTab && tab != 1) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = railSpace).padding(horizontal = TrailSpace.lg)
+        if (!cameraTab && tab != 1) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = railSpace).windowInsetsPadding(endInsets).padding(horizontal = TrailSpace.lg)
             .padding(bottom = barSpace + TrailSpace.sm), contentAlignment = Alignment.BottomCenter) { NoticeStack(state, model, home = false) }
         if (rail) AnimatedVisibility(!fullScreen, Modifier.align(Alignment.CenterStart),
             enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.slideInHorizontally { -it / 2 },
             exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.slideOutHorizontally { -it / 2 }) {
-            TabRail(tab, cameraTab, regionsTab, selectTab, Modifier.displayCutoutPadding().padding(start = TrailSpace.sm))
+            TabRail(tab, cameraTab, regionsTab, selectTab)
         } else if (nativeBar == null) AnimatedVisibility(!fullScreen, Modifier.align(Alignment.BottomCenter),
             enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.slideInVertically { it / 2 },
             exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.slideOutVertically { it / 2 }) {
-            FloatingTabBar(tab, cameraTab, regionsTab, selectTab, Modifier.navigationBarsPadding().padding(bottom = TrailSpace.md))
+            TabBar(tab, cameraTab, regionsTab, selectTab)
         }
     }
     com.harsh.peakbud.feature.photo.PhotoLabelHost(state, model)
@@ -311,37 +292,32 @@ fun PeakBudApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, rea
         var details by remember(peak.peak.id) { mutableStateOf(false) }
         val secondary = MaterialTheme.colorScheme.onSurfaceVariant
         val lookAt = { to: Int -> model.focus(peak.peak.id); if (to == 1) model.pan(Geography.wrap180(peak.bearingDeg - state.heading)); selectedPeak = null; tab = to }
+        // The place left to look for it: from the camera that is Home; from anywhere else, the camera.
         if (!NativePeak(peak, state, onClose = { selectedPeak = null }, onHome = { lookAt(1) }.takeIf { tab != 1 }, onCamera = { lookAt(0) }.takeIf { !cameraTab },
                 onMaps = { Telemetry.event("open_in_maps"); platform.openInMaps(peak.peak.point, peak.peak.name) },
-                onStop = { model.focus(null); selectedPeak = null }.takeIf { state.focusedPeakId == peak.peak.id })) AlertDialog(onDismissRequest = { selectedPeak = null }, containerColor = MaterialTheme.colorScheme.surface, title = { Text(peak.peak.name) }, text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(TrailSpace.sm)) {
-                Text(peak.peak.publishedHeightM?.let { height(it, state, strings) }
-                    ?: peak.geometryHeightM?.let { strings(Str.approximate_height, height(it, state, strings)) } ?: strings(Str.height_unknown), style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSurface)
-                Text(listOf(strings(Str.away, distance(peak.distanceM, state, strings)), strings(Str.bearing_with_cardinal, peak.bearingDeg.toInt(), cardinal(peak.bearingDeg, strings))).joinToString(" · "),
-                    style = MaterialTheme.typography.bodyLarge, color = secondary)
-                // In view needs no explaining; anything else says why.
-                if (peak.visibility != Visibility.TERRAIN_VISIBLE) Text(peakReason(peak, strings), style = MaterialTheme.typography.bodyMedium)
-                TextButton(onClick = { details = !details }, contentPadding = PaddingValues(TrailSpace.none)) { Text(strings(if (details) Str.hide_details else Str.show_details)) }
-                AnimatedVisibility(details) {
-                    Column(verticalArrangement = Arrangement.spacedBy(TrailSpace.sm)) {
-                        if (peak.visibility == Visibility.TERRAIN_VISIBLE) Text(peakReason(peak, strings), style = MaterialTheme.typography.bodySmall, color = secondary)
-                        peak.elevationDeg?.let { Text(angleText(it, strings), style = MaterialTheme.typography.bodySmall, color = secondary) }
-                        Text(strings(Str.nsource , coordinate(peak.peak.point.latitude), coordinate(peak.peak.point.longitude), peak.peak.source), style = MaterialTheme.typography.bodySmall, color = secondary)
-                        peak.geometryHeightM?.let { Text(strings(Str.the_map_puts_the_ground_here_at_the_official_summit_height_may_differ , height(it, state, strings)), style = MaterialTheme.typography.bodySmall, color = secondary) }
-                        TextButton(onClick = { Telemetry.event("open_in_maps"); platform.openInMaps(peak.peak.point, peak.peak.name) }, contentPadding = PaddingValues(TrailSpace.none)) { Text(strings(Str.open_in_maps)) }
-                        // The focused peak stays ringed until it is let go here.
-                        if (state.focusedPeakId == peak.peak.id) TextButton(onClick = { model.focus(null); selectedPeak = null }, contentPadding = PaddingValues(TrailSpace.none)) { Text(strings(Str.stop_showing)) }
-                    }
+                onStop = { model.focus(null); selectedPeak = null }.takeIf { state.focusedPeakId == peak.peak.id })) PeakPanel(peak.peak.name, listOfNotNull(
+            PanelAction(strings(Str.show_on_home)) { lookAt(1) }.takeIf { tab != 1 },
+            PanelAction(strings(Str.find_in_camera)) { lookAt(0) }.takeIf { !cameraTab },
+        ), onDismiss = { selectedPeak = null }) {
+            Text(peak.peak.publishedHeightM?.let { height(it, state, strings) }
+                ?: peak.geometryHeightM?.let { strings(Str.approximate_height, height(it, state, strings)) } ?: strings(Str.height_unknown), style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSurface)
+            Text(listOf(strings(Str.away, distance(peak.distanceM, state, strings)), strings(Str.bearing_with_cardinal, peak.bearingDeg.toInt(), cardinal(peak.bearingDeg, strings))).joinToString(" · "),
+                style = MaterialTheme.typography.bodyLarge, color = secondary)
+            // In view needs no explaining; anything else says why.
+            if (peak.visibility != Visibility.TERRAIN_VISIBLE) Text(peakReason(peak, strings), style = MaterialTheme.typography.bodyMedium)
+            TextButton(onClick = { details = !details }, contentPadding = PaddingValues(TrailSpace.none)) { Text(strings(if (details) Str.hide_details else Str.show_details)) }
+            AnimatedVisibility(details) {
+                Column(verticalArrangement = Arrangement.spacedBy(TrailSpace.sm)) {
+                    if (peak.visibility == Visibility.TERRAIN_VISIBLE) Text(peakReason(peak, strings), style = MaterialTheme.typography.bodySmall, color = secondary)
+                    peak.elevationDeg?.let { Text(angleText(it, strings), style = MaterialTheme.typography.bodySmall, color = secondary) }
+                    Text(strings(Str.nsource , coordinate(peak.peak.point.latitude), coordinate(peak.peak.point.longitude), peak.peak.source), style = MaterialTheme.typography.bodySmall, color = secondary)
+                    peak.geometryHeightM?.let { Text(strings(Str.the_map_puts_the_ground_here_at_the_official_summit_height_may_differ , height(it, state, strings)), style = MaterialTheme.typography.bodySmall, color = secondary) }
+                    TextButton(onClick = { Telemetry.event("open_in_maps"); platform.openInMaps(peak.peak.point, peak.peak.name) }, contentPadding = PaddingValues(TrailSpace.none)) { Text(strings(Str.open_in_maps)) }
+                    // The focused peak stays ringed until it is let go here.
+                    if (state.focusedPeakId == peak.peak.id) TextButton(onClick = { model.focus(null); selectedPeak = null }, contentPadding = PaddingValues(TrailSpace.none)) { Text(strings(Str.stop_showing)) }
                 }
             }
-        }, confirmButton = {
-            // The one place left to look for it: from the camera that is Home; from anywhere else, the camera.
-            if (cameraTab) TextButton(onClick = { model.focus(peak.peak.id); model.pan(Geography.wrap180(peak.bearingDeg - state.heading)); selectedPeak = null; tab = 1 }) { Text(strings(Str.show_on_home)) }
-            else Row {
-                if (tab != 1) TextButton(onClick = { model.focus(peak.peak.id); model.pan(Geography.wrap180(peak.bearingDeg - state.heading)); selectedPeak = null; tab = 1 }) { Text(strings(Str.show_on_home)) }
-                TextButton(onClick = { model.focus(peak.peak.id); selectedPeak = null; tab = 0 }) { Text(strings(Str.find_in_camera)) }
-            }
-        })
+        }
     }
     attribution?.let { text ->
         // The readable credits first; the full record (file URLs, hashes) on request.
@@ -440,11 +416,11 @@ private fun CameraTab(state: PanoramaState, model: PanoramaViewModel, cameraFov:
                 // Gradient scrims keep white controls legible over snow and sky without boxing in the scene.
                 Box(Modifier.fillMaxWidth().height(statusTop + TrailSize.cameraScrimDepth).background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(TrailCameraColors.scrim, Color.Transparent))))
                 Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(barSpace + TrailSize.cameraScrimDepth).background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .5f)))))
-                Column(Modifier.fillMaxWidth().statusBarsPadding().padding(start = railSpace).padding(horizontal = TrailSpace.lg, vertical = TrailSpace.sm), horizontalAlignment = Alignment.CenterHorizontally,
+                Column(Modifier.fillMaxWidth().statusBarsPadding().padding(start = railSpace, end = if (bottomBar) TrailSpace.none else com.harsh.peakbud.ui.simple.theme.LocalViewEndInset.current).padding(horizontal = TrailSpace.lg, vertical = TrailSpace.sm), horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(TrailSpace.sm)) {
                     Box(Modifier.fillMaxWidth()) {
                         HeadingChip(state, pose, alignment.aligned, Modifier.align(Alignment.Center)) { sheet = true }
-                        GlassIconButton(Res.drawable.ic_settings, strings(Str.settings), Modifier.align(Alignment.CenterEnd), onSettings)
+                        CameraButton(Res.drawable.ic_settings, strings(Str.settings), Modifier.align(Alignment.CenterEnd), onSettings)
                     }
                     if (state.followingCompass && state.cameraPose != null && !state.poseReliable)
                         GlassPill(color = TrailCameraColors.warningSurface) { Text(strings(Str.compass_unsteady_wave_your_phone_in_a_figure_eight), style = MaterialTheme.typography.labelMedium) }
@@ -452,7 +428,7 @@ private fun CameraTab(state: PanoramaState, model: PanoramaViewModel, cameraFov:
                 // Landscape: actions sit in the bottom-right corner, clear of the scene's centre and the left rail.
                 Column(if (landscape && bottomBar) Modifier.align(Alignment.BottomEnd).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.End))
                         .padding(end = TrailSpace.lg, bottom = barSpace + TrailSize.touchTarget + TrailSpace.md)
-                    else if (landscape) Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = TrailSpace.lg, bottom = TrailSize.cameraBarClearance + TrailSpace.lg)
+                    else if (landscape) Modifier.align(Alignment.BottomEnd).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.End + WindowInsetsSides.Bottom)).padding(end = TrailSpace.lg, bottom = TrailSize.cameraBarClearance + TrailSpace.lg)
                     else Modifier.align(Alignment.BottomCenter).padding(bottom = barSpace + TrailSize.cameraBarClearance + TrailSpace.xs),
                     horizontalAlignment = if (landscape) Alignment.End else Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(TrailSpace.sm)) {
@@ -474,9 +450,10 @@ private fun CameraTab(state: PanoramaState, model: PanoramaViewModel, cameraFov:
         }
         // Coordinates and altitude live in the compass sheet ("Your position"), not over the view.
         // Photos are taken in full screen, so its button says what people come for; tapping the view also toggles it.
-        if (showControls) GlassIconButton(if (demo) Res.drawable.ic_fullscreen else Res.drawable.ic_photo_camera, strings(if (demo) Str.enter_full_screen else Str.camera_take_photo_mode),
-            Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = TrailSpace.lg, bottom = barSpace)) { onImmersive(true) }
-        if (immersive) GlassIconButton(Res.drawable.ic_fullscreen_exit, strings(Str.exit_full_screen),
+        if (showControls) CameraButton(if (demo) Res.drawable.ic_fullscreen else Res.drawable.ic_photo_camera, strings(if (demo) Str.enter_full_screen else Str.camera_take_photo_mode),
+            Modifier.align(Alignment.BottomEnd).then(if (bottomBar) Modifier.navigationBarsPadding() else Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.End + WindowInsetsSides.Bottom)))
+                .padding(end = TrailSpace.lg, bottom = barSpace)) { onImmersive(true) }
+        if (immersive) CameraButton(Res.drawable.ic_fullscreen_exit, strings(Str.exit_full_screen),
             Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(TrailSpace.lg)) { onImmersive(false) }
         // Photos are taken in full screen only, where the view is clear of controls: bottom centre, or the end edge in landscape.
         if (immersive && !demo) com.harsh.peakbud.feature.camera.CameraShutter(photos, state, modifier =
@@ -497,20 +474,18 @@ private fun CameraTab(state: PanoramaState, model: PanoramaViewModel, cameraFov:
             }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (!simple) SectionLabel(strings(Str.line_up_labels))
             if (!simple) SettingsGroup {
-                Column(Modifier.padding(TrailSpace.lg), verticalArrangement = Arrangement.spacedBy(TrailSpace.md)) {
+                GroupCell { Column(Modifier.padding(TrailSpace.lg), verticalArrangement = Arrangement.spacedBy(TrailSpace.md)) {
                     Text(strings(Str.if_labels_sit_beside_the_real_peaks_shift_them_here_or_drag_the_camera_view), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                        FilledTonalIconButton(onClick = { model.trimCompass(-1.0); haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.SegmentTick) },
-                            modifier = Modifier.size(TrailSize.touchTarget)) { Text(strings(Str.nudge_left), style = MaterialTheme.typography.labelLarge) }
+                        NudgeButton(left = true) { model.trimCompass(-1.0); haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.SegmentTick) }
                         Text(if (state.labelTrim == 0.0) strings(Str.not_shifted) else signedDegrees(state.labelTrim, strings), style = MaterialTheme.typography.titleMedium)
-                        FilledTonalIconButton(onClick = { model.trimCompass(1.0); haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.SegmentTick) },
-                            modifier = Modifier.size(TrailSize.touchTarget)) { Text(strings(Str.nudge_right), style = MaterialTheme.typography.labelLarge) }
+                        NudgeButton(left = false) { model.trimCompass(1.0); haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.SegmentTick) }
                         TextButton(enabled = state.labelTrim != 0.0, onClick = { model.resetTrim(); haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.Confirm) }) { Text(strings(Str.reset)) }
                     }
-                }
+                } }
             }
             SectionLabel(strings(Str.your_position))
-            SettingsGroup { Box(Modifier.padding(TrailSpace.lg)) { LocationDetails(state, cameraMode = true) } }
+            SettingsGroup { GroupCell { Box(Modifier.padding(TrailSpace.lg)) { LocationDetails(state, cameraMode = true) } } }
         }
     }
 }
@@ -590,14 +565,6 @@ internal fun alignmentProblemText(problem: AlignmentProblem?): StringRes = when 
 }
 
 @Composable
-private fun GlassIconButton(icon: DrawableResource, description: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    if (NativeGlassButton(icon, description, modifier, onClick)) return
-    Surface(onClick = onClick, shape = CircleShape, color = TrailCameraColors.scrim, contentColor = Color.White, modifier = modifier.size(TrailSize.touchTarget)) {
-        Box(contentAlignment = Alignment.Center) { Icon(painterResource(icon), contentDescription = description, Modifier.size(TrailSize.iconMedium)) }
-    }
-}
-
-@Composable
 private fun GlassPill(modifier: Modifier = Modifier, color: Color = TrailCameraColors.scrim, content: @Composable RowScope.() -> Unit) {
     Surface(shape = CircleShape, color = color, contentColor = Color.White) {
         Row(modifier.heightIn(min = TrailSize.readout).padding(horizontal = TrailSpace.lg), verticalAlignment = Alignment.CenterVertically, content = content)
@@ -624,179 +591,6 @@ private fun AppHeader(compact: Boolean, title: String, context: String?, onConte
         actions()
         if (!NativeGlassButton(Res.drawable.ic_settings, strings(Str.settings), onClick = onSettings)) IconButton(onClick = onSettings) { Icon(painterResource(Res.drawable.ic_settings), contentDescription = strings(Str.settings), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
-}
-
-/**
- * Floating tab bar. A highlight pill springs between tabs; press and slide across the bar to move it with your
- * finger, iOS style, with a tick on each tab you cross. Lifting your finger opens the tab under it.
- * Items are equal width and never change structure, which keeps the slide smooth (and avoids a Compose crash
- * that structural changes caused on rapid switching).
- */
-/** Landscape navigation: the same pill style as the bottom bar, stacked vertically on the left edge. */
-@Composable
-private fun TabRail(selected: Int, overCamera: Boolean, regions: Boolean, onSelect: (Int) -> Unit, modifier: Modifier) {
-    val strings = rememberTrailStrings()
-    val tabs = listOf(strings(Str.camera) to Res.drawable.ic_photo_camera, strings(Str.home) to Res.drawable.ic_home, strings(Str.peaks) to Res.drawable.ic_landscape, strings(Str.regions) to Res.drawable.ic_map).take(if (regions) 4 else 3) + (strings(Str.photo_tab) to Res.drawable.ic_image)
-    val pill = if (overCamera) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer
-    val onPill = if (overCamera) Color.White else MaterialTheme.colorScheme.onPrimaryContainer
-    // The rail is the theme's inverse surface (dark in light theme, light in dark theme), so its labels take the
-    // matching inverse colour; over the camera it is a dark veil with white labels.
-    val onRail = if (overCamera) Color.White else MaterialTheme.colorScheme.inverseOnSurface
-    Surface(modifier, shape = MaterialTheme.shapes.extraLarge, color = if (overCamera) Color.Black.copy(alpha = .55f) else MaterialTheme.colorScheme.inverseSurface,
-        contentColor = onRail, shadowElevation = if (overCamera) TrailSpace.none else TrailSpace.md) {
-        Column(Modifier.padding(TrailSpace.xs), verticalArrangement = Arrangement.spacedBy(TrailSpace.xxs)) {
-            tabs.forEachIndexed { index, (label, icon) -> key(label) {
-                val active = index == selected
-                val tint by androidx.compose.animation.animateColorAsState(if (active) onPill else onRail.copy(alpha = .72f), label = "rail")
-                Column(Modifier.size(TrailSize.tabWidth, TrailSize.tabHeight).clip(MaterialTheme.shapes.large)
-                    .background(if (active) pill else Color.Transparent).clickable { onSelect(index) }
-                    .semantics(mergeDescendants = true) { role = Role.Tab; this.selected = active; contentDescription = label },
-                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                    Icon(painterResource(icon), null, Modifier.size(TrailSize.icon), tint = tint)
-                    Text(label, style = MaterialTheme.typography.labelSmall, color = tint, maxLines = 1)
-                }
-            } }
-        }
-    }
-}
-
-@Composable
-private fun FloatingTabBar(selected: Int, overCamera: Boolean, regions: Boolean, onSelect: (Int) -> Unit, modifier: Modifier) {
-    val strings = rememberTrailStrings()
-    val tabs = listOf(strings(Str.camera) to Res.drawable.ic_photo_camera, strings(Str.home) to Res.drawable.ic_home, strings(Str.peaks) to Res.drawable.ic_landscape, strings(Str.regions) to Res.drawable.ic_map).take(if (regions) 4 else 3) + (strings(Str.photo_tab) to Res.drawable.ic_image)
-    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
-    val density = androidx.compose.ui.platform.LocalDensity.current
-    val windowWidth = with(density) { androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width.toDp() }
-    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
-    val labelWidth = with(density) { tabs.maxOf { measurer.measure(it.first, MaterialTheme.typography.labelSmall).size.width }.toDp() }
-    val itemWidth = minOf(maxOf(TrailSize.tabWidth, labelWidth + TrailSpace.lg), (windowWidth - TrailSpace.xxl) / tabs.size)
-    val itemHeight = TrailSize.tabHeight
-    val itemPx = with(androidx.compose.ui.platform.LocalDensity.current) { itemWidth.toPx() }
-    val maxPx = itemPx * (tabs.size - 1)
-    val scope = rememberCoroutineScope()
-    val indicator = remember { androidx.compose.animation.core.Animatable(selected * itemPx) }
-    val glide = androidx.compose.animation.core.spring<Float>(dampingRatio = .78f, stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow)
-    var dragging by remember { mutableStateOf(false) }
-    var hover by remember { mutableIntStateOf(selected) }
-    val currentSelected by rememberUpdatedState(selected)
-    val select by rememberUpdatedState(onSelect)
-    LaunchedEffect(selected, itemPx) { if (!dragging) { hover = selected; indicator.animateTo(selected * itemPx, glide) } }
-    val lift by androidx.compose.animation.core.animateFloatAsState(if (dragging) 1.08f else 1f, label = "lift")
-    val pill = if (overCamera) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer
-    val onPill = if (overCamera) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onPrimaryContainer
-    // Over the camera the bar turns translucent so the scene shows through; elsewhere it is solid forest green.
-    Surface(modifier, shape = CircleShape, color = if (overCamera) TrailCameraColors.scrim else MaterialTheme.colorScheme.surfaceContainerHigh, contentColor = if (overCamera) Color.White else MaterialTheme.colorScheme.onSurface, shadowElevation = if (overCamera) TrailElevation.none else TrailElevation.floating) {
-        Box(Modifier.padding(TrailSpace.sm).size(itemWidth * tabs.size, itemHeight)
-            .pointerInput(itemPx, tabs.size) {
-                fun indexAt(x: Float) = (x / itemPx).toInt().coerceIn(0, tabs.size - 1)
-                detectHorizontalDragGestures(
-                    onDragStart = { start ->
-                        dragging = true
-                        hover = indexAt(start.x)
-                        scope.launch { indicator.animateTo((start.x - itemPx / 2).coerceIn(0f, maxPx), androidx.compose.animation.core.spring(stiffness = androidx.compose.animation.core.Spring.StiffnessHigh)) }
-                    },
-                    onDragEnd = {
-                        dragging = false
-                        val target = hover
-                        // Photo (last) opens over the tab that is showing, so the highlight goes back to it.
-                        if (target == tabs.lastIndex) hover = currentSelected
-                        scope.launch { indicator.animateTo(hover * itemPx, glide) }
-                        haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.Confirm)
-                        select(target)
-                    },
-                    onDragCancel = { dragging = false; hover = currentSelected; scope.launch { indicator.animateTo(currentSelected * itemPx, glide) } },
-                ) { change, dx ->
-                    change.consume()
-                    val x = (indicator.value + dx).coerceIn(0f, maxPx)
-                    scope.launch { indicator.snapTo(x) }
-                    val under = indexAt(x + itemPx / 2)
-                    if (under != hover) { hover = under; haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.SegmentTick) }
-                }
-            }) {
-            Box(Modifier.offset { androidx.compose.ui.unit.IntOffset(indicator.value.roundToInt(), 0) }.size(itemWidth, itemHeight)
-                .graphicsLayer { scaleX = lift; scaleY = lift }.clip(CircleShape).background(pill))
-            Row {
-                tabs.forEachIndexed { index, (label, icon) -> key(label) {
-                    val lit = index == (if (dragging) hover else selected)
-                    val tint by androidx.compose.animation.animateColorAsState(if (lit) onPill else if (overCamera) Color.White.copy(alpha = .85f) else MaterialTheme.colorScheme.onSurfaceVariant, label = "tint")
-                    Column(Modifier.size(itemWidth, itemHeight).clip(CircleShape)
-                        .clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) { onSelect(index) }
-                        .semantics(mergeDescendants = true) { role = Role.Tab; this.selected = index == selected; contentDescription = label },
-                        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                        Icon(painterResource(icon), contentDescription = null, Modifier.size(TrailSize.icon), tint = tint)
-                        Text(label, style = MaterialTheme.typography.labelSmall, fontWeight = if (lit) FontWeight.SemiBold else FontWeight.Medium, color = tint, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                } }
-            }
-        }
-    }
-}
-
-/**
- * A slider over [count] fixed stops. The value moves stop by stop, with a tick for each, while the thumb and the line
- * glide between them, so it neither jumps under the finger nor when it is let go. [onFinished] is called on release.
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-internal fun StopSlider(index: Int, count: Int, onIndex: (Int) -> Unit, onFinished: () -> Unit, modifier: Modifier = Modifier) {
-    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
-    val last = count - 1
-    val shown by androidx.compose.animation.core.animateFloatAsState(index.toFloat(),
-        androidx.compose.animation.core.spring(stiffness = androidx.compose.animation.core.Spring.StiffnessMedium), label = "stop")
-    var travel by remember { mutableIntStateOf(0) }
-    val active = MaterialTheme.colorScheme.primary
-    val inactive = MaterialTheme.colorScheme.outlineVariant
-    val sliderState = remember(count) { SliderState(index.toFloat(), last - 1, 0f..last.toFloat()) }
-    SideEffect { if (sliderState.value != index.toFloat()) sliderState.value = index.toFloat() }
-    Slider(state = sliderState, onValueChange = { value: Float ->
-        val next = value.roundToInt().coerceIn(0, last)
-        sliderState.value = next.toFloat()
-        if (next != index) { haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.SegmentTick); onIndex(next) }
-    }, modifier = modifier, onValueChangeFinished = onFinished,
-        thumb = {
-            // The slider puts the thumb on the stop; this draws it where the glide has got to.
-            Box(Modifier.graphicsLayer { translationX = (shown - index) * travel / last }.size(TrailSize.sliderThumb)
-                .shadow(TrailElevation.thumb, CircleShape).background(active, CircleShape).border(TrailStroke.hairline, inactive, CircleShape))
-        },
-        track = { _: SliderState ->
-            Canvas(Modifier.fillMaxWidth().height(TrailSpace.xs).onSizeChanged { travel = it.width }) {
-                val radius = androidx.compose.ui.geometry.CornerRadius(size.height / 2)
-                drawRoundRect(inactive, cornerRadius = radius)
-                drawRoundRect(active, size = androidx.compose.ui.geometry.Size(size.width * (shown / last).coerceIn(0f, 1f), size.height), cornerRadius = radius)
-                for (stop in 0..last) drawCircle(if (stop <= shown) active else inactive, size.height, androidx.compose.ui.geometry.Offset(size.width * stop / last, size.height / 2))
-            }
-        })
-}
-
-/** Slider with a round thumb on a thin track, closer to iOS than Material's tall bar thumb. The thumb grows slightly while held. */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-internal fun TrailSlider(value: Float, onValueChange: (Float) -> Unit, valueRange: ClosedFloatingPointRange<Float>, modifier: Modifier = Modifier,
-                         onValueChangeFinished: (() -> Unit)? = null) {
-    val strings = rememberTrailStrings()
-    val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-    val held by interaction.collectIsDraggedAsState()
-    val pressed by interaction.collectIsPressedAsState()
-    val grow by androidx.compose.animation.core.animateFloatAsState(if (held || pressed) 1.15f else 1f, label = "thumb")
-    val active = MaterialTheme.colorScheme.primary
-    val inactive = MaterialTheme.colorScheme.outlineVariant
-    val sliderState = remember(valueRange) { SliderState(value, 0, valueRange) }
-    // Follow the caller's value (for example after Reset) while the thumb is not being dragged.
-    SideEffect { if (!held && sliderState.value != value) sliderState.value = value }
-    Slider(state = sliderState, onValueChange = onValueChange, modifier = modifier, onValueChangeFinished = onValueChangeFinished, interactionSource = interaction,
-        thumb = {
-            Box(Modifier.size(TrailSize.sliderThumb).graphicsLayer { scaleX = grow; scaleY = grow }
-                .shadow(TrailElevation.thumb, CircleShape).background(active, CircleShape).border(TrailStroke.hairline, inactive, CircleShape))
-        },
-        track = { sliderState: SliderState ->
-            Canvas(Modifier.fillMaxWidth().height(TrailSpace.xs)) {
-                val span = sliderState.trackRange.endInclusive - sliderState.trackRange.start
-                val fraction = if (span > 0f) ((sliderState.value - sliderState.trackRange.start) / span).coerceIn(0f, 1f) else 0f
-                val radius = androidx.compose.ui.geometry.CornerRadius(size.height / 2)
-                drawRoundRect(inactive, cornerRadius = radius)
-                drawRoundRect(active, size = androidx.compose.ui.geometry.Size(size.width * fraction, size.height), cornerRadius = radius)
-            }
-        })
 }
 
 /**
@@ -897,16 +691,16 @@ private fun PanoramaPanel(state: PanoramaState, model: PanoramaViewModel, layer:
             dragHint = state.hintsSeen?.contains(com.harsh.peakbud.data.settings.Hint.DRAG_SKYLINE) == false,
             onDragged = { model.markHintSeen(com.harsh.peakbud.data.settings.Hint.DRAG_SKYLINE) })
         val controls = state.scene != null || !state.isDemo && !state.noRegion
-        if (controls && fullScreen) Column(Modifier.align(Alignment.BottomEnd)
-            .windowInsetsPadding(WindowInsets.safeDrawing).padding(end = TrailSpace.sm, bottom = TrailSpace.lg)
-            .onGloballyPositioned { buttonsZone = it.boundsInRoot() },
-            verticalArrangement = Arrangement.spacedBy(TrailSpace.sm), horizontalAlignment = Alignment.CenterHorizontally) {
-            MapButton(Res.drawable.ic_fullscreen_exit, strings(Str.exit_full_screen), active = false, small = true) { onFullScreen(false) }
-            if (state.scene != null) MapButton(if (circle) Res.drawable.ic_landscape else Res.drawable.ic_circle_view,
-                strings(if (circle) Str.show_skyline_view else Str.show_circle_view), active = false, small = true) { onCircle(!circle) }
-            if (state.scene != null) MapButton(Res.drawable.ic_share, strings(Str.share_view), active = false, small = true, onClick = onShare)
-            FollowButtons(state, model, onGps)
-        }
+        // The ways back to following the phone, each only while the view has let go of it: a drag drops the compass, a chosen spot the location.
+        val follow = if (state.isDemo) emptyList() else listOfNotNull(
+            SceneAction(Res.drawable.ic_explore, strings(Str.follow_phone), model::toggleCompass).takeIf { !state.followingCompass },
+            SceneAction(Res.drawable.ic_my_location, strings(Str.use_my_location_chip), onGps).takeIf { !state.followingGps })
+        if (controls && fullScreen) SceneControls(listOfNotNull(
+            SceneAction(Res.drawable.ic_fullscreen_exit, strings(Str.exit_full_screen)) { onFullScreen(false) },
+            SceneAction(if (circle) Res.drawable.ic_landscape else Res.drawable.ic_circle_view, strings(if (circle) Str.show_skyline_view else Str.show_circle_view)) { onCircle(!circle) }.takeIf { state.scene != null },
+            SceneAction(Res.drawable.ic_share, strings(Str.share_view), onShare).takeIf { state.scene != null }), follow, fullScreen = true, wide = wide,
+            Modifier.align(Alignment.BottomEnd).windowInsetsPadding(WindowInsets.safeDrawing).padding(end = TrailSpace.sm, bottom = TrailSpace.lg)
+                .onGloballyPositioned { buttonsZone = it.boundsInRoot() })
         // Bottom of Home: at most one notice, then the controls. Nothing over the sky or under the header.
         if (!fullScreen) Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
             .padding(start = com.harsh.peakbud.ui.simple.theme.LocalViewStartInset.current, end = com.harsh.peakbud.ui.simple.theme.LocalViewEndInset.current)
@@ -918,27 +712,16 @@ private fun PanoramaPanel(state: PanoramaState, model: PanoramaViewModel, layer:
                     // The header names a chosen spot, and the location button beside this comes back from it.
                     if (state.isOnline) OnlineControls(state)
                 }
-                Column(Modifier.onGloballyPositioned { buttonsZone = it.boundsInRoot() },
-                    verticalArrangement = Arrangement.spacedBy(TrailSpace.sm), horizontalAlignment = Alignment.End) {
-                    val view = @Composable {
-                        MapButton(Res.drawable.ic_fullscreen, strings(Str.enter_full_screen), active = false) { onFullScreen(true) }
-                        MapButton(Res.drawable.ic_share, strings(Str.share_view), active = false, onClick = onShare)
-                    }
-                    // Landscape has no height for four in a column: two rows instead.
-                    if (wide) {
-                        if (state.scene != null) Row(horizontalArrangement = Arrangement.spacedBy(TrailSpace.sm)) { view() }
-                        Row(horizontalArrangement = Arrangement.spacedBy(TrailSpace.sm)) { FollowButtons(state, model, onGps) }
-                    } else {
-                        if (state.scene != null) view()
-                        FollowButtons(state, model, onGps)
-                    }
-                }
+                SceneControls(if (state.scene == null) emptyList() else listOf(
+                    SceneAction(Res.drawable.ic_fullscreen, strings(Str.enter_full_screen)) { onFullScreen(true) },
+                    SceneAction(Res.drawable.ic_share, strings(Str.share_view), onShare)), follow, fullScreen = false, wide = wide,
+                    Modifier.onGloballyPositioned { buttonsZone = it.boundsInRoot() })
             }
         }
         val waiting = if (state.isOnline) onlineWaiting(state, strings) else strings(Str.tracing_the_ridgelines).takeIf { state.calculating && state.scene == null }
         if (waiting != null) Surface(Modifier.align(Alignment.Center), shape = MaterialTheme.shapes.medium) {
             Row(Modifier.padding(TrailSpace.lg), horizontalArrangement = Arrangement.spacedBy(TrailSpace.md), verticalAlignment = Alignment.CenterVertically) {
-                CircularProgressIndicator(Modifier.size(TrailSize.icon), strokeWidth = TrailStroke.normal)
+                SceneBusy(TrailSize.icon)
                 Text(waiting, style = MaterialTheme.typography.bodySmall)
             }
         }
@@ -1013,69 +796,21 @@ private fun NoticeStack(state: PanoramaState, model: PanoramaViewModel, home: Bo
     NoticeSlot(appNotice(state, model, home, strings, platform::openAppSettings))
 }
 
+@Composable
+private fun NoticeCard(notice: AppNotice) = NoticeCard(notice.title, notice.detail, notice.icon, notice.error, listOfNotNull(
+    notice.secondAction?.let { (label, go) -> NoticeAction(label, true, go) },
+    notice.action?.let { NoticeAction(it, notice.actionEnabled, notice.onAction) }), notice.onClose)
+
 /** Shows [notice], easing in and out as it comes and goes, and crossfading when the next one takes its place. */
 @Composable
 private fun NoticeSlot(notice: AppNotice?) {
-    if (LocalNativeUi.current != null) { if (notice != null) NoticeCard(notice); return }  // it eases in and out by itself
+    if (LocalNativeUi.current != null) { notice?.let { NoticeCard(it) }; return }  // it eases in and out by itself
     androidx.compose.animation.AnimatedContent(notice, contentKey = { it?.key }, contentAlignment = Alignment.BottomCenter,
         transitionSpec = {
             (androidx.compose.animation.fadeIn() + androidx.compose.animation.slideInVertically { it / 3 }) togetherWith
                 (androidx.compose.animation.fadeOut() + androidx.compose.animation.slideOutVertically { it / 3 })
-        }, label = "notice") { current -> if (current != null) NoticeCard(current) }
-}
-
-/**
- * A quiet floating card: small icon, the message (with an optional second line), one text action and close. Errors are
- * told apart by a red icon only, not a red slab.
- */
-@Composable
-private fun NoticeCard(notice: AppNotice) {
-    val strings = rememberTrailStrings()
-    if (NativeNoticeCard(NativeNotice(notice.title, notice.detail, notice.action, notice.secondAction?.first, notice.onClose?.let { strings(Str.dismiss) }), Modifier.widthIn(max = 480.dp),
-            onAction = { if (notice.actionEnabled) notice.onAction() }, onSecond = { notice.secondAction?.second?.invoke() }, onClose = { notice.onClose?.invoke() })) return
-    val colors = MaterialTheme.colorScheme
-    // Light: a white card over the sky. Dark: a step lighter than the night sky, so it reads as a card.
-    val dark = colors.background.luminance() < .5f
-    Surface(Modifier.widthIn(max = TrailSize.noticeWidth * 1.4f).fillMaxWidth(), shape = MaterialTheme.shapes.large,
-        color = if (dark) colors.surfaceContainerHighest else colors.surface, contentColor = colors.onSurface, shadowElevation = TrailSpace.xs) {
-        Row(Modifier.padding(start = TrailSpace.lg, top = TrailSpace.xs, bottom = TrailSpace.xs, end = TrailSpace.xxs),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(TrailSpace.sm)) {
-            Icon(painterResource(notice.icon), null, Modifier.size(TrailSize.iconMedium), tint = if (notice.error) colors.error else colors.onSurfaceVariant)
-            Column(Modifier.weight(1f).padding(start = TrailSpace.xs, top = TrailSpace.sm, bottom = TrailSpace.sm)) {
-                Text(notice.title, style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                notice.detail?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant) }
-            }
-            notice.secondAction?.let { (label, go) -> TextButton(onClick = go) { Text(label) } }
-            notice.action?.let { TextButton(onClick = notice.onAction, enabled = notice.actionEnabled) { Text(it) } }
-            notice.onClose?.let { close ->
-                IconButton(onClick = close) { Icon(painterResource(Res.drawable.ic_close), strings(Str.dismiss), Modifier.size(TrailSize.iconMedium), tint = colors.onSurfaceVariant) }
-            }
-        }
-    }
-}
-
-/** The ways back to following the phone, each only while the view has let go of it: a drag drops the compass, a chosen spot the location. */
-@Composable
-private fun FollowButtons(state: PanoramaState, model: PanoramaViewModel, onGps: () -> Unit) {
-    val strings = rememberTrailStrings()
-    if (state.isDemo) return
-    if (!state.followingCompass) MapButton(Res.drawable.ic_explore, strings(Str.follow_phone), active = false, onClick = model::toggleCompass)
-    if (!state.followingGps) MapButton(Res.drawable.ic_my_location, strings(Str.use_my_location_chip), active = false, onClick = onGps)
-}
-
-/** Round floating button in the style of map apps; its icon takes the accent colour when its mode is on. */
-@Composable
-private fun MapButton(icon: DrawableResource, description: String, active: Boolean, small: Boolean = false, onClick: () -> Unit) {
-    if (NativeGlassButton(icon, description, onClick = onClick)) return
-    // A small button draws a smaller disc but keeps the full 48 dp touch target around it.
-    Box(Modifier.size(TrailSize.touchTarget), contentAlignment = Alignment.Center) {
-        Surface(onClick = onClick, shape = CircleShape, shadowElevation = TrailSpace.xs,
-            // On: the icon turns the accent colour on the same white disc, as map apps show "following".
-            color = MaterialTheme.colorScheme.surface,
-            contentColor = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(if (small) TrailSize.chip else TrailSize.touchTarget).semantics { contentDescription = description; if (!small) selected = active }) {
-            Box(contentAlignment = Alignment.Center) { Icon(painterResource(icon), null, Modifier.size(if (small) TrailSize.iconSmall else TrailSize.iconMedium)) }
-        }
+        }, label = "notice") { current ->
+        if (current != null) NoticeCard(current)
     }
 }
 
@@ -1135,36 +870,22 @@ private fun PeakList(state: PanoramaState, modifier: Modifier, bottomSpace: Dp, 
                 Visibility.UNCERTAIN -> MaterialTheme.colorScheme.tertiary
                 else -> MaterialTheme.colorScheme.onSurfaceVariant
             }
-            // Rows read as one grouped card: only the first and last get outer corners.
-            val shape = RoundedCornerShape(topStart = if (index == 0) TrailRadius.large else TrailRadius.small, topEnd = if (index == 0) TrailRadius.large else TrailRadius.small,
-                bottomStart = if (index == peaks.lastIndex) TrailRadius.large else TrailRadius.small, bottomEnd = if (index == peaks.lastIndex) TrailRadius.large else TrailRadius.small)
-            Surface(onClick = { onPeak(peak) }, shape = shape, color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
-                Row(Modifier.padding(horizontal = TrailSpace.lg, vertical = TrailSpace.md), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(TrailSpace.xxs)) {
-                        Text(peak.peak.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(listOfNotNull(
-                            peak.peak.publishedHeightM?.let { height(it, state, strings) } ?: peak.geometryHeightM?.let { strings(Str.approximate_height, height(it, state, strings)) },
-                            distance(peak.distanceM, state, strings),
-                            peak.elevationDeg?.let { angleText(it, strings) },
-                        ).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Spacer(Modifier.width(TrailSpace.md))
-                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(TrailSpace.xs)) {
-                        Text(strings(Str.bearing_with_cardinal , peak.bearingDeg.toInt(), cardinal(peak.bearingDeg, strings)), style = MaterialTheme.typography.labelLarge)
-                        // Most rows are in view; a pill on every row is noise, so only the exceptions get one.
-                        when (peak.visibility) {
-                            Visibility.TERRAIN_VISIBLE -> null; Visibility.UNCERTAIN -> strings(Str.maybe)
-                            Visibility.OCCLUDED -> strings(Str.hidden); Visibility.UNKNOWN -> strings(Str.no_data)
-                        }?.let { StatusPill(it, tone) }
-                    }
-                }
-            }
+            PeakRow(index, peaks.size, peak.peak.name, listOfNotNull(
+                peak.peak.publishedHeightM?.let { height(it, state, strings) } ?: peak.geometryHeightM?.let { strings(Str.approximate_height, height(it, state, strings)) },
+                distance(peak.distanceM, state, strings),
+                peak.elevationDeg?.let { angleText(it, strings) },
+            ).joinToString(" · "), strings(Str.bearing_with_cardinal , peak.bearingDeg.toInt(), cardinal(peak.bearingDeg, strings)),
+                // Most rows are in view; a pill on every row is noise, so only the exceptions get one.
+                when (peak.visibility) {
+                    Visibility.TERRAIN_VISIBLE -> null; Visibility.UNCERTAIN -> strings(Str.maybe)
+                    Visibility.OCCLUDED -> strings(Str.hidden); Visibility.UNKNOWN -> strings(Str.no_data)
+                }, tone) { onPeak(peak) }
         }
     }
 }
 
 @Composable
-private fun StatusPill(text: String, tone: Color) {
+internal fun StatusPill(text: String, tone: Color) {
     val strings = rememberTrailStrings()
     Surface(shape = CircleShape, color = tone.copy(alpha = .12f), contentColor = tone) {
         Text(text, Modifier.padding(horizontal = TrailSpace.sm, vertical = TrailSpace.xxs), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
@@ -1186,13 +907,6 @@ private fun EmptyState(text: String, action: Pair<String, () -> Unit>? = null) {
 }
 
 @Composable
-private fun SectionLabel(text: String, modifier: Modifier = Modifier) {
-    val strings = rememberTrailStrings()
-    Text(text.uppercase(), modifier.padding(start = TrailSpace.xs, top = TrailSpace.sm, bottom = TrailSpace.xxs).semantics { heading() }, style = MaterialTheme.typography.labelMedium,
-        fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
-}
-
-@Composable
 private fun Regions(state: PanoramaState, modifier: Modifier, bottomSpace: Dp, onDownload: (CatalogRegion) -> Unit, onSelect: (RegionPack?) -> Unit, onDelete: (RegionPack) -> Unit, onAttribution: (RegionPack) -> Unit,
                     onDiscard: (CatalogRegion) -> Unit, onFindArea: () -> Unit, onMap: () -> Unit, simple: Boolean, onTrek: (CatalogRegion) -> Unit, onExtend: (RegionPack) -> Unit) {
     val strings = rememberTrailStrings()
@@ -1200,11 +914,6 @@ private fun Regions(state: PanoramaState, modifier: Modifier, bottomSpace: Dp, o
     val words = query.trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
     fun matches(vararg fields: String?) = words.all { word -> fields.any { it?.lowercase()?.contains(word) == true } }
     fun installedFor(region: CatalogRegion) = state.packs.lastOrNull { it.id == region.id && it.version == region.version }
-    // The same choices as each card's drop-down, for the system menu that takes its place on iOS.
-    fun packMenu(pack: RegionPack, extend: Boolean) = listOfNotNull(
-        if (extend) NativeMenuItem(strings(Str.extend_view), "mountain.2", enabled = state.importing == null) { onExtend(pack) } else null,
-        NativeMenuItem(strings(Str.map_credits), "info.circle") { onAttribution(pack) },
-        NativeMenuItem(strings(Str.delete_2), "trash", enabled = state.importing == null, destructive = true) { onDelete(pack) })
     // Only small areas are offered; state-wide packs remain listed only if already installed.
     val catalog = state.catalog.filter { (it.offered || installedFor(it) != null) && matches(it.name, it.country, it.description) }
     val here = state.gpsFix?.point
@@ -1237,14 +946,7 @@ private fun Regions(state: PanoramaState, modifier: Modifier, bottomSpace: Dp, o
     Column(modifier, verticalArrangement = Arrangement.spacedBy(TrailSpace.sm)) {
         // Search first; the two ways to get more coverage sit beside it as compact buttons.
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(TrailSpace.sm)) {
-            OutlinedTextField(query, { query = it }, Modifier.weight(1f), singleLine = true, shape = CircleShape,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { keyboard?.hide(); focus.clearFocus() }),
-                placeholder = { Text(strings(Str.search_keywords), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                leadingIcon = { Icon(painterResource(Res.drawable.ic_search), null) },
-                trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(painterResource(Res.drawable.ic_close), contentDescription = strings(Str.clear_search)) } },
-                colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = MaterialTheme.colorScheme.surface, unfocusedContainerColor = MaterialTheme.colorScheme.surface,
-                    unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant))
+            ListSearchField(query, { query = it }, strings(Str.search_keywords), Modifier.weight(1f)) { keyboard?.hide(); focus.clearFocus() }
             FilledTonalIconButton(enabled = state.importing == null, onClick = onFindArea, modifier = Modifier.size(TrailSize.touchTarget)) {
                 Icon(painterResource(Res.drawable.ic_add), contentDescription = strings(Str.download_an_area))
             }
@@ -1252,7 +954,7 @@ private fun Regions(state: PanoramaState, modifier: Modifier, bottomSpace: Dp, o
                 Icon(painterResource(Res.drawable.ic_map), contentDescription = strings(Str.coverage_map))
             }
         }
-        LazyColumn(Modifier.weight(1f), state = listState, verticalArrangement = Arrangement.spacedBy(TrailSpace.sm), contentPadding = PaddingValues(bottom = maxOf(bottomSpace, keyboardSpace) + TrailSpace.sm)) {
+        LazyColumn(Modifier.weight(1f), state = listState, verticalArrangement = Arrangement.spacedBy(RegionCardGap), contentPadding = PaddingValues(bottom = maxOf(bottomSpace, keyboardSpace) + TrailSpace.sm)) {
             if (catalog.isEmpty() && legacy.isEmpty()) item { EmptyState(strings(Str.no_hiking_areas_match , query)) }
             val nearbyUnavailable = here != null && words.isEmpty() && nearby == null && !covered && !flat && state.packs.none { it.id.startsWith("nearby-") }
             if (nearby != null || nearbyUnavailable) item { SectionLabel(strings(Str.near_you)) }
@@ -1260,7 +962,7 @@ private fun Regions(state: PanoramaState, modifier: Modifier, bottomSpace: Dp, o
                 item(key = "nearby") {
                     val downloading = state.downloadingRegionId == plan.id
                     val saved = state.isPaused(plan)
-                    RegionCard(plan.name, listOf(strings(Str.nearby_area_subtitle), storageSize(plan.downloadBytes, strings)).joinToString(" · "),
+                    RegionCard(0, 1, plan.name, listOf(strings(Str.nearby_area_subtitle), storageSize(plan.downloadBytes, strings)).joinToString(" · "),
                         if (downloading) strings(Str.downloading) else if (saved) strings(Str.paused) else strings(Str.you_are_here), MaterialTheme.colorScheme.primary, highlighted = true) {
                         when {
                             downloading -> CircularProgressIndicator(Modifier.padding(TrailSpace.md).size(TrailSize.icon), strokeWidth = TrailStroke.progress)
@@ -1276,51 +978,51 @@ private fun Regions(state: PanoramaState, modifier: Modifier, bottomSpace: Dp, o
                     modifier = Modifier.padding(horizontal = TrailSpace.xs))
             }
             if (onDevice.isNotEmpty() || legacy.isNotEmpty() || far.isNotEmpty()) item { SectionLabel(strings(Str.downloaded)) }
-            items(onDevice, key = { it.id }) { region ->
+            val downloaded = onDevice.size + legacy.size + far.size
+            itemsIndexed(onDevice, key = { _, it -> it.id }) { index, region ->
                 val installed = installedFor(region)!!
                 val active = installed.key == state.activePack?.key
-                RegionCard(region.name, strings(Str.area_country_and_range, region.country, roundedDistance(region.radiusKm * 1000.0, state, strings)), if (active) strings(Str.in_use) else null,
-                    MaterialTheme.colorScheme.primary, highlighted = active, systemMenu = packMenu(installed, !simple),
-                    menu = { close ->
-                        if (!simple) DropdownMenuItem(text = { Text(strings(Str.extend_view)) }, leadingIcon = { Icon(painterResource(Res.drawable.ic_landscape), null) }, enabled = state.importing == null, onClick = { close(); onExtend(installed) })
-                        DropdownMenuItem(text = { Text(strings(Str.map_credits)) }, leadingIcon = { Icon(painterResource(Res.drawable.ic_info), null) }, onClick = { close(); onAttribution(installed) })
-                        DropdownMenuItem(text = { Text(strings(Str.delete_2)) }, leadingIcon = { Icon(painterResource(Res.drawable.ic_delete), null) }, enabled = state.importing == null, onClick = { close(); onDelete(installed) })
-                    }) {
+                RegionCard(index, downloaded, region.name, strings(Str.area_country_and_range, region.country, roundedDistance(region.radiusKm * 1000.0, state, strings)), if (active) strings(Str.in_use) else null,
+                    MaterialTheme.colorScheme.primary, highlighted = active,
+                    menu = listOfNotNull(
+                        RowAction(strings(Str.extend_view), Res.drawable.ic_landscape, state.importing == null) { onExtend(installed) }.takeIf { !simple },
+                        RowAction(strings(Str.map_credits), Res.drawable.ic_info, true) { onAttribution(installed) },
+                        RowAction(strings(Str.delete_2), Res.drawable.ic_delete, state.importing == null, danger = true) { onDelete(installed) },
+                    )) {
                     if (active) FilledTonalButton(onClick = { onSelect(installed) }, contentPadding = PaddingValues(horizontal = TrailSpace.lg)) { Text(strings(Str.open)) }
                     else OutlinedButton(onClick = { onSelect(installed) }, contentPadding = PaddingValues(horizontal = TrailSpace.lg)) { Text(strings(Str.use)) }
                 }
             }
-            items(legacy, key = { it.key }) { pack ->
+            itemsIndexed(legacy, key = { _, it -> it.key }) { index, pack ->
                 val active = pack.key == state.activePack?.key
-                RegionCard(pack.name, strings(Str.peaks_up_to, roundedDistance(pack.radiusM, state, strings)), if (active) strings(Str.in_use) else null, MaterialTheme.colorScheme.primary, highlighted = active, systemMenu = packMenu(pack, !simple),
-                    menu = { close ->
-                        if (!simple) DropdownMenuItem(text = { Text(strings(Str.extend_view)) }, leadingIcon = { Icon(painterResource(Res.drawable.ic_landscape), null) }, enabled = state.importing == null, onClick = { close(); onExtend(pack) })
-                        DropdownMenuItem(text = { Text(strings(Str.map_credits)) }, leadingIcon = { Icon(painterResource(Res.drawable.ic_info), null) }, onClick = { close(); onAttribution(pack) })
-                        DropdownMenuItem(text = { Text(strings(Str.delete_2)) }, leadingIcon = { Icon(painterResource(Res.drawable.ic_delete), null) }, enabled = state.importing == null, onClick = { close(); onDelete(pack) })
-                    }) {
+                RegionCard(onDevice.size + index, downloaded, pack.name, strings(Str.peaks_up_to, roundedDistance(pack.radiusM, state, strings)), if (active) strings(Str.in_use) else null, MaterialTheme.colorScheme.primary, highlighted = active,
+                    menu = listOfNotNull(
+                        RowAction(strings(Str.extend_view), Res.drawable.ic_landscape, state.importing == null) { onExtend(pack) }.takeIf { !simple },
+                        RowAction(strings(Str.map_credits), Res.drawable.ic_info, true) { onAttribution(pack) },
+                        RowAction(strings(Str.delete_2), Res.drawable.ic_delete, state.importing == null, danger = true) { onDelete(pack) },
+                    )) {
                     if (active) FilledTonalButton(onClick = { onSelect(pack) }, contentPadding = PaddingValues(horizontal = TrailSpace.lg)) { Text(strings(Str.open)) }
                     else OutlinedButton(onClick = { onSelect(pack) }, contentPadding = PaddingValues(horizontal = TrailSpace.lg)) { Text(strings(Str.use)) }
                 }
             }
-            items(far, key = { it.key }) { pack ->
-                RegionCard(strings(Str.far_view_name, pack.name), listOf(strings(Str.far_view_subtitle, pack.name), storageSize(pack.terrainBytes, strings)).joinToString(" · "), null, MaterialTheme.colorScheme.primary, systemMenu = packMenu(pack, false),
-                    menu = { close ->
-                        DropdownMenuItem(text = { Text(strings(Str.map_credits)) }, leadingIcon = { Icon(painterResource(Res.drawable.ic_info), null) }, onClick = { close(); onAttribution(pack) })
-                        DropdownMenuItem(text = { Text(strings(Str.delete_2)) }, leadingIcon = { Icon(painterResource(Res.drawable.ic_delete), null) }, enabled = state.importing == null, onClick = { close(); onDelete(pack) })
-                    }) { Icon(painterResource(Res.drawable.ic_landscape), null, tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+            itemsIndexed(far, key = { _, it -> it.key }) { index, pack ->
+                RegionCard(onDevice.size + legacy.size + index, downloaded, strings(Str.far_view_name, pack.name), listOf(strings(Str.far_view_subtitle, pack.name), storageSize(pack.terrainBytes, strings)).joinToString(" · "), null, MaterialTheme.colorScheme.primary,
+                    menu = listOfNotNull(
+                        RowAction(strings(Str.map_credits), Res.drawable.ic_info, true) { onAttribution(pack) },
+                        RowAction(strings(Str.delete_2), Res.drawable.ic_delete, state.importing == null, danger = true) { onDelete(pack) },
+                    )) { Icon(painterResource(Res.drawable.ic_landscape), null, tint = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
             if (available.isNotEmpty()) item { SectionLabel(if (words.isNotEmpty()) strings(Str.results)
                 else if (distances.isNotEmpty()) strings.quantity(Plurals.explore_area_count, available.size, available.size) + " · " + strings(Str.closest_first)
                 else strings.quantity(Plurals.explore_area_count, available.size, available.size)) }
-            items(available, key = { it.id }) { region ->
+            itemsIndexed(available, key = { _, it -> it.id }) { index, region ->
                 val saved = state.isPaused(region)
                 val downloading = state.downloadingRegionId == region.id
                 // Two lines: name, then distance · country · download size. The description is still searched.
                 val away = distances[region.id]?.takeUnless { it < 1.0 && region.trek != null }?.let { if (it < 1.0) strings(Str.you_are_here) else strings(Str.distance_away, roundedDistance(it, state, strings)) }
-                RegionCard(region.name, listOfNotNull(away, if (region.trek != null) trekSubtitle(region, strings) else listOf(region.country, storageSize(region.downloadBytes, strings)).joinToString(" · ")).joinToString(" · "),
+                RegionCard(index, available.size, region.name, listOfNotNull(away, if (region.trek != null) trekSubtitle(region, strings) else listOf(region.country, storageSize(region.downloadBytes, strings)).joinToString(" · ")).joinToString(" · "),
                     if (downloading) strings(Str.downloading) else if (saved) strings(Str.paused) else null, MaterialTheme.colorScheme.tertiary,
-                    menu = if (saved && !downloading) { close -> DropdownMenuItem(text = { Text(strings(Str.discard_download)) }, leadingIcon = { Icon(painterResource(Res.drawable.ic_delete), null) },
-                        enabled = state.importing == null, onClick = { close(); onDiscard(region) }) } else null) {
+                    menu = listOfNotNull(RowAction(strings(Str.discard_download), Res.drawable.ic_delete, state.importing == null, danger = true) { onDiscard(region) }.takeIf { saved && !downloading })) {
                     when {
                         downloading -> CircularProgressIndicator(Modifier.padding(TrailSpace.md).size(TrailSize.icon), strokeWidth = TrailStroke.progress)
                         saved -> FilledTonalButton(enabled = state.importing == null, onClick = { onDownload(region) }, contentPadding = PaddingValues(horizontal = TrailSpace.lg)) { Text(strings(Str.resume)) }
@@ -1352,8 +1054,7 @@ private fun Regions(state: PanoramaState, modifier: Modifier, bottomSpace: Dp, o
 @Composable
 private fun CoverageMapScreen(state: PanoramaState, model: PanoramaViewModel, onDelete: (RegionPack) -> Unit, onClose: () -> Unit) {
     val strings = rememberTrailStrings()
-    NativeCover(whole = true)
-    Dialog(onDismissRequest = onClose, properties = fullScreenDialogProperties()) {
+    FullScreenPage(onClose) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             TrailSystemBars(MaterialTheme.colorScheme.background.luminance() > .5f)
             Column(Modifier.fillMaxSize().systemBarsPadding()) {
@@ -1372,34 +1073,6 @@ private fun CoverageMapScreen(state: PanoramaState, model: PanoramaViewModel, on
     }
 }
 
-/** Two lines: the name (with a status pill such as In use beside it) and one short [subtitle]. */
-@Composable
-private fun RegionCard(name: String, subtitle: String?, status: String?, statusTone: Color, highlighted: Boolean = false, systemMenu: List<NativeMenuItem> = emptyList(),
-                       menu: (@Composable ColumnScope.(close: () -> Unit) -> Unit)? = null, action: @Composable () -> Unit) {
-    val strings = rememberTrailStrings()
-    Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surface,
-        border = androidx.compose.foundation.BorderStroke(if (highlighted) TrailStroke.selected else TrailStroke.thin, if (highlighted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant)) {
-        Row(Modifier.padding(start = TrailSpace.lg, end = if (menu != null) TrailSpace.xs else TrailSpace.md, top = TrailSpace.md, bottom = TrailSpace.md), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(TrailSpace.xxs)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(TrailSpace.sm)) {
-                    Text(name, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    status?.let { StatusPill(it, statusTone) }
-                }
-                subtitle?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis) }
-            }
-            Spacer(Modifier.width(TrailSpace.md))
-            action()
-            menu?.takeUnless { NativeMenuButton(strings(Str.more_options_for, name), systemMenu) }?.let { items ->
-                var open by remember { mutableStateOf(false) }
-                Box {
-                    IconButton(onClick = { open = true }) { Icon(painterResource(Res.drawable.ic_more_vert), contentDescription = strings(Str.more_options_for , name), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
-                    DropdownMenu(open, { open = false }, shape = MaterialTheme.shapes.medium, containerColor = MaterialTheme.colorScheme.surface) { items { open = false } }
-                }
-            }
-        }
-    }
-}
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SettingsDialog(state: PanoramaState, model: PanoramaViewModel, onTutorial: () -> Unit, onDismiss: () -> Unit) {
@@ -1407,104 +1080,68 @@ private fun SettingsDialog(state: PanoramaState, model: PanoramaViewModel, onTut
     if (NativeSettings(state, model, recommended = null, onClose = onDismiss, onTutorial = onTutorial)) return
     var phoneHeight by remember { mutableFloatStateOf(state.preferences.phoneHeightM.toFloat()) }
     val prefs = state.preferences
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = MaterialTheme.colorScheme.background) {
-        TrailSystemBars(MaterialTheme.colorScheme.background.luminance() > .5f)
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = TrailSpace.sheet).padding(bottom = TrailSpace.xl), verticalArrangement = Arrangement.spacedBy(TrailSpace.sm)) {
-            Text(strings(Str.settings), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = TrailSpace.xs).semantics { heading() })
-            val simple = prefs.simpleMode
-            SettingsGroup { ModeChoice(simple) { model.updatePreferences(prefs.copy(simpleMode = it)) } }
-            SettingsGroup { OnlineChoice(state, { if (it) model.goOnline() else model.goOffline() }) { model.updatePreferences(prefs.copy(onlineRangeKm = it)) } }
-            SectionLabel(strings(Str.display))
+    SettingsPage(strings(Str.settings), onDismiss) {
+        val simple = prefs.simpleMode
+        SettingsGroup { ModeChoice(simple) { model.updatePreferences(prefs.copy(simpleMode = it)) } }
+        SettingsGroup { OnlineChoice(state, { if (it) model.goOnline() else model.goOffline() }) { model.updatePreferences(prefs.copy(onlineRangeKm = it)) } }
+        SectionLabel(strings(Str.display))
+        SettingsGroup {
+            ChoiceRow(strings(Str.appearance), ThemeMode.entries.map { it to strings(when (it) { ThemeMode.SYSTEM -> Str.theme_system; ThemeMode.LIGHT -> Str.theme_light; ThemeMode.DARK -> Str.theme_dark }) },
+                prefs.themeMode) { model.updatePreferences(prefs.copy(themeMode = it)) }
+            RowDivider(Modifier.padding(horizontal = TrailSpace.lg))
+            SettingSwitch(strings(Str.feet_and_miles), null, prefs.useFeet) { model.updatePreferences(prefs.copy(useFeet = it)) }
+            RowDivider(Modifier.padding(horizontal = TrailSpace.lg))
+            SettingSwitch(strings(Str.true_heights), null, prefs.trueScale) { model.updatePreferences(prefs.copy(trueScale = it)) }
+        }
+        SectionLabel(strings(Str.help))
+        SettingsGroup {
+            LinkRow(strings(Str.tutorial), onTutorial)
+        }
+        if (!simple) {
+            SectionLabel(strings(Str.demo))
             SettingsGroup {
-                ChoiceRow(strings(Str.appearance), ThemeMode.entries.map { it to strings(when (it) { ThemeMode.SYSTEM -> Str.theme_system; ThemeMode.LIGHT -> Str.theme_light; ThemeMode.DARK -> Str.theme_dark }) },
-                    prefs.themeMode) { model.updatePreferences(prefs.copy(themeMode = it)) }
-                HorizontalDivider(Modifier.padding(horizontal = TrailSpace.lg), color = MaterialTheme.colorScheme.outlineVariant)
-                SettingSwitch(strings(Str.feet_and_miles), null, prefs.useFeet) { model.updatePreferences(prefs.copy(useFeet = it)) }
-                HorizontalDivider(Modifier.padding(horizontal = TrailSpace.lg), color = MaterialTheme.colorScheme.outlineVariant)
-                SettingSwitch(strings(Str.true_heights), null, prefs.trueScale) { model.updatePreferences(prefs.copy(trueScale = it)) }
+                SettingSwitch(strings(Str.demo_mode), null, prefs.demoMode) { model.updatePreferences(prefs.copy(demoMode = it)) }
             }
-            SectionLabel(strings(Str.help))
+        }
+        SectionLabel(strings(Str.privacy))
+        SettingsGroup {
+            SettingSwitch(strings(Str.send_crash_reports_and_usage), strings(Str.helps_fix_problems_your_location_is_never_sent), prefs.shareDiagnostics) { model.updatePreferences(prefs.copy(shareDiagnostics = it)) }
+        }
+        // Rarely needed: folded away so it doesn't sit beside everyday settings, and left out of Simple mode.
+        var advanced by rememberSaveable { mutableStateOf(false) }
+        if (!simple) Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).clickable { advanced = !advanced }.padding(top = TrailSpace.sm),
+            verticalAlignment = Alignment.CenterVertically) {
+            SectionLabel(strings(Str.simple_more), Modifier.weight(1f))
+            Icon(painterResource(if (advanced) Res.drawable.ic_expand_less else Res.drawable.ic_expand_more),
+                contentDescription = strings(if (advanced) Str.hide_details else Str.show_details), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        AnimatedVisibility(advanced && !simple) {
             SettingsGroup {
-                Row(Modifier.fillMaxWidth().clickable(onClick = onTutorial).padding(horizontal = TrailSpace.lg, vertical = TrailSpace.md), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(strings(Str.tutorial), style = MaterialTheme.typography.bodyLarge)
-                        Text(strings(Str.tutorial_settings_detail), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Icon(painterResource(Res.drawable.ic_chevron_right), null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-            if (!simple) {
-                SectionLabel(strings(Str.demo))
-                SettingsGroup {
-                    SettingSwitch(strings(Str.demo_mode), strings(Str.adds_a_made_up_landscape_so_you_can_try_peakbud_without_downloading), prefs.demoMode) { model.updatePreferences(prefs.copy(demoMode = it)) }
-                }
-            }
-            SectionLabel(strings(Str.privacy))
-            SettingsGroup {
-                SettingSwitch(strings(Str.send_crash_reports_and_usage), strings(Str.helps_fix_problems_your_location_is_never_sent), prefs.shareDiagnostics) { model.updatePreferences(prefs.copy(shareDiagnostics = it)) }
-            }
-            // Rarely needed: folded away so it doesn't sit beside everyday settings, and left out of Simple mode.
-            var advanced by rememberSaveable { mutableStateOf(false) }
-            if (!simple) Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).clickable { advanced = !advanced }.padding(top = TrailSpace.sm),
-                verticalAlignment = Alignment.CenterVertically) {
-                SectionLabel(strings(Str.simple_more), Modifier.weight(1f))
-                Icon(painterResource(if (advanced) Res.drawable.ic_expand_less else Res.drawable.ic_expand_more),
-                    contentDescription = strings(if (advanced) Str.hide_details else Str.show_details), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            AnimatedVisibility(advanced && !simple) {
-                SettingsGroup {
-                    SettingSwitch(strings(Str.show_maybe_visible_peaks), strings(Str.include_peaks_that_terrain_might_hide), prefs.showUncertain) { model.updatePreferences(prefs.copy(showUncertain = it)) }
-                    HorizontalDivider(Modifier.padding(horizontal = TrailSpace.lg), color = MaterialTheme.colorScheme.outlineVariant)
-                    SettingSwitch(strings(Str.follow_phone_tilt), strings(Str.follow_phone_tilt_detail), prefs.followTilt) { model.updatePreferences(prefs.copy(followTilt = it)) }
-                    HorizontalDivider(Modifier.padding(horizontal = TrailSpace.lg), color = MaterialTheme.colorScheme.outlineVariant)
+                SettingSwitch(strings(Str.show_maybe_visible_peaks), null, prefs.showUncertain) { model.updatePreferences(prefs.copy(showUncertain = it)) }
+                RowDivider(Modifier.padding(horizontal = TrailSpace.lg))
+                SettingSwitch(strings(Str.follow_phone_tilt), null, prefs.followTilt) { model.updatePreferences(prefs.copy(followTilt = it)) }
+                RowDivider(Modifier.padding(horizontal = TrailSpace.lg))
+                GroupCell {
                     SettingSlider(strings(Str.phone_height), strings(Str.phone_height_value, phoneHeight), phoneHeight, .5f..3f, { phoneHeight = it }) {
                         model.updatePreferences(prefs.copy(phoneHeightM = phoneHeight.toDouble()))
                     }
-                    Text(strings(Str.standing_height_detail), Modifier.padding(start = TrailSpace.lg, end = TrailSpace.lg, bottom = TrailSpace.lg),
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            SectionLabel(strings(Str.about), Modifier.padding(top = TrailSpace.sm))
-            SettingsGroup {
-                val platform = LocalPlatformServices.current
-                val email = strings(Str.support_email)
-                Column(Modifier.padding(horizontal = TrailSpace.lg, vertical = TrailSpace.lg)) {
-                    Text(strings(Str.developed_by), style = MaterialTheme.typography.bodyLarge)
-                    val version = platform.appVersion
-                    version?.let { Text(strings(Str.app_version, it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                }
-                HorizontalDivider(Modifier.padding(horizontal = TrailSpace.lg), color = MaterialTheme.colorScheme.outlineVariant)
-                Row(Modifier.fillMaxWidth().clickable {
-                    platform.openEmail(email, strings(Str.support_subject))
-                }.padding(horizontal = TrailSpace.lg, vertical = TrailSpace.md), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(strings(Str.report_an_issue), style = MaterialTheme.typography.bodyLarge)
-                        Text(strings(Str.report_an_issue_detail, email), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Icon(painterResource(Res.drawable.ic_chevron_right), null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-            Text(strings(Str.peak_visibility_is_worked_out_from_maps_clouds_trees_location_errors_and_nea),
-                Modifier.padding(start = TrailSpace.xs, top = TrailSpace.sm), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-    }
-}
-
-@Composable
-private fun SettingsGroup(content: @Composable ColumnScope.() -> Unit) {
-    Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surface) { Column(content = content) }
-}
-
-@Composable
-private fun SettingSwitch(title: String, detail: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().toggleable(checked, role = Role.Switch, onValueChange = onChange).padding(horizontal = TrailSpace.lg, vertical = TrailSpace.lg), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
-            detail?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        SectionLabel(strings(Str.about), Modifier.padding(top = TrailSpace.sm))
+        SettingsGroup {
+            val platform = LocalPlatformServices.current
+            val email = strings(Str.support_email)
+            GroupCell { Column(Modifier.padding(horizontal = TrailSpace.lg, vertical = TrailSpace.lg)) {
+                Text(strings(Str.developed_by), style = MaterialTheme.typography.bodyLarge)
+                val version = platform.appVersion
+                version?.let { Text(strings(Str.app_version, it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            } }
+            RowDivider(Modifier.padding(horizontal = TrailSpace.lg))
+            LinkRow(strings(Str.report_an_issue)) { platform.openEmail(email, strings(Str.support_subject)) }
         }
-        Spacer(Modifier.width(TrailSpace.md))
-        Switch(checked, null)
+        Text(strings(Str.peak_visibility_is_worked_out_from_maps_clouds_trees_location_errors_and_nea),
+            Modifier.padding(start = TrailSpace.xs, top = TrailSpace.sm), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -1515,7 +1152,7 @@ private fun SettingSlider(title: String, value: String, current: Float, range: C
             Text(title, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
             Text(value, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
         }
-        TrailSlider(current, onChange, range, onValueChangeFinished = onDone)
+        ValueSlider(current, onChange, range, Modifier.semantics { contentDescription = title; stateDescription = value }, onDone)
     }
 }
 

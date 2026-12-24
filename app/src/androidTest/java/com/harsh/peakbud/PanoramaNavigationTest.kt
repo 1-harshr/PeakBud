@@ -6,6 +6,7 @@ import com.harsh.peakbud.platform.AppGraph
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.test.espresso.Espresso
@@ -44,16 +45,17 @@ class PanoramaNavigationTest {
         val skip = Str.tutorial_skip.value
         if (compose.onAllNodes(androidx.compose.ui.test.hasText(skip)).fetchSemanticsNodes().isNotEmpty()) compose.onNodeWithText(skip).performClick()
     }
-    private fun tab(id: StringRes) { compose.onNodeWithContentDescription(id.value).performClick() }
+    private fun tab(id: StringRes) { compose.tab(id.value).performClick() }
 
     /** Search is in Home's header. */
     private fun chooseSpot() { compose.onNodeWithContentDescription(Str.online_search_label.value).performClick() }
 
     @Test fun homeIsDefaultAndCameraRemainsAvailable() {
-        compose.onNodeWithContentDescription(Str.home.value).assertIsDisplayed()
+        compose.tab(Str.home.value).assertIsDisplayed()
         // Already following your location: the way back to it shows only after choosing another spot.
         compose.onNodeWithContentDescription(Str.use_my_location_chip.value).assertDoesNotExist()
-        compose.onNodeWithContentDescription(Str.enter_full_screen.value).assertIsDisplayed()
+        // Offered once there is a view to fill the screen with.
+        compose.waitUntil(15_000) { compose.onAllNodes(hasContentDescription(Str.enter_full_screen.value)).fetchSemanticsNodes().isNotEmpty() }
         tab(Str.camera)
         compose.onNodeWithContentDescription(Str.camera_take_photo_mode.value).assertIsDisplayed()
         tab(Str.home)

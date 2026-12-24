@@ -1,22 +1,15 @@
 package com.harsh.peakbud.ui.simple
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.harsh.peakbud.ui.system.NativeAreas
@@ -29,22 +22,20 @@ import com.harsh.peakbud.data.regions.Vicinity
 import com.harsh.peakbud.data.settings.HeightFilter
 import com.harsh.peakbud.data.settings.ThemeMode
 import com.harsh.peakbud.feature.map.downloadText
-import com.harsh.peakbud.feature.panorama.ChoiceRow
 import com.harsh.peakbud.feature.panorama.ModeChoice
 import com.harsh.peakbud.feature.panorama.OnlineChoice
 import com.harsh.peakbud.feature.panorama.PanoramaState
 import com.harsh.peakbud.feature.panorama.PanoramaViewModel
-import com.harsh.peakbud.feature.panorama.roundedDistance
 import com.harsh.peakbud.feature.panorama.storageSize
 import com.harsh.peakbud.feature.panorama.TrekDialog
 import com.harsh.peakbud.feature.panorama.trekSubtitle
 import com.harsh.peakbud.platform.NativeConfirm
 import com.harsh.peakbud.resources.*
+import com.harsh.peakbud.ui.platform.*
 import com.harsh.peakbud.ui.simple.theme.SimpleSize
 import com.harsh.peakbud.ui.simple.theme.SimpleSpace
 import com.harsh.peakbud.ui.text.Str
 import com.harsh.peakbud.ui.text.rememberTrailStrings
-import org.jetbrains.compose.resources.painterResource
 import kotlinx.coroutines.launch
 
 /**
@@ -73,63 +64,53 @@ internal fun SimpleSettings(state: PanoramaState, model: PanoramaViewModel, onBa
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = SimpleSpace.screen).padding(bottom = SimpleSpace.section),
             verticalArrangement = Arrangement.spacedBy(SimpleSpace.sm)) {
             Spacer(Modifier.height(SimpleSpace.xs))
-            Group { ModeChoice(simple = true) { model.updatePreferences(prefs.copy(simpleMode = it)) } }
+            SettingsGroup { ModeChoice(simple = true) { model.updatePreferences(prefs.copy(simpleMode = it)) } }
             // Then what changes the view.
-            Group {
+            SettingsGroup {
                 // Which peaks the view labels, by height relative to where you stand.
                 ChoiceRow(strings(Str.simple_peaks_to_show), HeightFilter.entries.map { it to filterLabel(it, prefs.useFeet, strings) }, prefs.heightFilter) {
                     model.updatePreferences(prefs.copy(heightFilter = it)) }
-                Divider()
+                RowDivider(Modifier.padding(start = SimpleSpace.lg))
                 OnlineChoice(state, { if (it) model.goOnline() else model.goOffline() }) { model.updatePreferences(prefs.copy(onlineRangeKm = it)) }
             }
 
             // Also while online: areas are what to take where there is no signal.
             SectionTitle(strings(Str.simple_hiking_areas))
-            Group {
-                if (state.importing != null) { ImportRow(state, model::cancelImport); Divider() }
+            SettingsGroup {
+                if (state.importing != null) { GroupCell { ImportRow(state, model::cancelImport) }; RowDivider(Modifier.padding(start = SimpleSpace.lg)) }
                 recommendationView(state, strings)?.takeUnless { it.flat }?.let {
-                    RecommendedAreaRow(it, state, model, Modifier.padding(horizontal = SimpleSpace.lg, vertical = SimpleSpace.md))
-                    Divider()
+                    GroupCell { RecommendedAreaRow(it, state, model, Modifier.padding(horizontal = SimpleSpace.lg, vertical = SimpleSpace.md)) }
+                    RowDivider(Modifier.padding(start = SimpleSpace.lg))
                 }
                 state.packs.filter { it.kind == PackKind.AREA }.forEach { pack ->
                     val active = pack.key == state.activePack?.key
-                    Row(Modifier.fillMaxWidth().clickable { model.selectRegion(pack); onBack() }.padding(start = SimpleSpace.lg, end = SimpleSpace.xs, top = SimpleSpace.sm, bottom = SimpleSpace.sm),
-                        verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(pack.name, style = MaterialTheme.typography.bodyLarge, fontWeight = if (active) FontWeight.SemiBold else null, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(strings(if (active) Str.in_use else Str.simple_tap_to_use), style = MaterialTheme.typography.bodyMedium,
-                                color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        IconButton(enabled = state.importing == null, onClick = { delete = pack }) {
-                            Icon(painterResource(Res.drawable.ic_delete), contentDescription = strings(Str.delete, pack.name), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                    Divider()
+                    PackRow(pack.name, active, strings(Str.delete, pack.name), deletable = state.importing == null, onDelete = { delete = pack }) { model.selectRegion(pack); onBack() }
+                    RowDivider(Modifier.padding(start = SimpleSpace.lg))
                 }
                 LinkRow(strings(Str.simple_browse_areas), onClick = onAreas)
             }
 
             SectionTitle(strings(Str.simple_display))
-            Group {
+            SettingsGroup {
                 ChoiceRow(strings(Str.appearance), ThemeMode.entries.map { it to strings(when (it) { ThemeMode.SYSTEM -> Str.theme_system; ThemeMode.LIGHT -> Str.theme_light; ThemeMode.DARK -> Str.theme_dark }) },
                     prefs.themeMode) { model.updatePreferences(prefs.copy(themeMode = it)) }
-                Divider()
+                RowDivider(Modifier.padding(start = SimpleSpace.lg))
                 SwitchRow(strings(Str.feet_and_miles), null, prefs.useFeet) { model.updatePreferences(prefs.copy(useFeet = it)) }
-                Divider()
+                RowDivider(Modifier.padding(start = SimpleSpace.lg))
                 SwitchRow(strings(Str.true_heights), null, prefs.trueScale) { model.updatePreferences(prefs.copy(trueScale = it)) }
             }
 
             SectionTitle(strings(Str.simple_help_privacy))
-            Group {
+            SettingsGroup {
                 LinkRow(strings(Str.tutorial), onClick = onTutorial)
-                Divider()
+                RowDivider(Modifier.padding(start = SimpleSpace.lg))
                 SwitchRow(strings(Str.send_crash_reports_and_usage), strings(Str.helps_fix_problems_your_location_is_never_sent), prefs.shareDiagnostics) {
                     model.updatePreferences(prefs.copy(shareDiagnostics = it))
                 }
             }
 
             Spacer(Modifier.height(SimpleSpace.sm))
-            Group {
+            SettingsGroup {
                 // Licences ask for credit; it lives here, never on the main view.
                 LinkRow(strings(Str.map_credits), onClick = showCredits)
             }
@@ -166,24 +147,14 @@ internal fun SimpleAreas(state: PanoramaState, model: PanoramaViewModel, onBack:
     var trekDialog by remember { mutableStateOf<CatalogRegion?>(null) }
     if (!NativeAreas(state, regions, { installed(state, it) }, query, { query = it }, onBack, onUse = { model.selectRegion(it); onUsed() },
             onDownload = { if (it.trek != null && !state.isPaused(it)) trekDialog = it else model.downloadRegion(it) }, onCancel = model::cancelImport)) PageScaffold(strings(Str.simple_browse_areas), onBack) {
-        OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(horizontal = SimpleSpace.screen), singleLine = true, shape = CircleShape,
-            placeholder = { Text(strings(Str.search_keywords)) }, leadingIcon = { Icon(painterResource(Res.drawable.ic_search), null) },
-            trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(painterResource(Res.drawable.ic_close), contentDescription = strings(Str.clear_search)) } },
-            colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = MaterialTheme.colorScheme.surface, unfocusedContainerColor = MaterialTheme.colorScheme.surface,
-                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant))
-        if (state.importing != null) Box(Modifier.padding(SimpleSpace.screen)) { Group { ImportRow(state, model::cancelImport) } }
+        ListSearchField(query, { query = it }, strings(Str.search_keywords), Modifier.fillMaxWidth().padding(horizontal = SimpleSpace.screen))
+        if (state.importing != null) Box(Modifier.padding(SimpleSpace.screen)) { SettingsGroup { GroupCell { ImportRow(state, model::cancelImport) } } }
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(SimpleSpace.screen)) {
             if (regions.isEmpty()) item { Text(strings(Str.no_hiking_areas_match, query), color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            items(regions, key = { it.id }) { region ->
+            itemsIndexed(regions, key = { _, it -> it.id }) { index, region ->
                 val pack = installed(state, region)
                 val downloading = state.downloadingRegionId == region.id
-                Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(vertical = SimpleSpace.sm), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(region.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(if (region.trek != null) trekSubtitle(region, strings) else listOf(region.country, storageSize(region.downloadBytes, strings)).joinToString(" · "), style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                    Spacer(Modifier.width(SimpleSpace.md))
+                AreaRow(index, regions.size, region.name, if (region.trek != null) trekSubtitle(region, strings) else listOf(region.country, storageSize(region.downloadBytes, strings)).joinToString(" · ")) {
                     when {
                         downloading -> CircularProgressIndicator(Modifier.size(SimpleSize.icon), strokeWidth = 2.dp)
                         pack != null -> FilledTonalButton(onClick = { model.selectRegion(pack); onUsed() }) { Text(strings(if (pack.key == state.activePack?.key) Str.in_use else Str.use)) }
@@ -207,44 +178,5 @@ private fun ImportRow(state: PanoramaState, onCancel: () -> Unit) {
             TextButton(enabled = !state.cancelling, onClick = onCancel) { Text(strings(Str.cancel)) }
         }
         com.harsh.peakbud.ui.DownloadLine(state, Modifier.padding(end = SimpleSpace.md))
-    }
-}
-
-@Composable
-private fun SectionTitle(text: String) {
-    Text(text, Modifier.padding(start = SimpleSpace.xs, top = SimpleSpace.lg, bottom = SimpleSpace.xs).semantics { heading() }, style = MaterialTheme.typography.titleMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant)
-}
-
-@Composable
-private fun Group(content: @Composable ColumnScope.() -> Unit) {
-    Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surface) { Column(content = content) }
-}
-
-@Composable
-private fun Divider() = HorizontalDivider(Modifier.padding(start = SimpleSpace.lg), thickness = SimpleSize.divider, color = MaterialTheme.colorScheme.outlineVariant)
-
-@Composable
-private fun LinkRow(title: String, detail: String? = null, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 56.dp).padding(horizontal = SimpleSpace.lg, vertical = SimpleSpace.md),
-        verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
-            detail?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-        }
-        Icon(painterResource(Res.drawable.ic_chevron_right), null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-}
-
-@Composable
-private fun SwitchRow(title: String, detail: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().toggleable(checked, role = Role.Switch, onValueChange = onChange).heightIn(min = 56.dp).padding(horizontal = SimpleSpace.lg, vertical = SimpleSpace.md),
-        verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
-            detail?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-        }
-        Spacer(Modifier.width(SimpleSpace.md))
-        Switch(checked, null)
     }
 }

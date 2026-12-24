@@ -23,6 +23,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Before
 import org.junit.Test
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
 import org.junit.rules.ExternalResource
 
 /** Preserve real downloaded regions/settings; screenshots are kept in the app cache for visual review. */
@@ -37,7 +39,7 @@ class AppearanceTest {
                 val settings = AppGraph.settings
                 original = settings.preferences.first()
                 originalRegion = settings.selectedRegion.first()
-                settings.update(Preferences(demoMode = true, shareDiagnostics = false))
+                settings.update(Preferences(demoMode = true, shareDiagnostics = false, simpleMode = false))
                 settings.selectRegion(null)
             }
             listOf("ACCESS_COARSE_LOCATION", "ACCESS_FINE_LOCATION", "CAMERA").forEach {
@@ -61,9 +63,15 @@ class AppearanceTest {
         instrumentation.runOnMainSync { compose.activity.setContent { PeakBudRoot(readings) } }
     }
     private fun text(id: StringRes) = id.value
-    private fun tab(id: StringRes) = compose.onNodeWithContentDescription(text(id)).performClick()
+    private fun tab(id: StringRes) = compose.tab(text(id)).performClick()
     private fun settings() = compose.onNodeWithContentDescription(text(Str.settings)).performClick()
-    private fun choose(mode: StringRes) = compose.onNodeWithText(text(mode)).performScrollTo().performClick()
+    /** Picks from the Appearance row's menu; the row then shows the choice. */
+    private fun choose(mode: StringRes) {
+        compose.onNodeWithText(text(Str.appearance)).performScrollTo().performClick()
+        compose.onNode(hasText(text(mode)) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton)).performClick()
+        shows(mode)
+    }
+    private fun shows(mode: StringRes) = compose.onNode(hasText(text(Str.appearance)) and hasText(text(mode))).assertIsDisplayed()
     private fun screenshot(name: String) {
         compose.waitForIdle()
         val directory = File(instrumentation.targetContext.cacheDir, "design-qa").apply { mkdirs() }
@@ -74,7 +82,6 @@ class AppearanceTest {
     @Test fun appearanceAppliesAcrossScreensAndSurvivesRecreation() {
         settings()
         choose(Str.theme_dark)
-        compose.onNodeWithText(text(Str.theme_dark)).assertIsSelected()
         compose.waitUntil(5000) { saved().themeMode == ThemeMode.DARK }
         screenshot("dark-settings")
         Espresso.pressBack()
@@ -87,9 +94,8 @@ class AppearanceTest {
         compose.activityRule.scenario.recreate()
         installReadings()
         settings()
-        compose.onNodeWithText(text(Str.theme_dark)).assertIsSelected()
+        shows(Str.theme_dark)
         choose(Str.theme_light)
-        compose.onNodeWithText(text(Str.theme_light)).assertIsSelected()
         compose.waitUntil(5000) { saved().themeMode == ThemeMode.LIGHT }
         screenshot("light-settings")
         Espresso.pressBack()
@@ -99,7 +105,6 @@ class AppearanceTest {
         tab(Str.home)
         settings()
         choose(Str.theme_system)
-        compose.onNodeWithText(text(Str.theme_system)).assertIsSelected()
         compose.waitUntil(5000) { saved().themeMode == ThemeMode.SYSTEM }
     }
 

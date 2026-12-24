@@ -8,6 +8,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import com.harsh.peakbud.data.settings.ThemeMode
+import com.harsh.peakbud.ui.platform.PlatformTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
@@ -75,7 +76,7 @@ fun PeakBudTheme(themeMode: ThemeMode = ThemeMode.SYSTEM, content: @Composable (
         depth = if (dark) ClassicDepth.Night else ClassicDepth.Day)
     CompositionLocalProvider(LocalTrailSceneColors provides if (dark) TrailNightScene else TrailDayScene,
         com.harsh.peakbud.ui.simple.theme.LocalSceneChrome provides chrome) {
-        MaterialTheme(colorScheme = if (dark) TrailDarkColors else TrailLightColors, typography = Typography, shapes = TrailShapes) {
+        PlatformTheme(colorScheme = if (dark) TrailDarkColors else TrailLightColors, typography = Typography, shapes = TrailShapes) {
             CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface, content = content)
         }
     }

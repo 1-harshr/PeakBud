@@ -143,6 +143,8 @@ internal fun sfSymbol(icon: DrawableResource): String = when (icon) {
     Res.drawable.ic_landscape -> "mountain.2"
     Res.drawable.ic_circle_view -> "circle.dashed"
     Res.drawable.ic_photo_camera -> "camera"
+    Res.drawable.ic_info -> "info.circle"
+    Res.drawable.ic_delete -> "trash"
     else -> error("no symbol for $icon")
 }
 

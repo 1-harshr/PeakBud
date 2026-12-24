@@ -27,6 +27,7 @@ import com.harsh.peakbud.data.terrain.DemoTerrain
 import com.harsh.peakbud.platform.formatUs
 import com.harsh.peakbud.platform.NativeGlassButton
 import com.harsh.peakbud.resources.*
+import com.harsh.peakbud.ui.platform.*
 import com.harsh.peakbud.ui.text.Str
 import com.harsh.peakbud.ui.text.TrailStrings
 import com.harsh.peakbud.ui.text.rememberTrailStrings
@@ -96,7 +97,7 @@ private fun RangeDialog(state: PanoramaState, onRange: (Int) -> Unit, onDismiss:
     var index by remember(saved) { mutableIntStateOf(saved) }
     val km = ONLINE_RANGES_KM[index]
     val value = if (km == 0) strings(Str.online_range_max_long) else wholeDistance(km * 1_000.0, state, strings)
-    AlertDialog(onDismissRequest = onDismiss,
+    AlertDialog(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surface,
         confirmButton = { TextButton(onClick = onDismiss) { Text(strings(Str.done)) } },
         title = { Text(strings(Str.online_range_title)) },
         text = {
@@ -142,29 +143,6 @@ internal fun ModeChoice(simple: Boolean, onChange: (Boolean) -> Unit) {
     ChoiceRow(strings(Str.mode), listOf(true to strings(Str.mode_basic), false to strings(Str.mode_classic)), simple, onChange)
 }
 
-/** Settings: one choice of several. The row shows the current one; tapping it drops the list down below. */
-@Composable
-internal fun <T> ChoiceRow(title: String, options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    Row(Modifier.fillMaxWidth().clickable(role = Role.DropdownList) { open = true }.heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-        Spacer(Modifier.width(12.dp))
-        Box {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(options.firstOrNull { it.first == selected }?.second.orEmpty(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-                Icon(painterResource(Res.drawable.ic_expand_more), null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            DropdownMenu(open, { open = false }, shape = MaterialTheme.shapes.medium, containerColor = MaterialTheme.colorScheme.surface) {
-                options.forEach { (value, label) ->
-                    DropdownMenuItem(text = { Text(label) }, onClick = { open = false; if (value != selected) onSelect(value) },
-                        modifier = Modifier.semantics { this.selected = value == selected },
-                        trailingIcon = if (value == selected) ({ Icon(painterResource(Res.drawable.ic_check_circle), null, tint = MaterialTheme.colorScheme.primary) }) else null)
-                }
-            }
-        }
-    }
-}
-
 /** Settings: look online or use downloaded areas, and, online, how far the view looks. */
 @Composable
 internal fun OnlineChoice(state: PanoramaState, onOnline: (Boolean) -> Unit, onRange: (Int) -> Unit) {
@@ -172,14 +150,9 @@ internal fun OnlineChoice(state: PanoramaState, onOnline: (Boolean) -> Unit, onR
     val online = state.preferences.onlineMode && !state.preferences.demoMode
     var choosingRange by remember { mutableStateOf(false) }
     if (choosingRange) RangeDialog(state, onRange) { choosingRange = false }
-    Row(Modifier.fillMaxWidth().toggleable(online, role = Role.Switch, onValueChange = onOnline).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(strings(Str.online_view), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-        Spacer(Modifier.width(12.dp))
-        Switch(online, null)
-    }
-    if (online) Row(Modifier.fillMaxWidth().clickable { choosingRange = true }.heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+    SettingSwitch(strings(Str.online_view), null, online, onOnline)
+    if (online) {
         val km = state.preferences.onlineRangeKm
-        Text(strings(Str.online_range_title), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-        Text(if (km == 0) strings(Str.online_range_max_long) else wholeDistance(km * 1_000.0, state, strings), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        ValueRow(strings(Str.online_range_title), if (km == 0) strings(Str.online_range_max_long) else wholeDistance(km * 1_000.0, state, strings)) { choosingRange = true }
     }
 }

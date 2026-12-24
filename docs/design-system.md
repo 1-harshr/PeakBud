@@ -10,6 +10,27 @@ Settings → Display → Appearance offers **Use device setting**, **Light**, an
 
 `SceneColors.kt` defines semantic day/night colors for the panorama sky, terrain, axes, peak labels, and leaders. The camera uses a fixed white-on-dark overlay treatment because the image itself can be bright snow or dark rock in either app theme. Full-screen camera metadata and its exit control use the same treatment.
 
+## Android controls
+
+Shared screens call the `expect` composables in `ui/platform`; the Android ones use stock Material 3 Expressive
+components, coloured only by the two palettes, and `MaterialExpressiveTheme` with the expressive motion scheme.
+
+| Where | Component |
+| --- | --- |
+| Tabs | `ShortNavigationBar`; in landscape a collapsed `WideNavigationRail`. Solid, dark over the camera. Labels grow with the text size up to 130 %. |
+| Buttons over Home and the coverage map | One `VerticalFloatingToolbar`. The ways back to the phone are filled and show only once the view has let go of it. |
+| View distance | `Slider` with stops; the handle glides to each stop, without overshoot and with a tick |
+| Settings, Peaks, areas, search results | `SegmentedListItem`. A checked switch row is not tinted: the switch says it. |
+| Choices and overflow menus | `DropdownMenuPopup` with groups; Delete stands in a group of its own |
+| Search | A Material search field on the page itself; Place / Coordinates are connected toggle buttons |
+| Settings, coverage map, search, photo, tutorial | Full-screen pages that shrink with the predictive back gesture |
+| A peak | Bottom sheet; in landscape a card at the end edge |
+| Notices | `Snackbar` |
+| Waiting | `LoadingIndicator` for the view (the one experimental API, in `Status.android.kt`), wavy line for downloads, small spinner in rows |
+
+The accent's container marks what is selected. In the dark, list tiles are a step lighter than the page and menus a
+step lighter again, because shadows don't show there. Keep vibrant colours, FAB menus and decorative motion out.
+
 ## Spacing and geometry
 
 `ui/theme/Tokens.kt` is the source of truth:
@@ -17,7 +38,7 @@ Settings → Display → Appearance offers **Use device setting**, **Light**, an
 | Group | Purpose |
 | --- | --- |
 | `TrailSpace` | Layout rhythm: 2, 4, 8, 12, 16, 20, 24, 32, 48 dp; screen/card insets |
-| `TrailSize` | Minimum 48 dp camera actions, icon sizes, navigation clearance, panel widths, slider geometry |
+| `TrailSize` | Minimum 48 dp camera actions, icon sizes, panel widths, slider geometry (iOS) |
 | `TrailRadius` | Small, medium, card, large, sheet corners |
 | `TrailStroke` | Borders, progress, and canvas leader widths |
 | `TrailElevation` | Slider thumb and floating elevation |

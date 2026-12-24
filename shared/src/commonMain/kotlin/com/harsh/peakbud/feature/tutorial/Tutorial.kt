@@ -12,27 +12,20 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.Stroke
 import org.jetbrains.compose.resources.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.ui.window.Dialog
 import com.harsh.peakbud.platform.LocalNativeUi
-import com.harsh.peakbud.platform.NativeCover
-import com.harsh.peakbud.platform.fullScreenDialogProperties
+import com.harsh.peakbud.ui.platform.FullScreenPage
 import com.harsh.peakbud.ui.text.Str
 import com.harsh.peakbud.ui.text.StringRes
 import com.harsh.peakbud.resources.Res
@@ -45,7 +38,6 @@ import com.harsh.peakbud.data.settings.Preferences
 import com.harsh.peakbud.data.terrain.DemoTerrain
 import com.harsh.peakbud.feature.panorama.PanoramaCanvas
 import com.harsh.peakbud.feature.panorama.PanoramaState
-import com.harsh.peakbud.feature.panorama.distance
 import com.harsh.peakbud.feature.panorama.height
 import com.harsh.peakbud.ui.text.rememberTrailStrings
 import com.harsh.peakbud.ui.theme.*
@@ -84,8 +76,7 @@ fun TutorialScreen(preferences: Preferences, firstRun: Boolean = false, onClose:
     )
     val pager = rememberPagerState { pages.size }
     val scope = rememberCoroutineScope()
-    NativeCover(whole = true)
-    Dialog(onDismissRequest = onClose, properties = fullScreenDialogProperties()) {
+    FullScreenPage(onClose) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
                 // Side by side whenever the screen is wider than tall: a stacked illustration would be a thin strip.

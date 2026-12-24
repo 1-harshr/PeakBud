@@ -1,12 +1,10 @@
 package com.harsh.peakbud.feature.panorama
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -20,17 +18,14 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import com.harsh.peakbud.platform.NativeSearch
 import com.harsh.peakbud.ui.system.NativeCoordinates
 import com.harsh.peakbud.ui.system.NativePicker
-import com.harsh.peakbud.platform.NativeCover
 import com.harsh.peakbud.core.geo.Geography
 import com.harsh.peakbud.core.model.GeoPoint
 import com.harsh.peakbud.core.model.PeakView
@@ -41,10 +36,10 @@ import com.harsh.peakbud.data.regions.Vicinity
 import com.harsh.peakbud.device.AreaPlace
 import com.harsh.peakbud.platform.LocalPlatformServices
 import com.harsh.peakbud.platform.formatUs
-import com.harsh.peakbud.platform.fullScreenDialogProperties
 import com.harsh.peakbud.resources.*
 import com.harsh.peakbud.resources.Res
 import com.harsh.peakbud.telemetry.Telemetry
+import com.harsh.peakbud.ui.platform.*
 import com.harsh.peakbud.ui.text.Str
 import com.harsh.peakbud.ui.text.TrailStrings
 import com.harsh.peakbud.ui.text.rememberTrailStrings
@@ -139,8 +134,7 @@ private fun LocationPicker(title: String, subtitle: String, searchLabel: String,
     if (NativePicker(title, NativeSearch(searchLabel, query, focus = filled == null).also { it.onQuery = { text -> query = text.take(MapLinks.MAX_LENGTH); pickOnly = false } }, options, results, picked, action,
             onPick = { chosenKey = it }, onBack = onBack, coordinates = NativeCoordinates(latitude, longitude, south, west, latitudeBad(latitude), longitudeBad(longitude),
                 onLatitude, onLongitude, { south = it }, { west = it }).takeIf { mode == PickMode.COORDINATES }, onCoordinates = { mode = if (it) PickMode.COORDINATES else PickMode.PLACE })) return
-    NativeCover(whole = true)
-    Dialog(onDismissRequest = onBack, properties = fullScreenDialogProperties()) {
+    FullScreenPage(onBack) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             TrailSystemBars(MaterialTheme.colorScheme.background.luminance() > .5f)
             BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
@@ -154,18 +148,8 @@ private fun LocationPicker(title: String, subtitle: String, searchLabel: String,
                         }
                         Column(Modifier.padding(horizontal = TrailSpace.lg), verticalArrangement = Arrangement.spacedBy(TrailSpace.md)) {
                             if (!low) Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                                PickMode.entries.forEachIndexed { index, value ->
-                                    SegmentedButton(selected = mode == value, onClick = { mode = value },
-                                        shape = SegmentedButtonDefaults.itemShape(index, PickMode.entries.size),
-                                        icon = { SegmentedButtonDefaults.Icon(mode == value) {
-                                            Icon(painterResource(if (value == PickMode.PLACE) Res.drawable.ic_search else Res.drawable.ic_pin_drop), null,
-                                                Modifier.size(SegmentedButtonDefaults.IconSize))
-                                        } }) {
-                                        Text(strings(if (value == PickMode.PLACE) Str.picker_mode_place else Str.picker_mode_coordinates))
-                                    }
-                                }
-                            }
+                            ChoiceTabs(PickMode.entries.map { if (it == PickMode.PLACE) ChoiceTab(Res.drawable.ic_search, strings(Str.picker_mode_place)) else ChoiceTab(Res.drawable.ic_pin_drop, strings(Str.picker_mode_coordinates)) },
+                                mode.ordinal) { mode = PickMode.entries[it] }
                         }
                     }
                     Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -200,12 +184,7 @@ private fun PlacePane(query: String, onQuery: (String) -> Unit, label: String, o
         Row(Modifier.fillMaxWidth().padding(start = if (onBack == null) TrailSpace.lg else TrailSpace.xs, end = TrailSpace.lg)
             .padding(vertical = if (onBack == null) TrailSpace.md else TrailSpace.xs), verticalAlignment = Alignment.CenterVertically) {
             onBack?.let { IconButton(onClick = it) { Icon(painterResource(Res.drawable.ic_arrow_back), contentDescription = strings(Str.back)) } }
-            OutlinedTextField(query, onQuery, singleLine = true, label = { Text(label) },
-                leadingIcon = { Icon(painterResource(Res.drawable.ic_search), null) },
-                trailingIcon = if (query.isEmpty()) null else { { IconButton(onClick = { onQuery("") }) { Icon(painterResource(Res.drawable.ic_close), strings(Str.dismiss)) } } },
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { options.firstOrNull()?.let(onChoose) }),
-                modifier = Modifier.weight(1f).focusRequester(focusRequester))
+            PlaceSearchField(query, onQuery, label, Modifier.weight(1f).focusRequester(focusRequester)) { options.firstOrNull()?.let(onChoose) }
         }
         if (results.searching) LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = TrailSpace.lg))
         val quiet = results.problem ?: if (query.isNotBlank() && !results.searching && options.isEmpty()) strings(Str.picker_nothing_found) else null
@@ -219,26 +198,9 @@ private fun PlacePane(query: String, onQuery: (String) -> Unit, label: String, o
             if (at >= 0 && (row == null || row.offset + row.size > list.layoutInfo.viewportEndOffset)) list.animateScrollToItem(at)
         }
         LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(bottom = TrailSpace.md)) {
-            items(options, key = { it.key }) { option -> OptionRow(option, option.key == chosenKey) { onChoose(option) } }
-        }
-    }
-}
-
-@Composable
-private fun OptionRow(option: PickerOption, chosen: Boolean, onClick: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    Surface(Modifier.fillMaxWidth().semantics { selected = chosen }.clickable(onClick = onClick),
-        color = if (chosen) colors.secondaryContainer else colors.background, contentColor = if (chosen) colors.onSecondaryContainer else colors.onBackground) {
-        Row(Modifier.heightIn(min = 56.dp).padding(horizontal = TrailSpace.lg, vertical = TrailSpace.sm),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(TrailSpace.lg)) {
-            Icon(painterResource(option.icon), null, Modifier.size(22.dp), tint = if (chosen) colors.onSecondaryContainer else colors.onSurfaceVariant)
-            Column(Modifier.weight(1f)) {
-                Text(option.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                option.detail?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = if (chosen) colors.onSecondaryContainer else colors.onSurfaceVariant,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            itemsIndexed(options, key = { _, it -> it.key }) { index, option ->
+                OptionRow(index, options.size, option.icon, option.title, option.detail, option.trailing, option.key == chosenKey) { onChoose(option) }
             }
-            option.trailing?.invoke()
-            if (chosen) Icon(painterResource(Res.drawable.ic_check_circle), rememberTrailStrings()(Str.picker_selected), Modifier.size(22.dp), tint = colors.primary)
         }
     }
 }
