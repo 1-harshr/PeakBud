@@ -167,6 +167,7 @@ fun PeakBudApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, rea
     // The skyline is recorded into a layer so Share (in Home's menu) saves exactly what is on screen.
     val viewLayer = androidx.compose.ui.graphics.rememberGraphicsLayer()
     var homeInfo by rememberSaveable { mutableStateOf(false) }
+    val openPhoto = com.harsh.peakbud.platform.rememberPhotoPicker(model.photos::open)
     val shareBrand = com.harsh.peakbud.feature.share.ShareBrand(strings(Str.app_name), painterResource(Res.drawable.ic_logo_mark))
     val shareText = com.harsh.peakbud.ui.theme.rememberCanvasText()
     val shareDensity = androidx.compose.ui.platform.LocalDensity.current
@@ -228,7 +229,7 @@ fun PeakBudApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, rea
                             contentDescription = strings(if (circle) Str.show_skyline_view else Str.show_circle_view), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     if (home && (state.scene != null || !state.isDemo && !state.noRegion)) HomeMenu(state, onShare = ::shareView, onViewpoint = { manual = true },
-                        onInfo = { homeInfo = true }, onFullScreen = { immersive = true }, onFarther = model::seeFarther)
+                        onInfo = { homeInfo = true }, onFullScreen = { immersive = true }, onFarther = model::seeFarther, onPhoto = openPhoto)
                 }) { settings = true }
             when (tab) {
                 // The bearing is on the skyline's compass ruler and location detail sits behind the header, so the skyline
@@ -260,6 +261,7 @@ fun PeakBudApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, rea
             FloatingTabBar(tab, cameraTab, { tab = it }, Modifier.navigationBarsPadding().padding(bottom = TrailSpace.md))
         }
     }
+    com.harsh.peakbud.feature.photo.PhotoLabelHost(state, model)
     if (homeInfo) HomeInfoDialog(state.preferences.simpleMode) { homeInfo = false }
     if (locationDetails) LocationDetailsDialog(state, onLocate = { locationDetails = false; gps() }) { locationDetails = false }
     if (manual) SpotPicker(state, model, onDismiss = { manual = false }, onShowPeak = { peak ->
@@ -433,7 +435,7 @@ private fun CameraTab(state: PanoramaState, model: PanoramaViewModel, cameraFov:
         if (immersive) GlassIconButton(Res.drawable.ic_fullscreen_exit, strings(Str.exit_full_screen),
             Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(TrailSpace.lg)) { onImmersive(false) }
         // Photos are taken in full screen only, where the view is clear of controls: bottom centre, or the end edge in landscape.
-        if (immersive && !demo) com.harsh.peakbud.feature.camera.CameraShutter(photos, state,
+        if (immersive && !demo) com.harsh.peakbud.feature.camera.CameraShutter(photos, state, onOpenPhoto = com.harsh.peakbud.platform.rememberPhotoPicker(model.photos::open), modifier =
             (if (landscape) Modifier.align(Alignment.CenterEnd) else Modifier.align(Alignment.BottomCenter))
                 .windowInsetsPadding(WindowInsets.safeDrawing).padding(if (landscape) PaddingValues(end = TrailSpace.lg) else PaddingValues(bottom = TrailSpace.lg)),
             vertical = landscape)
@@ -604,18 +606,18 @@ private fun AppHeader(compact: Boolean, title: String, context: String?, onConte
 /** Home's occasional actions (full screen, share, choose a spot, what the view shows), kept out of the view itself. */
 @Composable
 private fun HomeMenu(state: PanoramaState, onShare: () -> Unit, onViewpoint: () -> Unit, onInfo: () -> Unit, onFullScreen: () -> Unit,
-                     onFarther: () -> Unit) {
+                     onFarther: () -> Unit, onPhoto: () -> Unit) {
     val strings = rememberTrailStrings()
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { open = true }) { Icon(painterResource(Res.drawable.ic_more_vert), contentDescription = strings(Str.more_view_options), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
-        ViewMenu(open, { open = false }, state, onShare, onViewpoint, onInfo, onFullScreen, onFarther)
+        ViewMenu(open, { open = false }, state, onShare, onViewpoint, onInfo, onFullScreen, onFarther, onPhoto)
     }
 }
 
 @Composable
 private fun ViewMenu(open: Boolean, onClose: () -> Unit, state: PanoramaState, onShare: () -> Unit, onViewpoint: () -> Unit, onInfo: () -> Unit,
-                     onFullScreen: (() -> Unit)? = null, onFarther: (() -> Unit)? = null) {
+                     onFullScreen: (() -> Unit)? = null, onFarther: (() -> Unit)? = null, onPhoto: (() -> Unit)? = null) {
     val strings = rememberTrailStrings()
     DropdownMenu(open, onClose, shape = MaterialTheme.shapes.medium, containerColor = MaterialTheme.colorScheme.surface) {
         if (onFullScreen != null && state.scene != null) DropdownMenuItem(text = { Text(strings(Str.enter_full_screen)) },
@@ -625,6 +627,8 @@ private fun ViewMenu(open: Boolean, onClose: () -> Unit, state: PanoramaState, o
         if (!state.isDemo && !state.preferences.simpleMode) DropdownMenuItem(text = { Text(strings(Str.choose_spot)) }, leadingIcon = { Icon(painterResource(Res.drawable.ic_pin_drop), null) },
             trailingIcon = if (!state.followingGps) ({ Icon(painterResource(Res.drawable.ic_check_circle), null, tint = MaterialTheme.colorScheme.primary) }) else null,
             onClick = { onClose(); onViewpoint() })
+        if (onPhoto != null) DropdownMenuItem(text = { Text(strings(Str.photo_names)) }, leadingIcon = { Icon(painterResource(Res.drawable.ic_image), null) },
+            onClick = { onClose(); onPhoto() })
         // Mountains beyond the area that may be in view from here (the Home offer, asked for again).
         if (onFarther != null && state.scene != null && !state.isDemo && state.activePack?.kind == com.harsh.peakbud.data.regions.PackKind.AREA)
             DropdownMenuItem(text = { Text(strings(Str.see_farther)) }, leadingIcon = { Icon(painterResource(Res.drawable.ic_landscape), null) },

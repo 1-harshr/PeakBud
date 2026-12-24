@@ -21,6 +21,9 @@ import com.harsh.peakbud.data.download.ActiveDownloadRecord
 import com.harsh.peakbud.device.*
 import com.harsh.peakbud.telemetry.Telemetry
 import com.harsh.peakbud.feature.camera.CameraAlignmentController
+import com.harsh.peakbud.feature.camera.terrainSector
+import com.harsh.peakbud.feature.photo.PhotoLabeler
+import com.harsh.peakbud.feature.photo.PhotoTerrain
 import com.harsh.peakbud.core.alignment.AlignmentProblem
 import com.harsh.peakbud.platform.*
 import okio.Buffer
@@ -232,49 +235,25 @@ class PanoramaViewModel(
                 val calculationStarted = monotonicMillis()
                 val scene = withContext(Dispatchers.IO) {
                     val context = currentCoroutineContext()
-                    val pack = input.activePack
-                    if (pack != null && !pack.canStand(input.point)) throw SpotException(SpotProblem.OUTSIDE_AREA)
-                    // The active area plus any tiles other installed packs hold around it, each verified before use.
-                    val view = pack?.let { store.viewTerrain(it, input.point, input.packs) { context.ensureActive() } }
-                    viewKeys = view?.packs.orEmpty().map { it.key }.toSet()
-                    val tiles = view?.tiles.orEmpty()
-                    val range = view?.rangeM
-                    viewModelScope.launch { if (context.isActive) mutable.update { s -> s.copy(viewTiles = tiles, viewRangeM = range) } }
-                    Telemetry.log("terrain verified in ${monotonicMillis() - calculationStarted} ms, ${view?.packs?.size ?: 0} packs, view ${((view?.radiusM ?: 0.0) / 1000).toInt()} km")
-                    val terrain: Terrain = view?.terrain ?: DemoTerrain()
-                    terrain.use {
-                        val sample = it.sample(input.point) as? TerrainSample.Valid
-                            ?: throw SpotException(SpotProblem.NO_DATA)
-                        val observer = Observer(input.point, input.groundOverrideM ?: sample.heightM,
-                            input.preferences.phoneHeightM, it.datum, if (input.followingGps) gpsAccuracyM else 0.0,
-                            if (pack == null) 0.0 else 10.0)
-                        val peaks = if (view == null) DemoTerrain.peaks else {
-                            view.packs.forEach { source -> cachePeaks(source) }
-                            val keys = view.packs.map { source -> source.key }
-                            val box = Geography.viewingBounds(input.point, view.radiusM)
-                            val local = distinctPeaks(database.peaks().candidatesIn(keys, box.south, box.west, box.north, box.east), keys)
-                            // Major summits from the bundled world list name distant peaks the packs' own lists miss;
-                            // only where terrain is on the phone, as the engine can judge no others.
-                            val world = worldPeaks?.within(box).orEmpty().filter { peak ->
-                                HgtTerrain.tileName(kotlin.math.floor(peak.point.latitude).toInt(), kotlin.math.floor(peak.point.longitude).toInt()) in view.tiles
-                            }
-                            mergePeaks(local, world)
-                        }
-                        // The area's own radius is fully covered; borrowed terrain extends the view only where it reaches.
-                        val radius = view?.radiusM ?: 50_000.0
-                        TerrainEngine().calculate(observer, it, peaks, CalculationSettings(radius, coverageM = pack?.radiusM ?: radius),
-                            // Publish partial scenes so nearby labels appear while distant peaks are still being checked.
-                            onProgress = { partial ->
-                                // Serialize the cancellation check and publication with viewpoint/region changes
-                                // on Main. An IO callback must not restore an old scene after recalculate clears it.
-                                viewModelScope.launch {
-                                    if (context.isActive) {
-                                        if (mutable.value.scene == null) Telemetry.log("first peaks ready in ${monotonicMillis() - calculationStarted} ms: ${partial.peaks.size} so far")
-                                        mutable.update { s -> s.copy(scene = partial) }
-                                    }
+                    calculateScene(input.activePack, input.point, input, { input.groundOverrideM }, if (input.followingGps) gpsAccuracyM else 0.0,
+                        onView = { view ->
+                            viewKeys = view?.packs.orEmpty().map { it.key }.toSet()
+                            val tiles = view?.tiles.orEmpty()
+                            val range = view?.rangeM
+                            viewModelScope.launch { if (context.isActive) mutable.update { s -> s.copy(viewTiles = tiles, viewRangeM = range) } }
+                            Telemetry.log("terrain verified in ${monotonicMillis() - calculationStarted} ms, ${view?.packs?.size ?: 0} packs, view ${((view?.radiusM ?: 0.0) / 1000).toInt()} km")
+                        },
+                        // Publish partial scenes so nearby labels appear while distant peaks are still being checked.
+                        onProgress = { partial ->
+                            // Serialize the cancellation check and publication with viewpoint/region changes
+                            // on Main. An IO callback must not restore an old scene after recalculate clears it.
+                            viewModelScope.launch {
+                                if (context.isActive) {
+                                    if (mutable.value.scene == null) Telemetry.log("first peaks ready in ${monotonicMillis() - calculationStarted} ms: ${partial.peaks.size} so far")
+                                    mutable.update { s -> s.copy(scene = partial) }
                                 }
-                            }) { context.ensureActive() }
-                    }
+                            }
+                        })
                 }
                 ensureActive()
                 Telemetry.log("terrain calculated ${scene.peaks.size} candidates in ${monotonicMillis() - calculationStarted} ms")
@@ -293,6 +272,54 @@ class PanoramaViewModel(
             }
         }
     }
+
+    /**
+     * What can be seen from [point] in [pack] (the demo landscape when null), with terrain other installed packs hold.
+     * [ground] may replace the terrain's height at the point. Runs on the caller's (IO) thread; used for Home's view and
+     * for photos.
+     */
+    private suspend fun calculateScene(pack: RegionPack?, point: GeoPoint, input: PanoramaState, ground: (Double) -> Double?, accuracyM: Double,
+                                       onView: (ViewTerrain?) -> Unit = {}, onProgress: (MountainScene) -> Unit = {}): MountainScene {
+        val context = currentCoroutineContext()
+        if (pack != null && !pack.canStand(point)) throw SpotException(SpotProblem.OUTSIDE_AREA)
+        // The active area plus any tiles other installed packs hold around it, each verified before use.
+        val view = pack?.let { store.viewTerrain(it, point, input.packs) { context.ensureActive() } }
+        onView(view)
+        val terrain: Terrain = view?.terrain ?: DemoTerrain()
+        return terrain.use {
+            val sample = it.sample(point) as? TerrainSample.Valid ?: throw SpotException(SpotProblem.NO_DATA)
+            val observer = Observer(point, ground(sample.heightM) ?: sample.heightM, input.preferences.phoneHeightM, it.datum, accuracyM,
+                if (pack == null) 0.0 else 10.0)
+            val peaks = if (view == null) DemoTerrain.peaks else {
+                view.packs.forEach { source -> cachePeaks(source) }
+                val keys = view.packs.map { source -> source.key }
+                val box = Geography.viewingBounds(point, view.radiusM)
+                val local = distinctPeaks(database.peaks().candidatesIn(keys, box.south, box.west, box.north, box.east), keys)
+                // Major summits from the bundled world list name distant peaks the packs' own lists miss;
+                // only where terrain is on the phone, as the engine can judge no others.
+                val world = worldPeaks?.within(box).orEmpty().filter { peak ->
+                    HgtTerrain.tileName(kotlin.math.floor(peak.point.latitude).toInt(), kotlin.math.floor(peak.point.longitude).toInt()) in view.tiles
+                }
+                mergePeaks(local, world)
+            }
+            // The area's own radius is fully covered; borrowed terrain extends the view only where it reaches.
+            val radius = view?.radiusM ?: 50_000.0
+            TerrainEngine().calculate(observer, it, peaks, CalculationSettings(radius, coverageM = pack?.radiusM ?: radius),
+                onProgress = onProgress) { context.ensureActive() }
+        }
+    }
+
+    /** Peak names on a photo already on the phone; its view is worked out beside Home's, which stays where it is. */
+    val photos = PhotoLabeler(viewModelScope, object : PhotoTerrain {
+        override fun areaAt(point: GeoPoint) = SpotSearch.standingArea(point, mutable.value.packs, mutable.value.activePack)
+        override suspend fun sceneAt(pack: RegionPack, point: GeoPoint, ground: (Double) -> Double?) =
+            withContext(Dispatchers.IO) { calculateScene(pack, point, mutable.value, ground, 0.0) }
+        override suspend fun skyline(pack: RegionPack, scene: MountainScene, heading: Double, halfWidthDeg: Double, checkpoint: () -> Unit) =
+            terrainSector(CameraAlignmentController.Target(pack, scene.observer.point, scene.observer.groundHeightM, scene.observer.phoneHeightM, 60.0), heading, halfWidthDeg, checkpoint)
+        override fun declination(point: GeoPoint, altitudeM: Double, epochMs: Long) =
+            platform.magneticDeclination(point.latitude, point.longitude, altitudeM, epochMs.takeIf { it > 0 } ?: currentTimeMillis())
+    })
+    init { viewModelScope.launch { state.map { it.packs }.distinctUntilChanged().collect { photos.areasChanged() } } }
 
     /** Loads a pack's peak catalogue into the database once; later views read it from there. */
     private suspend fun cachePeaks(pack: RegionPack, again: Boolean = false) {

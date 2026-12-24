@@ -179,22 +179,6 @@ class CameraAlignmentController(
         return Outcome(match = match, hidden = foregroundCovered(points, lens, correction.apply(pose), sec.skyline, peaks))
     }
 
-    /**
-     * Image evidence of foreground occlusion: where the observed outline sits clearly above the predicted terrain skyline
-     * (a tree, roof or nearby slope) and above a peak's summit, that peak's label is withheld. Matching the skyline does
-     * not prove every summit is visible.
-     */
-    private fun foregroundCovered(points: List<BoundaryPoint>, lens: CameraLens, pose: CameraPose, predicted: TerrainSkyline, peaks: List<PeakView>): Set<String> {
-        val rays = points.map { CameraRays.world(it.x, it.y, lens, pose) }
-        return peaks.filter { peak ->
-            val elevation = peak.elevationDeg ?: return@filter false
-            val nearest = rays.minByOrNull { abs(Geography.wrap180(it.bearing - peak.bearingDeg)) } ?: return@filter false
-            if (abs(Geography.wrap180(nearest.bearing - peak.bearingDeg)) > .5) return@filter false
-            val terrain = predicted.elevation(nearest.bearing) ?: return@filter false
-            nearest.elevation > terrain + .5 && elevation < nearest.elevation - .3
-        }.map { it.peak.id }.toSet()
-    }
-
     /** Build the prediction ahead of time (Camera tab opened) so "Align with camera" can start matching at once. */
     fun prefetch(target: Target, heading: Double) = lock.withLock {
         if (cached?.covers(target, heading) == true || sectorJob?.isActive == true) return@withLock
@@ -238,8 +222,24 @@ class CameraAlignmentController(
 }
 
 /** Default skyline source: far-field sector traced through the downloaded region's terrain. */
-private fun terrainSector(target: CameraAlignmentController.Target, heading: Double, halfWidth: Double, checkpoint: () -> Unit): List<HorizonSample>? =
+internal fun terrainSector(target: CameraAlignmentController.Target, heading: Double, halfWidth: Double, checkpoint: () -> Unit): List<HorizonSample>? =
     HgtTerrain(target.pack.directory.resolve("terrain"), target.pack.bounds).use { terrain ->
         val ground = target.groundM ?: (terrain.sample(target.point) as? TerrainSample.Valid)?.heightM ?: return@use null
         AlignmentHorizon.sector(Observer(target.point, ground, target.phoneHeightM), terrain, heading, halfWidth, target.pack.radiusM, .2, checkpoint = checkpoint)
     }
+
+/**
+ * Image evidence of foreground occlusion: where the observed outline sits clearly above the predicted terrain skyline
+ * (a tree, roof or nearby slope) and above a peak's summit, that peak's label is withheld. Matching the skyline does
+ * not prove every summit is visible.
+ */
+internal fun foregroundCovered(points: List<BoundaryPoint>, lens: CameraLens, pose: CameraPose, predicted: TerrainSkyline, peaks: List<PeakView>): Set<String> {
+    val rays = points.map { CameraRays.world(it.x, it.y, lens, pose) }
+    return peaks.filter { peak ->
+        val elevation = peak.elevationDeg ?: return@filter false
+        val nearest = rays.minByOrNull { abs(Geography.wrap180(it.bearing - peak.bearingDeg)) } ?: return@filter false
+        if (abs(Geography.wrap180(nearest.bearing - peak.bearingDeg)) > .5) return@filter false
+        val terrain = predicted.elevation(nearest.bearing) ?: return@filter false
+        nearest.elevation > terrain + .5 && elevation < nearest.elevation - .3
+    }.map { it.peak.id }.toSet()
+}

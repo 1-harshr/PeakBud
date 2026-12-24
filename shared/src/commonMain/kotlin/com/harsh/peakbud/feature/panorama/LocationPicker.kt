@@ -290,9 +290,11 @@ private fun coordinatesText(point: GeoPoint, strings: TrailStrings) = strings(St
  * happens: look from there when a downloaded area covers it, otherwise download the area that does.
  */
 @Composable
-internal fun SpotPicker(state: PanoramaState, model: PanoramaViewModel, onDismiss: () -> Unit, onShowPeak: (PeakView) -> Unit) {
+internal fun SpotPicker(state: PanoramaState, model: PanoramaViewModel, onDismiss: () -> Unit, onShowPeak: ((PeakView) -> Unit)?,
+                        /** Only asks where: the answer goes here instead of moving Home's viewpoint. */ onPick: ((GeoPoint) -> Unit)? = null) {
     val strings = rememberTrailStrings()
-    LocationPicker(strings(Str.choose_a_spot), strings(Str.picker_spot_subtitle), strings(Str.picker_spot_search), state.gpsFix?.point,
+    LocationPicker(strings(if (onPick == null) Str.choose_a_spot else Str.photo_where), strings(if (onPick == null) Str.picker_spot_subtitle else Str.photo_where_detail),
+        strings(Str.picker_spot_search), state.gpsFix?.point,
         search = { q, show ->
             // Peaks and areas are on the phone: shown at once. Places are looked up once typing pauses.
             val found = model.searchSpots(q)
@@ -304,10 +306,15 @@ internal fun SpotPicker(state: PanoramaState, model: PanoramaViewModel, onDismis
             delay(SpotSearch.PLACE_DEBOUNCE_MS)
             show(PickerResults(options(SpotSearch.places(model.searchPlaces(q), found.peaks))))
         },
-        action = { picked -> spotAction(picked, state, model, onDismiss) }, onBack = onDismiss)
+        action = { picked ->
+            if (onPick == null) spotAction(picked, state, model, onDismiss) else {
+                val point = when (picked) { is Picked.Spot -> picked.point; is Picked.Area -> picked.hit.pack?.viewpoint }
+                PickerAction(null, strings(Str.photo_use_place), point != null) { point?.let(onPick) }
+            }
+        }, onBack = onDismiss)
 }
 
-private fun spotOption(suggestion: SpotSearch.Suggestion, state: PanoramaState, strings: TrailStrings, onShowPeak: (PeakView) -> Unit, onDismiss: () -> Unit): PickerOption =
+private fun spotOption(suggestion: SpotSearch.Suggestion, state: PanoramaState, strings: TrailStrings, onShowPeak: ((PeakView) -> Unit)?, onDismiss: () -> Unit): PickerOption =
     when (suggestion) {
         is SpotSearch.Suggestion.Spot -> {
             val c = suggestion.coordinates
@@ -323,8 +330,8 @@ private fun spotOption(suggestion: SpotSearch.Suggestion, state: PanoramaState, 
             val inView = state.scene?.peaks?.firstOrNull { it.peak.id == hit.peak.id }
                 ?: state.scene?.peaks?.firstOrNull { Geography.distance(it.peak.point, hit.peak.point) <= SAME_SUMMIT_M }
             PickerOption("peak:${hit.peak.id}", Res.drawable.ic_landscape, hit.peak.name, detail, Picked.Spot(hit.peak.point, hit.peak.name, summit = true),
-                trailing = inView?.let { view -> {
-                    TextButton(onClick = { Telemetry.event("spot_search", "kind" to "peak"); onShowPeak(view); onDismiss() },
+                trailing = inView?.takeIf { onShowPeak != null }?.let { view -> {
+                    TextButton(onClick = { Telemetry.event("spot_search", "kind" to "peak"); onShowPeak?.invoke(view); onDismiss() },
                         modifier = Modifier.semantics { contentDescription = strings(Str.spot_show_in_view_description, hit.peak.name) }) {
                         Text(strings(Str.spot_show_in_view))
                     }
@@ -347,7 +354,7 @@ private fun spotOption(suggestion: SpotSearch.Suggestion, state: PanoramaState, 
     }
 
 /** The catalogue areas that cover [point] and aren't on the phone yet; the area you stand in counts as covering. */
-private fun coveringAreas(point: GeoPoint, state: PanoramaState): List<CatalogRegion> =
+internal fun coveringAreas(point: GeoPoint, state: PanoramaState): List<CatalogRegion> =
     runCatching { Vicinity.suggestions(point, state.catalog, limit = state.catalog.size) }.getOrDefault(emptyList())
         .filter { it.distanceM == 0.0 }.map { it.region }.filter { region -> state.packs.none { it.id == region.id } }
 
