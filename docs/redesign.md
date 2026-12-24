@@ -1,7 +1,8 @@
 # PeakBud Simple UI ("Slate") — redesign
 
 A second, complete interface for PeakBud. When **Settings › Mode** is *Simple*, the whole app renders with this
-UI and theme; *Advanced* is the Classic (forest green) UI. Everyone starts in Simple. Both share one `PanoramaViewModel`, the
+UI and theme; *Classic* is the forest green UI. Everyone starts in Simple, which is called
+**Basic** on screen ("Simple" in this document and the code). Both share one `PanoramaViewModel`, the
 terrain engine, the camera preview and the drawn skyline — only the screens, chrome and colours differ.
 
 Why tie it to the existing Simple/Full switch rather than a separate "Interface" setting: Simple mode already means
@@ -145,11 +146,12 @@ buttons have a 2 dp shadow.
 Name, "12 km away", "4,545 m · 1,436 m above you" ("… below you", "About your height" within 10 m), then *Find in camera* (from Skyline only; in Camera you are already looking at it) and *Open in Maps*.
 
 ### Photo
-*Photo* is in the main navigation of both modes (Simple: after Camera; Advanced: last). It opens the photo picker over
+*Photo* is in the main navigation of both modes (Simple: after Camera; Classic: last). It opens the photo picker over
 the current view and names the peaks in the photo chosen. It is not in the ⋮ menu or beside the shutter.
 
 ### 3. Settings (page)
-- **Mode**: *Simple* / *Advanced*, first and in the same place in both modes.
+- **Mode**: *Basic* / *Classic*, first and in the same place in both modes. Mode, Peaks to show and Appearance are
+  dropdowns (`ChoiceRow`); rows carry no explanations, except what crash reports leave out.
 - **Peaks to show** (height filter), **Online view** and, while it is on, **View distance**.
 - **Hiking areas**: download progress (Cancel); the recommended area + Download; downloaded areas (tap to use, delete
   with confirm); *Browse areas and treks*.
@@ -182,7 +184,7 @@ nothing to see.
 
 ### Navigation
 Main → Settings → Browse areas as a page stack (or Main → Browse areas from the card); system back pops to where you came from (and leaves Camera for Skyline on Main).
-Settings › Mode, the first row in both modes, switches between Simple and Advanced (Classic).
+Settings › Mode, the first row in both modes, changes between Simple (Basic) and Classic.
 
 ### Orientation
 `LandscapeLock` (expect/actual) is composed by the Simple app only. Android: `SCREEN_ORIENTATION_SENSOR_LANDSCAPE`,

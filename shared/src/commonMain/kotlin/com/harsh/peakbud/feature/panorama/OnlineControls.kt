@@ -7,7 +7,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
@@ -30,7 +31,6 @@ import com.harsh.peakbud.ui.text.TrailStrings
 import com.harsh.peakbud.ui.text.rememberTrailStrings
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
-import kotlin.math.roundToInt
 
 /** What the spot chosen online is called: its name, or short coordinates (to about a kilometre) that fit on one line; null when there is none. */
 internal fun chosenPlace(state: PanoramaState, strings: TrailStrings): String? {
@@ -94,8 +94,8 @@ internal fun OnlineControls(state: PanoramaState, modifier: Modifier = Modifier,
 private fun RangeDialog(state: PanoramaState, onRange: (Int) -> Unit, onDismiss: () -> Unit) {
     val strings = rememberTrailStrings()
     val saved = ONLINE_RANGES_KM.indexOf(state.preferences.onlineRangeKm).coerceAtLeast(0)
-    var position by remember(saved) { mutableFloatStateOf(saved.toFloat()) }
-    val km = ONLINE_RANGES_KM[position.roundToInt()]
+    var index by remember(saved) { mutableIntStateOf(saved) }
+    val km = ONLINE_RANGES_KM[index]
     val value = if (km == 0) strings(Str.online_range_max_long) else wholeDistance(km * 1_000.0, state, strings)
     AlertDialog(onDismissRequest = onDismiss,
         confirmButton = { TextButton(onClick = onDismiss) { Text(strings(Str.done)) } },
@@ -103,12 +103,8 @@ private fun RangeDialog(state: PanoramaState, onRange: (Int) -> Unit, onDismiss:
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(value, style = MaterialTheme.typography.headlineSmall)
-                TrailSlider(position, { position = it }, 0f..ONLINE_RANGES_KM.lastIndex.toFloat(),
-                    Modifier.semantics { contentDescription = strings(Str.online_range_title); stateDescription = value },
-                    onValueChangeFinished = {
-                        position = position.roundToInt().toFloat()
-                        onRange(ONLINE_RANGES_KM[position.roundToInt()])
-                    })
+                StopSlider(index, ONLINE_RANGES_KM.size, { index = it }, onFinished = { onRange(ONLINE_RANGES_KM[index]) },
+                    Modifier.semantics { contentDescription = strings(Str.online_range_title); stateDescription = value })
             }
         })
 }
@@ -144,16 +140,29 @@ internal fun onlineProblem(state: PanoramaState, strings: TrailStrings): OnlineP
 @Composable
 internal fun ModeChoice(simple: Boolean, onChange: (Boolean) -> Unit) {
     val strings = rememberTrailStrings()
-    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(strings(Str.mode), style = MaterialTheme.typography.bodyLarge)
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            listOf(true to Str.mode_simple, false to Str.mode_advanced).forEachIndexed { index, (value, label) ->
-                SegmentedButton(selected = simple == value, onClick = { if (simple != value) onChange(value) }, shape = SegmentedButtonDefaults.itemShape(index, 2), icon = {}) {
-                    Text(strings(label), maxLines = 1)
+    ChoiceRow(strings(Str.mode), listOf(true to strings(Str.mode_basic), false to strings(Str.mode_classic)), simple, onChange)
+}
+
+/** Settings: one choice of several. The row shows the current one; tapping it drops the list down below. */
+@Composable
+internal fun <T> ChoiceRow(title: String, options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth().clickable(role = Role.DropdownList) { open = true }.heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+        Spacer(Modifier.width(12.dp))
+        Box {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(options.firstOrNull { it.first == selected }?.second.orEmpty(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                Icon(painterResource(Res.drawable.ic_expand_more), null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            DropdownMenu(open, { open = false }, shape = MaterialTheme.shapes.medium, containerColor = MaterialTheme.colorScheme.surface) {
+                options.forEach { (value, label) ->
+                    DropdownMenuItem(text = { Text(label) }, onClick = { open = false; if (value != selected) onSelect(value) },
+                        modifier = Modifier.semantics { this.selected = value == selected },
+                        trailingIcon = if (value == selected) ({ Icon(painterResource(Res.drawable.ic_check_circle), null, tint = MaterialTheme.colorScheme.primary) }) else null)
                 }
             }
         }
-        Text(strings(if (simple) Str.mode_simple_detail else Str.mode_advanced_detail), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -165,10 +174,7 @@ internal fun OnlineChoice(state: PanoramaState, onOnline: (Boolean) -> Unit, onR
     var choosingRange by remember { mutableStateOf(false) }
     if (choosingRange) RangeDialog(state, onRange) { choosingRange = false }
     Row(Modifier.fillMaxWidth().toggleable(online, role = Role.Switch, onValueChange = onOnline).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(strings(Str.online_view), style = MaterialTheme.typography.bodyLarge)
-            Text(strings(Str.online_mode_detail), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
+        Text(strings(Str.online_view), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
         Spacer(Modifier.width(12.dp))
         Switch(online, null)
     }

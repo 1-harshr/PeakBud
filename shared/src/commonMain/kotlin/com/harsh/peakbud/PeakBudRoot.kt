@@ -21,7 +21,7 @@ fun PeakBudRoot(readings: DeviceReadings? = null) {
     }
     val preferences by appearance.collectAsStateWithLifecycle(initialValue = null)
     val saved = preferences ?: return
-    // Simple mode is a whole second interface with its own theme (docs/redesign.md); Advanced is the Classic UI.
+    // Simple mode is a whole second interface with its own theme (docs/redesign.md); otherwise the Classic UI.
     if (saved.simpleMode) SimpleTheme(themeMode = saved.themeMode) { SimpleApp(readings = readings) }
     else PeakBudTheme(themeMode = saved.themeMode) { PeakBudApp(readings = readings) }
 }

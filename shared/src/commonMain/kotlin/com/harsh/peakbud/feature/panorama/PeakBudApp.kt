@@ -7,6 +7,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.*
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -738,6 +739,42 @@ private fun FloatingTabBar(selected: Int, overCamera: Boolean, regions: Boolean,
     }
 }
 
+/**
+ * A slider over [count] fixed stops. The value moves stop by stop, with a tick for each, while the thumb and the line
+ * glide between them, so it neither jumps under the finger nor when it is let go. [onFinished] is called on release.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun StopSlider(index: Int, count: Int, onIndex: (Int) -> Unit, onFinished: () -> Unit, modifier: Modifier = Modifier) {
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val last = count - 1
+    val shown by androidx.compose.animation.core.animateFloatAsState(index.toFloat(),
+        androidx.compose.animation.core.spring(stiffness = androidx.compose.animation.core.Spring.StiffnessMedium), label = "stop")
+    var travel by remember { mutableIntStateOf(0) }
+    val active = MaterialTheme.colorScheme.primary
+    val inactive = MaterialTheme.colorScheme.outlineVariant
+    val sliderState = remember(count) { SliderState(index.toFloat(), last - 1, 0f..last.toFloat()) }
+    SideEffect { if (sliderState.value != index.toFloat()) sliderState.value = index.toFloat() }
+    Slider(state = sliderState, onValueChange = { value: Float ->
+        val next = value.roundToInt().coerceIn(0, last)
+        sliderState.value = next.toFloat()
+        if (next != index) { haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.SegmentTick); onIndex(next) }
+    }, modifier = modifier, onValueChangeFinished = onFinished,
+        thumb = {
+            // The slider puts the thumb on the stop; this draws it where the glide has got to.
+            Box(Modifier.graphicsLayer { translationX = (shown - index) * travel / last }.size(TrailSize.sliderThumb)
+                .shadow(TrailElevation.thumb, CircleShape).background(active, CircleShape).border(TrailStroke.hairline, inactive, CircleShape))
+        },
+        track = { _: SliderState ->
+            Canvas(Modifier.fillMaxWidth().height(TrailSpace.xs).onSizeChanged { travel = it.width }) {
+                val radius = androidx.compose.ui.geometry.CornerRadius(size.height / 2)
+                drawRoundRect(inactive, cornerRadius = radius)
+                drawRoundRect(active, size = androidx.compose.ui.geometry.Size(size.width * (shown / last).coerceIn(0f, 1f), size.height), cornerRadius = radius)
+                for (stop in 0..last) drawCircle(if (stop <= shown) active else inactive, size.height, androidx.compose.ui.geometry.Offset(size.width * stop / last, size.height / 2))
+            }
+        })
+}
+
 /** Slider with a round thumb on a thin track, closer to iOS than Material's tall bar thumb. The thumb grows slightly while held. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -1378,22 +1415,12 @@ private fun SettingsDialog(state: PanoramaState, model: PanoramaViewModel, onTut
             SettingsGroup { OnlineChoice(state, { if (it) model.goOnline() else model.goOffline() }) { model.updatePreferences(prefs.copy(onlineRangeKm = it)) } }
             SectionLabel(strings(Str.display))
             SettingsGroup {
-                Column(Modifier.padding(TrailSpace.card), verticalArrangement = Arrangement.spacedBy(TrailSpace.sm)) {
-                    Text(strings(Str.appearance), style = MaterialTheme.typography.bodyLarge)
-                    // One row of three segments instead of three radio rows.
-                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                        ThemeMode.entries.forEachIndexed { index, mode ->
-                            SegmentedButton(selected = prefs.themeMode == mode, onClick = { model.updatePreferences(prefs.copy(themeMode = mode)) },
-                                shape = SegmentedButtonDefaults.itemShape(index, ThemeMode.entries.size), icon = {}) {
-                                Text(strings(when (mode) { ThemeMode.SYSTEM -> Str.theme_system; ThemeMode.LIGHT -> Str.theme_light; ThemeMode.DARK -> Str.theme_dark }), maxLines = 1)
-                            }
-                        }
-                    }
-                }
+                ChoiceRow(strings(Str.appearance), ThemeMode.entries.map { it to strings(when (it) { ThemeMode.SYSTEM -> Str.theme_system; ThemeMode.LIGHT -> Str.theme_light; ThemeMode.DARK -> Str.theme_dark }) },
+                    prefs.themeMode) { model.updatePreferences(prefs.copy(themeMode = it)) }
                 HorizontalDivider(Modifier.padding(horizontal = TrailSpace.lg), color = MaterialTheme.colorScheme.outlineVariant)
                 SettingSwitch(strings(Str.feet_and_miles), null, prefs.useFeet) { model.updatePreferences(prefs.copy(useFeet = it)) }
                 HorizontalDivider(Modifier.padding(horizontal = TrailSpace.lg), color = MaterialTheme.colorScheme.outlineVariant)
-                SettingSwitch(strings(Str.true_heights), strings(Str.true_heights_detail), prefs.trueScale) { model.updatePreferences(prefs.copy(trueScale = it)) }
+                SettingSwitch(strings(Str.true_heights), null, prefs.trueScale) { model.updatePreferences(prefs.copy(trueScale = it)) }
             }
             SectionLabel(strings(Str.help))
             SettingsGroup {

@@ -19,8 +19,10 @@ import com.harsh.peakbud.data.regions.CatalogRegion
 import com.harsh.peakbud.data.regions.PackKind
 import com.harsh.peakbud.data.regions.RegionPack
 import com.harsh.peakbud.data.regions.Vicinity
+import com.harsh.peakbud.data.settings.HeightFilter
 import com.harsh.peakbud.data.settings.ThemeMode
 import com.harsh.peakbud.feature.map.downloadText
+import com.harsh.peakbud.feature.panorama.ChoiceRow
 import com.harsh.peakbud.feature.panorama.ModeChoice
 import com.harsh.peakbud.feature.panorama.OnlineChoice
 import com.harsh.peakbud.feature.panorama.PanoramaState
@@ -39,7 +41,7 @@ import kotlinx.coroutines.launch
 
 /**
  * Settings, reduced to what a casual hiker needs: hiking areas (download here, use, delete), appearance and units,
- * and help/privacy, with the switch to Advanced mode first. Advanced controls stay in Advanced.
+ * and help/privacy, with the choice of mode first. Advanced controls stay in Classic.
  */
 @Composable
 internal fun SimpleSettings(state: PanoramaState, model: PanoramaViewModel, onBack: () -> Unit, onAreas: () -> Unit, onTutorial: () -> Unit) {
@@ -58,19 +60,8 @@ internal fun SimpleSettings(state: PanoramaState, model: PanoramaViewModel, onBa
             // Then what changes the view.
             Group {
                 // Which peaks the view labels, by height relative to where you stand.
-                Column(Modifier.padding(SimpleSpace.lg), verticalArrangement = Arrangement.spacedBy(SimpleSpace.sm)) {
-                    Text(strings(Str.simple_peaks_to_show), style = MaterialTheme.typography.bodyLarge)
-                    val filters = com.harsh.peakbud.data.settings.HeightFilter.entries
-                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                        filters.forEachIndexed { index, value ->
-                            SegmentedButton(selected = prefs.heightFilter == value, onClick = { model.updatePreferences(prefs.copy(heightFilter = value)) },
-                                shape = SegmentedButtonDefaults.itemShape(index, filters.size), icon = {}) {
-                                Text(filterLabel(value, prefs.useFeet, strings), style = MaterialTheme.typography.labelMedium, maxLines = 2,
-                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                            }
-                        }
-                    }
-                }
+                ChoiceRow(strings(Str.simple_peaks_to_show), HeightFilter.entries.map { it to filterLabel(it, prefs.useFeet, strings) }, prefs.heightFilter) {
+                    model.updatePreferences(prefs.copy(heightFilter = it)) }
                 Divider()
                 OnlineChoice(state, { if (it) model.goOnline() else model.goOffline() }) { model.updatePreferences(prefs.copy(onlineRangeKm = it)) }
             }
@@ -103,21 +94,12 @@ internal fun SimpleSettings(state: PanoramaState, model: PanoramaViewModel, onBa
 
             SectionTitle(strings(Str.simple_display))
             Group {
-                Column(Modifier.padding(SimpleSpace.lg), verticalArrangement = Arrangement.spacedBy(SimpleSpace.sm)) {
-                    Text(strings(Str.appearance), style = MaterialTheme.typography.bodyLarge)
-                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                        ThemeMode.entries.forEachIndexed { index, mode ->
-                            SegmentedButton(selected = prefs.themeMode == mode, onClick = { model.updatePreferences(prefs.copy(themeMode = mode)) },
-                                shape = SegmentedButtonDefaults.itemShape(index, ThemeMode.entries.size), icon = {}) {
-                                Text(strings(when (mode) { ThemeMode.SYSTEM -> Str.theme_system; ThemeMode.LIGHT -> Str.theme_light; ThemeMode.DARK -> Str.theme_dark }), maxLines = 1)
-                            }
-                        }
-                    }
-                }
+                ChoiceRow(strings(Str.appearance), ThemeMode.entries.map { it to strings(when (it) { ThemeMode.SYSTEM -> Str.theme_system; ThemeMode.LIGHT -> Str.theme_light; ThemeMode.DARK -> Str.theme_dark }) },
+                    prefs.themeMode) { model.updatePreferences(prefs.copy(themeMode = it)) }
                 Divider()
                 SwitchRow(strings(Str.feet_and_miles), null, prefs.useFeet) { model.updatePreferences(prefs.copy(useFeet = it)) }
                 Divider()
-                SwitchRow(strings(Str.true_heights), strings(Str.true_heights_detail), prefs.trueScale) { model.updatePreferences(prefs.copy(trueScale = it)) }
+                SwitchRow(strings(Str.true_heights), null, prefs.trueScale) { model.updatePreferences(prefs.copy(trueScale = it)) }
             }
 
             SectionTitle(strings(Str.simple_help_privacy))

@@ -17,8 +17,8 @@ data class Preferences(val useFeet: Boolean = false, val showUncertain: Boolean 
                        /** Home moves up and down as the raised phone tilts, while it follows the phone's direction. */
                        val followTilt: Boolean = true,
                        /**
-                        * Simple mode: only the peaks that are in view, with the detail and tools of Advanced mode (Classic in the
-                        * code) tucked away. Everyone starts in it (see AppSettings.SIMPLE); the switch is at the top of Settings.
+                        * Simple mode: only the peaks that are in view, with the detail and tools of Classic tucked away. Called
+                        * "Basic" on screen. Everyone starts in it (see AppSettings.SIMPLE); the choice is at the top of Settings.
                         */
                        val simpleMode: Boolean = false,
                        /** Simple UI: which visible peaks to show by height (Nearby peaks sheet). */
