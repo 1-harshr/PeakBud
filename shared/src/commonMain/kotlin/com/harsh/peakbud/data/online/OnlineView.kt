@@ -59,11 +59,12 @@ class OnlineView(
 
     /**
      * Loads the view from [point] for an eye [phoneHeightM] above the ground (or above [groundOverrideM]), looking no
-     * farther than [maxM],
+     * farther than [maxM]. [raise] may lift the eye off the terrain height it is given (a photo from a drone). Goes on
      * calling [compute] with each stage in turn, and [naming] as peak names come in or fail to. Throws [OnlineUnavailableException] when not even the ground at the spot can be had.
      */
     suspend fun load(point: GeoPoint, phoneHeightM: Double, groundOverrideM: Double?, progress: (Progress) -> Unit,
-                     naming: (Names) -> Unit = {}, maxM: Double = Double.POSITIVE_INFINITY, compute: suspend (Stage) -> Unit) = withContext(Dispatchers.IO) {
+                     naming: (Names) -> Unit = {}, maxM: Double = Double.POSITIVE_INFINITY,
+                     raise: (Double) -> Double? = { null }, compute: suspend (Stage) -> Unit) = withContext(Dispatchers.IO) {
         val started = monotonicMillis()
         coroutineScope {
             naming(if (names == null) Names.LOADED else Names.LOADING)
@@ -79,7 +80,7 @@ class OnlineView(
             val groundTile = try { tiles.getAll(listOf(groundKey), required = true) }
                 catch (cancelled: CancellationException) { throw cancelled }
                 catch (error: Exception) { nearNames.cancel(); throw OnlineUnavailableException(error) }
-            val groundM = groundOverrideM ?: (OnlineTerrain(OnlineDetail(point), groundTile).sample(point) as? TerrainSample.Valid)?.heightM ?: 0.0
+            val groundM = groundOverrideM ?: (OnlineTerrain(OnlineDetail(point), groundTile).sample(point) as? TerrainSample.Valid)?.heightM?.let { raise(it) ?: it } ?: 0.0
             val eyeM = groundM + phoneHeightM
             // The ground nearby is needed whatever the plan says, so it loads while that is worked out.
             val nearKeys = OnlinePlan.nearTiles(point)

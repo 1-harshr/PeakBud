@@ -121,6 +121,10 @@ class OnlineViewTest {
         assertEquals(visible.elevationDeg!!, skyline.elevationDeg!!, 0.1)
         assertEquals(60_000.0, skyline.distanceM!!, 3_000.0)
         assertEquals(1_000.0, stages.last().groundM, 5.0)
+        // A photo from a drone: the eye is lifted off the ground it is told about.
+        var lifted = 0.0
+        view.load(observer, 1.6, null, progress = {}, raise = { ground -> ground + 500 }) { lifted = it.groundM }
+        assertEquals(stages.last().groundM + 500, lifted, 1e-6)
         val fetched = server.requests.get()
         println("ONLINE synthetic load: ${stages.size} stages, $fetched tiles fetched, ${tiles.receivedBytes / 1024} kB")
 

@@ -377,7 +377,7 @@ internal fun SpotPicker(state: PanoramaState, model: PanoramaViewModel, onDismis
                     strings(Str.picker_find_link), !resolving) { open(picked.link) }
                 onPick == null -> spotAction(picked, state, model, onDismiss)
                 else -> {
-                    val point = when (picked) { is Picked.Spot -> picked.point; is Picked.Area -> picked.hit.pack?.viewpoint; is Picked.ShortLink -> null }
+                    val point = when (picked) { is Picked.Spot -> picked.point; is Picked.Area -> picked.hit.pack?.viewpoint ?: picked.hit.region?.viewpoint; is Picked.ShortLink -> null }
                     PickerAction(null, strings(Str.photo_use_place), point != null) { point?.let(onPick) }
                 }
             }

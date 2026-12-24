@@ -25,17 +25,14 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.harsh.peakbud.core.model.GeoPoint
 import com.harsh.peakbud.core.model.PeakView
-import com.harsh.peakbud.data.regions.DownloadArea
+import com.harsh.peakbud.data.online.OnlineView
 import com.harsh.peakbud.feature.camera.PhotoCapture
 import com.harsh.peakbud.feature.camera.composePhoto
 import com.harsh.peakbud.feature.panorama.PanoramaState
 import com.harsh.peakbud.feature.panorama.PanoramaViewModel
 import com.harsh.peakbud.feature.panorama.SpotPicker
-import com.harsh.peakbud.feature.panorama.coveringAreas
 import com.harsh.peakbud.feature.panorama.height
-import com.harsh.peakbud.feature.panorama.storageSize
 import com.harsh.peakbud.feature.share.ShareBrand
 import com.harsh.peakbud.platform.LocalPlatformServices
 import com.harsh.peakbud.platform.fullScreenDialogProperties
@@ -88,7 +85,7 @@ private fun PhotoLabelScreen(session: PhotoLabelState, state: PanoramaState, mod
         busy = true
         scope.launch {
             try {
-                val place = listOfNotNull(s.pack?.name, height(scene.observer.groundHeightM, state, strings)).joinToString(" · ")
+                val place = listOfNotNull(s.areaName, height(scene.observer.groundHeightM, state, strings)).joinToString(" · ")
                 val taken = PhotoLabeler.epochMs(s.facts)?.let { strings(Str.photo_when, platform.formatDate(it), platform.formatTime(it)) }.orEmpty()
                 val picture = withContext(Dispatchers.Default) {
                     composePhoto(photo, photoLabelLayer(photo.width, photo.height, scene, aim, s.hidden, state, strings, text), place to taken, brand, text, density)
@@ -145,7 +142,7 @@ private fun PhotoLabelScreen(session: PhotoLabelState, state: PanoramaState, mod
                     }
                     if (session.step == PhotoStep.OPENING) CircularProgressIndicator(color = Color.White)
                 }
-                Footer(session, state, model, note, onPick = pick, onChoose = { choosing = true })
+                Footer(session, model, note, onPick = pick, onChoose = { choosing = true })
             }
         }
         if (choosing) SpotPicker(state, model, onDismiss = { choosing = false }, onShowPeak = null, onPick = { choosing = false; model.photos.place(it) })
@@ -154,31 +151,34 @@ private fun PhotoLabelScreen(session: PhotoLabelState, state: PanoramaState, mod
 
 /** One line under the photo: how sure the names are, or the one thing needed next with its button. */
 @Composable
-private fun Footer(session: PhotoLabelState, state: PanoramaState, model: PanoramaViewModel, note: String?, onPick: () -> Unit, onChoose: () -> Unit) {
+private fun Footer(session: PhotoLabelState, model: PanoramaViewModel, note: String?, onPick: () -> Unit, onChoose: () -> Unit) {
     val strings = rememberTrailStrings()
-    val point = session.point
-    val download = if (session.step == PhotoStep.NEEDS_TERRAIN && point != null) downloadFor(point, state, model) else null
-    val importing = state.importing.takeIf { session.step == PhotoStep.NEEDS_TERRAIN }
-    val line = note ?: importing ?: when (session.step) {
+    val namesFailed = session.step == PhotoStep.READY && (session.names == OnlineView.Names.MISSING || session.names == OnlineView.Names.SOME_MISSING)
+    val line = note ?: when (session.step) {
         PhotoStep.OPENING -> strings(Str.photo_opening)
         PhotoStep.WORKING -> strings(Str.photo_working)
         PhotoStep.UNREADABLE -> strings(Str.photo_unreadable)
         PhotoStep.FAILED -> strings(Str.photo_view_failed)
         PhotoStep.NEEDS_SPOT -> strings(if (session.placeHidden) Str.photo_place_hidden else Str.photo_no_place)
-        PhotoStep.NEEDS_TERRAIN -> strings(if (download != null) Str.photo_needs_area else Str.photo_not_covered)
-        PhotoStep.READY -> strings(when (session.source) {
-            AimSource.SKYLINE -> Str.photo_aim_skyline
-            AimSource.DIRECTION -> Str.photo_aim_direction
-            AimSource.GUESS -> Str.photo_aim_guess
-            AimSource.HAND -> Str.photo_aim_hand
+        PhotoStep.OFFLINE -> strings(Str.online_unavailable)
+        PhotoStep.READY -> strings(when (session.names) {
+            OnlineView.Names.LOADING -> Str.photo_working
+            OnlineView.Names.MISSING -> Str.online_names_missing
+            OnlineView.Names.SOME_MISSING -> Str.online_some_names_missing
+            OnlineView.Names.LOADED -> when (session.source) {
+                AimSource.SKYLINE -> Str.photo_aim_skyline
+                AimSource.DIRECTION -> Str.photo_aim_direction
+                AimSource.GUESS -> Str.photo_aim_guess
+                AimSource.HAND -> Str.photo_aim_hand
+            }
         })
     }
     val askPlace = rememberPhotoPlaceAccess(model.photos::placeAccess)
     val action: Pair<String, () -> Unit>? = when (session.step) {
         PhotoStep.UNREADABLE -> strings(Str.photo_try_another) to onPick
         PhotoStep.NEEDS_SPOT, PhotoStep.FAILED -> strings(Str.photo_choose_place) to onChoose
-        PhotoStep.NEEDS_TERRAIN -> download.takeIf { importing == null }
-        else -> null
+        PhotoStep.OFFLINE -> strings(Str.retry) to model.photos::retry
+        else -> if (namesFailed) strings(Str.retry) to model.photos::retry else null
     }
     Column(Modifier.fillMaxWidth().padding(TrailSpace.lg).heightIn(min = 48.dp), horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(TrailSpace.sm)) {
@@ -186,19 +186,5 @@ private fun Footer(session: PhotoLabelState, state: PanoramaState, model: Panora
         if (session.step == PhotoStep.NEEDS_SPOT && session.placeHidden) Button(onClick = askPlace) { Text(strings(Str.photo_read_place)) }
         action?.let { (label, run) -> if (session.placeHidden && session.step == PhotoStep.NEEDS_SPOT)
             TextButton(onClick = run, colors = ButtonDefaults.textButtonColors(contentColor = Color.White)) { Text(label) } else Button(onClick = run) { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) } }
-    }
-}
-
-/** The download that covers the photo's place, as "Choose a spot" offers it: a ready-made area, else one around it. */
-@Composable
-private fun downloadFor(point: GeoPoint, state: PanoramaState, model: PanoramaViewModel): Pair<String, () -> Unit>? {
-    val strings = rememberTrailStrings()
-    val ready = remember(point, state.catalog, state.packs) { coveringAreas(point, state).firstOrNull() }
-    val name = strings(Str.photo_area_name)
-    val around = remember(point) { runCatching { DownloadArea.plan(point, name) }.getOrNull() }
-    return when {
-        ready != null -> strings(Str.picker_download_named, ready.name, storageSize(ready.downloadBytes, strings)) to { model.downloadRegion(ready) }
-        around != null -> strings(Str.picker_download_size, storageSize(around.installedBytes, strings)) to { model.downloadArea(around) }
-        else -> null
     }
 }
