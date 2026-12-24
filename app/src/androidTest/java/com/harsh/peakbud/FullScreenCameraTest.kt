@@ -35,13 +35,13 @@ class FullScreenCameraTest {
     }
 
     @Test fun fullScreenExitsWithButtonAndBack() {
-        compose.onNodeWithContentDescription(text(Str.camera)).performClick()
+        compose.tab(text(Str.camera)).performClick()
         compose.onNodeWithContentDescription(text(Str.camera_take_photo_mode)).performClick()
         compose.onNodeWithContentDescription(text(Str.exit_full_screen)).assertIsDisplayed()
-        compose.onNodeWithContentDescription(text(Str.home)).assertDoesNotExist()
+        compose.tab(text(Str.home)).assertDoesNotExist()
         compose.onNodeWithContentDescription(text(Str.exit_full_screen)).performClick()
         compose.onNodeWithContentDescription(text(Str.camera_take_photo_mode)).assertIsDisplayed()
-        compose.onNodeWithContentDescription(text(Str.home)).assertIsDisplayed()
+        compose.tab(text(Str.home)).assertIsDisplayed()
         compose.onNodeWithContentDescription(text(Str.camera_take_photo_mode)).performClick()
         Espresso.pressBack()
         compose.onNodeWithContentDescription(text(Str.camera_take_photo_mode)).assertIsDisplayed()
