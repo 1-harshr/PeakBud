@@ -175,7 +175,7 @@ private fun MainScreen(state: PanoramaState, model: PanoramaViewModel, view: Sim
     // Portrait (only when the landscape lock is refused, e.g. iPad Split View): a bottom navigation bar.
     // iOS: the system tab bar (Liquid Glass) at the bottom in both orientations instead of either.
     val nativeBar = nativeTabBar(listOf(NativeTab(strings(Str.simple_skyline), "mountain.2", enabled = !nothing), NativeTab(strings(Str.simple_camera), "camera", enabled = !nothing)),
-        if (camera) 1 else 0, visible = true, onSelect = { onView(if (it == 1) SimpleView.CAMERA else SimpleView.SKYLINE) },
+        if (camera) 1 else 0, visible = true, accent = com.harsh.peakbud.ui.simple.theme.SlateLightColors.primary, darkAccent = com.harsh.peakbud.ui.simple.theme.SlateDarkColors.primary, onSelect = { onView(if (it == 1) SimpleView.CAMERA else SimpleView.SKYLINE) },
         dark = camera || scheme.background.luminance() < .5f)
     val rail = landscape && nativeBar == null
     // Space the bottom bar covers above the safe area (the Material bar, or the system tab bar on iOS).
