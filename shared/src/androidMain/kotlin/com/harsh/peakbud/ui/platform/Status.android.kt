@@ -5,68 +5,64 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.takeOrElse
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.harsh.peakbud.resources.*
 import com.harsh.peakbud.ui.text.Str
 import com.harsh.peakbud.ui.text.rememberTrailStrings
-import com.harsh.peakbud.ui.theme.*
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
 
-/**
- * A quiet floating card: small icon, the message (with an optional second line), one text action and close. Errors are
- * told apart by a red icon only, not a red slab.
- */
+/** Material's snackbar, which has no icon; the actions go below the text when they would squeeze it. */
 @Composable
 internal actual fun NoticeCard(title: String, detail: String?, icon: DrawableResource, error: Boolean, actions: List<NoticeAction>, onClose: (() -> Unit)?) {
     val strings = rememberTrailStrings()
-    val colors = MaterialTheme.colorScheme
-    // Light: a white card over the sky. Dark: a step lighter than the night sky, so it reads as a card.
-    val dark = colors.background.luminance() < .5f
-    Surface(Modifier.widthIn(max = TrailSize.noticeWidth * 1.4f).fillMaxWidth(), shape = MaterialTheme.shapes.large,
-        color = if (dark) colors.surfaceContainerHighest else colors.surface, contentColor = colors.onSurface, shadowElevation = TrailSpace.xs) {
-        Row(Modifier.padding(start = TrailSpace.lg, top = TrailSpace.xs, bottom = TrailSpace.xs, end = TrailSpace.xxs),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(TrailSpace.sm)) {
-            Icon(painterResource(icon), null, Modifier.size(TrailSize.iconMedium), tint = if (error) colors.error else colors.onSurfaceVariant)
-            Column(Modifier.weight(1f).padding(start = TrailSpace.xs, top = TrailSpace.sm, bottom = TrailSpace.sm)) {
-                Text(title, style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                detail?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant) }
+    Snackbar(Modifier.widthIn(max = 560.dp).semantics { liveRegion = LiveRegionMode.Polite },
+        action = if (actions.isEmpty()) null else ({
+            Row {
+                actions.forEach {
+                    TextButton(onClick = it.onClick, enabled = it.enabled, colors = ButtonDefaults.textButtonColors(contentColor = SnackbarDefaults.actionContentColor)) { Text(it.label) }
+                }
             }
-            actions.forEach { TextButton(onClick = it.onClick, enabled = it.enabled) { Text(it.label) } }
-            onClose?.let { close ->
-                IconButton(onClick = close) { Icon(painterResource(Res.drawable.ic_close), strings(Str.dismiss), Modifier.size(TrailSize.iconMedium), tint = colors.onSurfaceVariant) }
-            }
+        }),
+        dismissAction = onClose?.let { close -> { IconButton(onClick = close, shapes = IconButtonDefaults.shapes()) { Icon(painterResource(Res.drawable.ic_close), strings(Str.dismiss)) } } },
+        actionOnNewLine = actions.size > 1 || actions.isNotEmpty() && LocalDensity.current.fontScale > 1.3f) {
+        Column {
+            Text(title, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            detail?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
         }
     }
 }
 
+/** The only use of an API Material still calls experimental. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal actual fun SceneBusy(size: Dp, color: Color) =
-    CircularProgressIndicator(Modifier.size(size), color = color.takeOrElse { ProgressIndicatorDefaults.circularColor }, strokeWidth = if (size < 40.dp) 2.dp else ProgressIndicatorDefaults.CircularStrokeWidth)
+    LoadingIndicator(Modifier.size(maxOf(size, 32.dp)), color = color.takeOrElse { MaterialTheme.colorScheme.primary })
 
 @Composable
 internal actual fun ProgressLine(fraction: Float?, modifier: Modifier) {
-    val line = modifier.fillMaxWidth().height(3.dp)
-    val track = MaterialTheme.colorScheme.outlineVariant
-    if (fraction == null) LinearProgressIndicator(line, trackColor = track, strokeCap = StrokeCap.Butt, gapSize = 0.dp)
+    val line = modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = 8.dp)
+    if (fraction == null) LinearWavyProgressIndicator(line)
     else {
-        val shown by animateFloatAsState(fraction, label = "download")
-        LinearProgressIndicator({ shown }, line, trackColor = track, strokeCap = StrokeCap.Butt, gapSize = 0.dp, drawStopIndicator = {})
+        val shown by animateFloatAsState(fraction, MaterialTheme.motionScheme.defaultEffectsSpec(), label = "download")
+        LinearWavyProgressIndicator({ shown }, line)
     }
 }
 
 @Composable
 internal actual fun NudgeButton(left: Boolean, onClick: () -> Unit) {
     val strings = rememberTrailStrings()
-    FilledTonalIconButton(onClick = onClick, modifier = Modifier.size(TrailSize.touchTarget)) {
-        Text(strings(if (left) Str.nudge_left else Str.nudge_right), style = MaterialTheme.typography.labelLarge)
+    FilledTonalIconButton(onClick = onClick, shapes = IconButtonDefaults.shapes(), modifier = Modifier.size(48.dp)) {
+        Icon(painterResource(Res.drawable.ic_chevron_right), strings(if (left) Str.nudge_left_label else Str.nudge_right_label), Modifier.graphicsLayer { if (left) scaleX = -1f })
     }
 }
