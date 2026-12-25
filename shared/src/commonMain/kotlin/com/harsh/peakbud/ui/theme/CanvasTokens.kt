@@ -56,7 +56,8 @@ class CanvasText(private val measurer: TextMeasurer, private val density: Densit
     /** [text] cut with an ellipsis to fit [maxWidth], like TextUtils.ellipsize. */
     fun ellipsize(text: String, sizePx: Float, maxWidth: Float): String {
         val full = layout(text, sizePx)
-        if (full.size.width <= maxWidth) return text
+        // Half a pixel of slack: a card sized to its text can come back a rounding error narrower once it is placed.
+        if (full.size.width <= maxWidth + .5f) return text
         val cut = layout(text, sizePx, maxWidth = maxWidth)
         val end = cut.getLineEnd(0, visibleEnd = true)
         return if (end <= 0) "" else text.substring(0, end).trimEnd() + "…"
