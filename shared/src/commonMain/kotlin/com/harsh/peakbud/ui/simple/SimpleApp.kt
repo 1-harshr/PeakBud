@@ -1,7 +1,8 @@
 package com.harsh.peakbud.ui.simple
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
@@ -9,12 +10,10 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -24,16 +23,24 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.harsh.peakbud.platform.LocalNativeTabBar
+import com.harsh.peakbud.platform.LocalNativeUi
 import com.harsh.peakbud.data.online.OnlineView
 import com.harsh.peakbud.core.geo.Geography
 import com.harsh.peakbud.core.model.PeakView
 import com.harsh.peakbud.device.DeviceReadings
 import com.harsh.peakbud.feature.camera.CameraPanel
 import com.harsh.peakbud.feature.panorama.*
+import com.harsh.peakbud.platform.NativeCover
+import com.harsh.peakbud.platform.buttonGap
+import com.harsh.peakbud.platform.NativeGlassButton
+import com.harsh.peakbud.platform.NativeLook
+import com.harsh.peakbud.platform.NativeNotice
+import com.harsh.peakbud.platform.NativeNoticeCard
 import com.harsh.peakbud.platform.*
 import com.harsh.peakbud.resources.*
 import com.harsh.peakbud.telemetry.Telemetry
-import com.harsh.peakbud.ui.simple.theme.SimpleRadius
+import com.harsh.peakbud.ui.platform.*
 import com.harsh.peakbud.ui.simple.theme.SimpleSize
 import com.harsh.peakbud.ui.simple.theme.SimpleSpace
 import com.harsh.peakbud.ui.text.Str
@@ -41,7 +48,6 @@ import com.harsh.peakbud.data.settings.HeightFilter
 import com.harsh.peakbud.ui.text.rememberTrailStrings
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
 
 /** The Simple UI's main view: the drawn skyline or the camera, both full screen. */
@@ -111,14 +117,14 @@ fun SimpleApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, read
     LaunchedEffect(state.scene?.observer) { selected = null }
     LaunchedEffect(state.tutorialSeen) { if (state.tutorialSeen == false) tutorial = true }
 
-    when (page) {
-        SimplePage.MAIN -> MainScreen(state, model, view, onView = { view = it }, onSettings = { page = SimplePage.SETTINGS },
-            onAreas = ::openAreas, onGps = ::gps, cameraFov = cameraFov, onFov = { cameraFov = it },
-            onPeak = { selected = it }, onSearch = { search = true })
-        SimplePage.SETTINGS -> SimpleSettings(state, model, onBack = { page = SimplePage.MAIN }, onAreas = ::openAreas,
-            onTutorial = { tutorial = true })
-        SimplePage.AREAS -> SimpleAreas(state, model, onBack = { page = areasFrom }, onUsed = { page = SimplePage.MAIN })
-    }
+    // System pages are sheets over the main view, one on top of the other; Compose ones each fill the screen.
+    val sheets = LocalNativeUi.current != null
+    if (onMain || sheets) MainScreen(state, model, view, onView = { view = it }, onSettings = { page = SimplePage.SETTINGS },
+        onAreas = ::openAreas, onGps = ::gps, cameraFov = cameraFov, onFov = { cameraFov = it },
+        onPeak = { selected = it }, onSearch = { search = true })
+    if (page == SimplePage.SETTINGS || sheets && page == SimplePage.AREAS && areasFrom == SimplePage.SETTINGS) PagePane(onBack = { page = SimplePage.MAIN }) { SimpleSettings(state, model,
+        onBack = { page = SimplePage.MAIN }, onAreas = ::openAreas, onTutorial = { if (sheets) page = SimplePage.MAIN; tutorial = true }) }
+    if (page == SimplePage.AREAS) PagePane(onBack = { page = areasFrom }) { SimpleAreas(state, model, onBack = { page = areasFrom }, onUsed = { page = SimplePage.MAIN }) }
     com.harsh.peakbud.feature.photo.PhotoLabelHost(state, model)
     if (search) SpotPicker(state, model, onDismiss = { search = false }, onShowPeak = { peak ->
         model.focus(peak.peak.id); model.pan(Geography.wrap180(peak.bearingDeg - state.heading)); search = false })
@@ -184,13 +190,14 @@ private fun MainScreen(state: PanoramaState, model: PanoramaViewModel, view: Sim
         if (camera) 1 else 0, visible = true, accent = com.harsh.peakbud.ui.simple.theme.SlateLightColors.primary, darkAccent = com.harsh.peakbud.ui.simple.theme.SlateDarkColors.primary, onSelect = { onView(if (it == 1) SimpleView.CAMERA else SimpleView.SKYLINE) },
         dark = camera || scheme.background.luminance() < .5f)
     val rail = landscape && nativeBar == null
+    NativeLook(overCamera = camera)
     // Space the bottom bar covers above the safe area (the Material bar, or the system tab bar on iOS).
-    val barClearance = nativeBar?.let { (it - safe.calculateBottomPadding()).coerceAtLeast(0.dp) } ?: NavBarClearance
-    val railInset = if (rail) safe.calculateLeftPadding(androidx.compose.ui.unit.LayoutDirection.Ltr) + RailWidth else 0.dp
+    val barClearance = nativeBar?.let { (it - safe.calculateBottomPadding()).coerceAtLeast(0.dp) } ?: TabSize.basicBar
+    val railInset = if (rail) safe.calculateLeftPadding(androidx.compose.ui.unit.LayoutDirection.Ltr) + TabSize.basicRail else 0.dp
     val photos = com.harsh.peakbud.feature.camera.rememberPhotoCapture()
     Box(Modifier.fillMaxSize().background(if (camera) Color.Black else scheme.background)) {
         // The view is the screen: mountains edge to edge; the navigation floats over it, translucent.
-        CompositionLocalProvider(com.harsh.peakbud.ui.simple.theme.LocalViewStartInset provides railInset) {
+        com.harsh.peakbud.ui.simple.theme.ClearOfScreenSides(start = railInset.takeIf { rail }) {
             if (camera) CameraPanel(state, Modifier.fillMaxSize(), onAreas, onGps, model::startCameraTracking, onFov, fullScreen = true,
                 safeTop = safe.calculateTopPadding() + if (rail) SimpleSpace.sm else TopClearance,
                 safeBottom = safe.calculateBottomPadding() + if (rail) SimpleSpace.sm else barClearance, capture = photos, onOnline = model::goOnline, onPeak = onPeak)
@@ -200,47 +207,33 @@ private fun MainScreen(state: PanoramaState, model: PanoramaViewModel, view: Sim
         // content colour too, which the translucent containers below can't pass on.
         MaterialTheme(colorScheme = if (camera) com.harsh.peakbud.ui.simple.theme.SlateDarkColors else scheme) { CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
             val veil = MaterialTheme.colorScheme.surface.copy(alpha = .6f)
-            val destinations = listOf(Triple(SimpleView.SKYLINE, Str.simple_skyline, Res.drawable.ic_landscape), Triple(SimpleView.CAMERA, Str.simple_camera, Res.drawable.ic_photo_camera))
+            val destinations = listOf(NavItem(strings(Str.simple_skyline), Res.drawable.ic_landscape, Res.drawable.ic_landscape_filled, !camera) { onView(SimpleView.SKYLINE) },
+                NavItem(strings(Str.simple_camera), Res.drawable.ic_photo_camera, Res.drawable.ic_photo_camera_filled, camera) { onView(SimpleView.CAMERA) })
             val followButton = @Composable {
-                FilledTonalIconButton(onClick = model::startCameraTracking,
+                if (!NativeGlassButton(Res.drawable.ic_explore, strings(Str.follow_phone), onClick = model::startCameraTracking)) FilledTonalIconButton(onClick = model::startCameraTracking,
                     colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = veil, contentColor = MaterialTheme.colorScheme.onSurface)) {
                     Icon(painterResource(Res.drawable.ic_explore), contentDescription = strings(Str.follow_phone))
                 }
             }
             val locateButton = @Composable {
-                FilledTonalIconButton(onClick = onGps, colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = veil, contentColor = MaterialTheme.colorScheme.onSurfaceVariant)) {
+                if (!NativeGlassButton(Res.drawable.ic_my_location, strings(Str.use_my_location), onClick = onGps)) FilledTonalIconButton(onClick = onGps, colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = veil, contentColor = MaterialTheme.colorScheme.onSurfaceVariant)) {
                     Icon(painterResource(Res.drawable.ic_my_location), contentDescription = strings(Str.use_my_location))
                 }
             }
             val settingsButton = @Composable {
                 // Off the rail it sits on the picture itself: over the camera, on a veil of its own.
-                IconButton(onClick = onSettings, colors = IconButtonDefaults.iconButtonColors(containerColor = if (camera && !rail) veil else Color.Transparent)) { Icon(painterResource(Res.drawable.ic_settings), contentDescription = strings(Str.settings)) }
+                if (!NativeGlassButton(Res.drawable.ic_settings, strings(Str.settings), onClick = onSettings)) IconButton(onClick = onSettings, colors = IconButtonDefaults.iconButtonColors(containerColor = if (camera && !rail) veil else Color.Transparent)) { Icon(painterResource(Res.drawable.ic_settings), contentDescription = strings(Str.settings)) }
             }
             // Look from another place. The camera always looks from where you are.
             val searchable = !camera && !state.isDemo
-            if (rail) NavigationRail(Modifier.fillMaxHeight(), containerColor = veil, contentColor = MaterialTheme.colorScheme.onSurface,
-                windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Start + WindowInsetsSides.Vertical)) {
-                if (searchable) SearchButton(onClick = onSearch)
-                Spacer(Modifier.weight(1f))
-                destinations.forEach { (value, label, icon) ->
-                    NavigationRailItem(selected = view == value, onClick = { onView(value) },
-                        icon = { Icon(painterResource(icon), contentDescription = null) }, label = { Text(strings(label)) })
-                }
-                Spacer(Modifier.weight(1f))
-                settingsButton()
-                Spacer(Modifier.height(SimpleSpace.sm))
-            } else {
+            if (rail) NavRail(destinations, Modifier, top = { if (searchable) SearchButton(onClick = onSearch) }, bottom = settingsButton)
+            else {
                 Row(Modifier.align(Alignment.TopEnd).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.End))
-                    .padding(SimpleSpace.xs)) {
+                    .padding(SimpleSpace.xs), horizontalArrangement = Arrangement.spacedBy(buttonGap())) {
                     if (searchable) SearchButton(onClick = onSearch)
                     settingsButton()
                 }
-                if (nativeBar == null) NavigationBar(Modifier.align(Alignment.BottomCenter), containerColor = veil) {
-                    destinations.forEach { (value, label, icon) ->
-                        NavigationBarItem(selected = view == value, onClick = { onView(value) },
-                            icon = { Icon(painterResource(icon), contentDescription = null) }, label = { Text(strings(label)) })
-                    }
-                }
+                if (nativeBar == null) NavBar(destinations, Modifier.align(Alignment.BottomCenter))
             }
 
             // A download, from start to "ready", clear of the search and settings buttons; the bottom keeps the notices that ask for something.
@@ -265,9 +258,19 @@ private fun MainScreen(state: PanoramaState, model: PanoramaViewModel, view: Sim
             if (!camera && waiting != null) Surface(Modifier.align(Alignment.Center), shape = CircleShape, color = veil) {
                 Row(Modifier.padding(horizontal = SimpleSpace.lg, vertical = SimpleSpace.sm), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(SimpleSpace.sm)) {
-                    CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                    SceneBusy(16.dp)
                     Text(waiting, style = MaterialTheme.typography.labelLarge)
                 }
+            }
+
+            // Landscape without the rail (iOS): at the end edge, beside the notices, so a tall one can't push these onto the
+            // buttons at the top.
+            if (landscape && !rail && !camera) Column(Modifier.align(Alignment.BottomEnd)
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.End)).padding(bottom = barClearance + safe.calculateBottomPadding()).padding(SimpleSpace.md),
+                horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(SimpleSpace.sm)) {
+                if (zoomed && !nothing) zoomChip()
+                if (locate) locateButton()
+                if (follow) followButton()
             }
 
             // Notices: stock snackbars, bottom-centre of the view (beside the rail in landscape, above the bar in portrait).
@@ -275,6 +278,7 @@ private fun MainScreen(state: PanoramaState, model: PanoramaViewModel, view: Sim
                 .padding(start = railInset, bottom = if (rail) safe.calculateBottomPadding() else barClearance + safe.calculateBottomPadding())
                 // Landscape without the rail (iOS): keep the row clear of the Dynamic Island and the rounded corners.
                 .then(if (landscape && !rail) Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)) else Modifier)
+                .padding(top = safe.calculateTopPadding())
                 .padding(SimpleSpace.md), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(SimpleSpace.sm)) {
                 val looking = if (!camera && waiting == null) locating(state, strings) else null
                 if (looking != null) {
@@ -295,10 +299,12 @@ private fun MainScreen(state: PanoramaState, model: PanoramaViewModel, view: Sim
                 if (!oneRow) onlineControls(Modifier.align(Alignment.Start))
                 if (!rail && (!camera || oneRow)) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(SimpleSpace.sm)) {
                     if (oneRow) onlineControls(Modifier)
-                    Spacer(Modifier.weight(1f))
-                    if (!camera && zoomed && !nothing) zoomChip()
-                    if (locate) locateButton()
-                    if (follow) followButton()
+                    else {
+                        Spacer(Modifier.weight(1f))
+                        if (zoomed && !nothing) zoomChip()
+                        if (locate) locateButton()
+                        if (follow) followButton()
+                    }
                 }
                 val notice = Modifier.widthIn(max = 480.dp)
                 // Downloads are in the bar at the top (DownloadBar), not a notice here.
@@ -320,7 +326,7 @@ private fun MainScreen(state: PanoramaState, model: PanoramaViewModel, view: Sim
                     SimpleNotice.LOCATION -> Notice(strings(Str.peakbud_needs_precise_location_to_line_up_peaks_turn_it_on_in_android_settin), strings(Str.open_settings),
                         platform::openAppSettings, notice, onClose = model::dismissLocationNotice)
                     // Nothing to show: look online now, or download first (AreaRecommendation).
-                    SimpleNotice.EMPTY -> EmptyViewCard(recommendationView(state, strings), state, model, onAreas, notice)
+                    SimpleNotice.EMPTY -> EmptyViewCard(recommendationView(state, strings), state, model, onAreas, notice, scrolls = true)
                     SimpleNotice.SWITCHED -> state.switchedFrom?.let { from ->
                         LaunchedEffect(from.key) { delay(Toast.UNDO_SHOWN_MS); model.dismissAutoSwitch() }
                         Notice(strings(Str.switched_area, state.activePack?.name.orEmpty()), strings(Str.undo), model::undoAutoSwitch, notice, onClose = model::dismissAutoSwitch)
@@ -341,14 +347,15 @@ private fun MainScreen(state: PanoramaState, model: PanoramaViewModel, view: Sim
     }
 }
 
-private val RailWidth = 80.dp           // Material 3 NavigationRail
 private val TopClearance = 56.dp        // portrait: one button at the top (settings)
-private val NavBarClearance = 80.dp     // portrait: Material 3 NavigationBar
 
 /** A stock Material 3 snackbar: one line, one action, optionally a second action or a close button. */
 @Composable
 private fun Notice(text: String, action: String, onAction: () -> Unit, modifier: Modifier, secondary: Pair<String, () -> Unit>? = null, onClose: (() -> Unit)? = null) {
     val strings = rememberTrailStrings()
+    val close = onClose ?: onAction.takeIf { action == strings(Str.dismiss) }
+    if (NativeNoticeCard(NativeNotice(text, action = action.takeUnless { close == onAction }, secondAction = secondary?.first, closeLabel = close?.let { strings(Str.dismiss) }), modifier,
+            onAction = onAction, onSecond = { secondary?.second?.invoke() }, onClose = { close?.invoke() })) return
     Snackbar(modifier,
         action = {
             Row {
@@ -368,10 +375,14 @@ private fun PeakSheet(peak: PeakView, state: PanoramaState, view: SimpleView, si
     if (side) {
         // Landscape: a compact card at the right edge, so the view (and the peak) stays visible beside it.
         PlatformBackHandler(enabled = true, onBack = onDismiss)
-        Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(SimpleSpace.md), contentAlignment = Alignment.CenterEnd) {
+        NativeCover()
+        // Above the system tab bar (iOS), scrolling when larger text needs more height.
+        val bar = LocalNativeTabBar.current?.height ?: 0.dp
+        Box(Modifier.fillMaxSize().padding(bottom = (bar - WindowInsets.safeDrawing.asPaddingValues().calculateBottomPadding()).coerceAtLeast(0.dp))
+            .windowInsetsPadding(WindowInsets.safeDrawing).padding(SimpleSpace.md), contentAlignment = Alignment.CenterEnd) {
             Surface(Modifier.width(SidePanelWidth), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surface, shadowElevation = 6.dp) {
                 Box {
-                    PeakDetails(peak, state, view, Modifier.padding(SimpleSpace.lg).padding(end = SimpleSpace.xl), onCamera)
+                    PeakDetails(peak, state, view, Modifier.verticalScroll(rememberScrollState()).padding(SimpleSpace.lg).padding(end = SimpleSpace.xl), onCamera)
                     IconButton(onClick = onDismiss, Modifier.align(Alignment.TopEnd)) {
                         Icon(painterResource(Res.drawable.ic_close), contentDescription = rememberTrailStrings()(Str.dismiss), Modifier.size(SimpleSize.iconSmall))
                     }
@@ -380,6 +391,7 @@ private fun PeakSheet(peak: PeakView, state: PanoramaState, view: SimpleView, si
         }
         return
     }
+    NativeCover(whole = true)
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surface) {
         PeakDetails(peak, state, view, Modifier.padding(horizontal = SimpleSpace.section).padding(bottom = SimpleSpace.section), onCamera)
     }
@@ -416,8 +428,9 @@ private fun PeakDetails(peak: PeakView, state: PanoramaState, view: SimpleView, 
 internal fun PageScaffold(title: String, onBack: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     val strings = rememberTrailStrings()
     SystemBarsEffect(lightBackground = MaterialTheme.colorScheme.background.luminance() > .5f)
-    Scaffold(topBar = {
-        TopAppBar(title = { Text(title) }, navigationIcon = {
+    // The whole page: sideways, the keyboard covers everything below the search box.
+    Scaffold(Modifier.scrollHidesKeyboard(), topBar = {
+        TopAppBar(title = { Text(title, Modifier.semantics { heading() }) }, navigationIcon = {
             IconButton(onClick = onBack) { Icon(painterResource(Res.drawable.ic_arrow_back), contentDescription = strings(Str.back)) }
         }, colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background))
     }, containerColor = MaterialTheme.colorScheme.background) { padding ->

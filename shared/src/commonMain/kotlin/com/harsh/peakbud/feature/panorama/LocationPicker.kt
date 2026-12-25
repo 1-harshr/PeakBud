@@ -1,12 +1,10 @@
 package com.harsh.peakbud.feature.panorama
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -19,13 +17,15 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
+import com.harsh.peakbud.platform.NativeSearch
+import com.harsh.peakbud.ui.system.NativeCoordinates
+import com.harsh.peakbud.ui.system.NativePicker
 import com.harsh.peakbud.core.geo.Geography
 import com.harsh.peakbud.core.model.GeoPoint
 import com.harsh.peakbud.core.model.PeakView
@@ -36,10 +36,10 @@ import com.harsh.peakbud.data.regions.Vicinity
 import com.harsh.peakbud.device.AreaPlace
 import com.harsh.peakbud.platform.LocalPlatformServices
 import com.harsh.peakbud.platform.formatUs
-import com.harsh.peakbud.platform.fullScreenDialogProperties
 import com.harsh.peakbud.resources.*
 import com.harsh.peakbud.resources.Res
 import com.harsh.peakbud.telemetry.Telemetry
+import com.harsh.peakbud.ui.platform.*
 import com.harsh.peakbud.ui.text.Str
 import com.harsh.peakbud.ui.text.TrailStrings
 import com.harsh.peakbud.ui.text.rememberTrailStrings
@@ -69,13 +69,13 @@ internal sealed interface Picked {
 
 /** One search result row. [key] keeps the selection when the list refreshes as you type. */
 internal class PickerOption(val key: String, val icon: DrawableResource, val title: String, val detail: String?, val picked: Picked,
-                            val trailing: (@Composable () -> Unit)? = null)
+                            val trailing: (@Composable () -> Unit)? = null, /** Shows it in the view as it is, where [trailing] offers that. */ val showInView: (() -> Unit)? = null)
 
 /** Results for what is typed; [searching] while more are on the way, [problem] when the search couldn't run. */
 internal data class PickerResults(val options: List<PickerOption> = emptyList(), val searching: Boolean = false, val problem: String? = null)
 
 /** The button at the bottom for the current pick: [summary] under its name, then one clear action. */
-internal class PickerAction(val summary: String?, val label: String, val enabled: Boolean, val onClick: () -> Unit)
+internal class PickerAction(val summary: String?, val label: String, val enabled: Boolean, /** Nothing to confirm: no download. */ val atOnce: Boolean = false, val onClick: () -> Unit)
 
 private enum class PickMode { PLACE, COORDINATES }
 
@@ -127,7 +127,14 @@ private fun LocationPicker(title: String, subtitle: String, searchLabel: String,
         PickMode.COORDINATES -> coordinates?.let { Picked.Spot(it, coordinatesText(it, strings), name = null) }
     }
 
-    Dialog(onDismissRequest = onBack, properties = fullScreenDialogProperties()) {
+    val onLatitude: (String) -> Unit = { text -> fillCoordinates(text)?.let { (lat, lon) -> latitude = lat.first; south = lat.second; longitude = lon.first; west = lon.second }
+        ?: run { latitude = digitsOnly(text); if (text.trimStart().startsWith("-")) south = true } }
+    val onLongitude: (String) -> Unit = { text -> fillCoordinates(text)?.let { (lat, lon) -> latitude = lat.first; south = lat.second; longitude = lon.first; west = lon.second }
+        ?: run { longitude = digitsOnly(text); if (text.trimStart().startsWith("-")) west = true } }
+    if (NativePicker(title, NativeSearch(searchLabel, query, focus = filled == null).also { it.onQuery = { text -> query = text.take(MapLinks.MAX_LENGTH); pickOnly = false } }, options, results, picked, action,
+            onPick = { chosenKey = it }, onBack = onBack, coordinates = NativeCoordinates(latitude, longitude, south, west, latitudeBad(latitude), longitudeBad(longitude),
+                onLatitude, onLongitude, { south = it }, { west = it }).takeIf { mode == PickMode.COORDINATES }, onCoordinates = { mode = if (it) PickMode.COORDINATES else PickMode.PLACE })) return
+    FullScreenPage(onBack) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             TrailSystemBars(MaterialTheme.colorScheme.background.luminance() > .5f)
             BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
@@ -137,22 +144,12 @@ private fun LocationPicker(title: String, subtitle: String, searchLabel: String,
                     if (!typing) {
                         Row(Modifier.fillMaxWidth().padding(horizontal = TrailSpace.xs, vertical = TrailSpace.xs), verticalAlignment = Alignment.CenterVertically) {
                             IconButton(onClick = onBack) { Icon(painterResource(Res.drawable.ic_arrow_back), contentDescription = strings(Str.back)) }
-                            Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         Column(Modifier.padding(horizontal = TrailSpace.lg), verticalArrangement = Arrangement.spacedBy(TrailSpace.md)) {
                             if (!low) Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                                PickMode.entries.forEachIndexed { index, value ->
-                                    SegmentedButton(selected = mode == value, onClick = { mode = value },
-                                        shape = SegmentedButtonDefaults.itemShape(index, PickMode.entries.size),
-                                        icon = { SegmentedButtonDefaults.Icon(mode == value) {
-                                            Icon(painterResource(if (value == PickMode.PLACE) Res.drawable.ic_search else Res.drawable.ic_pin_drop), null,
-                                                Modifier.size(SegmentedButtonDefaults.IconSize))
-                                        } }) {
-                                        Text(strings(if (value == PickMode.PLACE) Str.picker_mode_place else Str.picker_mode_coordinates))
-                                    }
-                                }
-                            }
+                            ChoiceTabs(PickMode.entries.map { if (it == PickMode.PLACE) ChoiceTab(Res.drawable.ic_search, strings(Str.picker_mode_place)) else ChoiceTab(Res.drawable.ic_pin_drop, strings(Str.picker_mode_coordinates)) },
+                                mode.ordinal) { mode = PickMode.entries[it] }
                         }
                     }
                     Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -160,10 +157,7 @@ private fun LocationPicker(title: String, subtitle: String, searchLabel: String,
                             PickMode.PLACE -> PlacePane(query, { query = it.take(MapLinks.MAX_LENGTH); pickOnly = false }, searchLabel, options, results, chosenKey,
                                 focusFirst = filled == null, onPick = { chosenKey = it.key }, onBack = onBack.takeIf { typing })
                             PickMode.COORDINATES -> CoordinatesPane(latitude, longitude, south, west,
-                                onLatitude = { text -> fillCoordinates(text)?.let { (lat, lon) -> latitude = lat.first; south = lat.second; longitude = lon.first; west = lon.second }
-                                    ?: run { latitude = digitsOnly(text); if (text.trimStart().startsWith("-")) south = true } },
-                                onLongitude = { text -> fillCoordinates(text)?.let { (lat, lon) -> latitude = lat.first; south = lat.second; longitude = lon.first; west = lon.second }
-                                    ?: run { longitude = digitsOnly(text); if (text.trimStart().startsWith("-")) west = true } },
+                                onLatitude = onLatitude, onLongitude = onLongitude,
                                 onSouth = { south = it }, onWest = { west = it }) { if (typing) ActionBar(picked, action, low) }
                         }
                     }
@@ -185,17 +179,12 @@ private fun PlacePane(query: String, onQuery: (String) -> Unit, label: String, o
     val focusRequester = remember { FocusRequester() }
     // With a place already filled in there is nothing to type, and in landscape the keyboard would cover it.
     LaunchedEffect(Unit) { if (focusFirst) runCatching { focusRequester.requestFocus() } }
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().scrollHidesKeyboard()) {
         // [onBack] is set when the page's own header had to make way for the keyboard.
         Row(Modifier.fillMaxWidth().padding(start = if (onBack == null) TrailSpace.lg else TrailSpace.xs, end = TrailSpace.lg)
             .padding(vertical = if (onBack == null) TrailSpace.md else TrailSpace.xs), verticalAlignment = Alignment.CenterVertically) {
             onBack?.let { IconButton(onClick = it) { Icon(painterResource(Res.drawable.ic_arrow_back), contentDescription = strings(Str.back)) } }
-            OutlinedTextField(query, onQuery, singleLine = true, label = { Text(label) },
-                leadingIcon = { Icon(painterResource(Res.drawable.ic_search), null) },
-                trailingIcon = if (query.isEmpty()) null else { { IconButton(onClick = { onQuery("") }) { Icon(painterResource(Res.drawable.ic_close), strings(Str.dismiss)) } } },
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { options.firstOrNull()?.let(onChoose) }),
-                modifier = Modifier.weight(1f).focusRequester(focusRequester))
+            PlaceSearchField(query, onQuery, label, Modifier.weight(1f).focusRequester(focusRequester)) { options.firstOrNull()?.let(onChoose) }
         }
         if (results.searching) LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = TrailSpace.lg))
         val quiet = results.problem ?: if (query.isNotBlank() && !results.searching && options.isEmpty()) strings(Str.picker_nothing_found) else null
@@ -209,26 +198,9 @@ private fun PlacePane(query: String, onQuery: (String) -> Unit, label: String, o
             if (at >= 0 && (row == null || row.offset + row.size > list.layoutInfo.viewportEndOffset)) list.animateScrollToItem(at)
         }
         LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(bottom = TrailSpace.md)) {
-            items(options, key = { it.key }) { option -> OptionRow(option, option.key == chosenKey) { onChoose(option) } }
-        }
-    }
-}
-
-@Composable
-private fun OptionRow(option: PickerOption, chosen: Boolean, onClick: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    Surface(Modifier.fillMaxWidth().semantics { selected = chosen }.clickable(onClick = onClick),
-        color = if (chosen) colors.secondaryContainer else colors.background, contentColor = if (chosen) colors.onSecondaryContainer else colors.onBackground) {
-        Row(Modifier.heightIn(min = 56.dp).padding(horizontal = TrailSpace.lg, vertical = TrailSpace.sm),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(TrailSpace.lg)) {
-            Icon(painterResource(option.icon), null, Modifier.size(22.dp), tint = if (chosen) colors.onSecondaryContainer else colors.onSurfaceVariant)
-            Column(Modifier.weight(1f)) {
-                Text(option.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                option.detail?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = if (chosen) colors.onSecondaryContainer else colors.onSurfaceVariant,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            itemsIndexed(options, key = { _, it -> it.key }) { index, option ->
+                OptionRow(index, options.size, option.icon, option.title, option.detail, option.trailing, option.key == chosenKey) { onChoose(option) }
             }
-            option.trailing?.invoke()
-            if (chosen) Icon(painterResource(Res.drawable.ic_check_circle), rememberTrailStrings()(Str.picker_selected), Modifier.size(22.dp), tint = colors.primary)
         }
     }
 }
@@ -239,9 +211,9 @@ private fun CoordinatesPane(latitude: String, longitude: String, south: Boolean,
     val strings = rememberTrailStrings()
     val focusRequester = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focusRequester.requestFocus() } }
-    val latBad = latitude.isNotEmpty() && latitude.toCoordinate()?.let { it > 90 } != false
-    val lonBad = longitude.isNotEmpty() && longitude.toCoordinate()?.let { it > 180 } != false
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = TrailSpace.lg, vertical = TrailSpace.md),
+    val latBad = latitudeBad(latitude)
+    val lonBad = longitudeBad(longitude)
+    Column(Modifier.fillMaxSize().scrollHidesKeyboard().verticalScroll(rememberScrollState()).padding(horizontal = TrailSpace.lg, vertical = TrailSpace.md),
         verticalArrangement = Arrangement.spacedBy(TrailSpace.md)) {
         CoordinateField(latitude, onLatitude, strings(Str.picker_latitude), strings(Str.picker_latitude_example),
             if (latBad) strings(Str.picker_latitude_range) else null, Modifier.focusRequester(focusRequester),
@@ -303,6 +275,9 @@ private fun ActionBar(picked: Picked?, action: @Composable (Picked) -> PickerAct
 // --- Coordinates ---
 
 private fun String.toCoordinate(): Double? = trim().replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() }
+
+private fun latitudeBad(text: String) = text.isNotEmpty() && text.toCoordinate()?.let { it > 90 } != false
+private fun longitudeBad(text: String) = text.isNotEmpty() && text.toCoordinate()?.let { it > 180 } != false
 
 /** What may be typed in a coordinate box: digits and one decimal point (a minus sign switches the hemisphere instead). */
 private fun digitsOnly(text: String): String {
@@ -455,9 +430,10 @@ private fun spotOption(suggestion: SpotSearch.Suggestion, state: PanoramaState, 
             // The same summit in the current view can be shown there instead of standing on it.
             val inView = state.scene?.peaks?.firstOrNull { it.peak.id == hit.peak.id }
                 ?: state.scene?.peaks?.firstOrNull { Geography.distance(it.peak.point, hit.peak.point) <= SAME_SUMMIT_M }
+            val show = inView?.takeIf { onShowPeak != null }?.let { view -> { Telemetry.event("spot_search", "kind" to "peak"); onShowPeak?.invoke(view); onDismiss() } }
             PickerOption("peak:${hit.peak.id}", Res.drawable.ic_landscape, hit.peak.name, detail, Picked.Spot(hit.peak.point, hit.peak.name, summit = true),
-                trailing = inView?.takeIf { onShowPeak != null }?.let { view -> {
-                    TextButton(onClick = { Telemetry.event("spot_search", "kind" to "peak"); onShowPeak?.invoke(view); onDismiss() },
+                showInView = show, trailing = show?.let { {
+                    TextButton(onClick = show,
                         modifier = Modifier.semantics { contentDescription = strings(Str.spot_show_in_view_description, hit.peak.name) }) {
                         Text(strings(Str.spot_show_in_view))
                     }
@@ -494,7 +470,7 @@ private fun spotAction(picked: Picked, state: PanoramaState, model: PanoramaView
             val pack = picked.hit.pack
             val region = picked.hit.region
             when {
-                pack != null -> PickerAction(strings(Str.downloaded), strings(Str.picker_open_area, pack.name), true) {
+                pack != null -> PickerAction(strings(Str.downloaded), strings(Str.picker_open_area, pack.name), true, atOnce = true) {
                     Telemetry.event("spot_search", "kind" to "area"); model.selectRegion(pack); onDismiss()
                 }
                 region != null -> PickerAction(strings(Str.picker_needs_area),
@@ -505,7 +481,7 @@ private fun spotAction(picked: Picked, state: PanoramaState, model: PanoramaView
             }
         }
         is Picked.ShortLink -> PickerAction(null, strings(Str.picker_find_link), false) {}  // handled by SpotPicker
-        is Picked.Spot -> if (state.looksOnline) PickerAction(null, strings(Str.picker_look_here), true) {
+        is Picked.Spot -> if (state.looksOnline) PickerAction(null, strings(Str.picker_look_here), true, atOnce = true) {
             Telemetry.event("spot_search", "kind" to if (picked.summit) "peak" else "place")
             // "My current location" goes back to following it.
             if (picked.here && state.isOnline) model.standAtMyLocation()
@@ -516,7 +492,7 @@ private fun spotAction(picked: Picked, state: PanoramaState, model: PanoramaView
             val covering = remember(picked, state.catalog, state.packs) { coveringAreas(picked.point, state).firstOrNull() }
             val around = remember(picked) { runCatching { DownloadArea.plan(picked.point, picked.title.take(100)) }.getOrNull() }
             when {
-                standing != null -> PickerAction(strings(Str.picker_in_area, standing.name), strings(Str.picker_look_here), true) {
+                standing != null -> PickerAction(strings(Str.picker_in_area, standing.name), strings(Str.picker_look_here), true, atOnce = true) {
                     Telemetry.event("spot_search", "kind" to if (picked.summit) "peak" else "place")
                     if (if (picked.here) model.standAtMyLocation() else model.standAt(picked.point, picked.groundM, picked.summit, picked.name)) onDismiss()
                 }

@@ -48,8 +48,11 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 /// Hosts the one shared Compose view controller full screen, with a system `UITabBar` floating over its bottom edge
 /// (Liquid Glass on iOS 26, the standard bar before). The Compose screens choose the tabs, the selection and whether
 /// the bar shows (NativeTabBar.kt); this controller draws them and reports taps and the bar's height back.
-final class TabBarHostController: UIViewController, UITabBarDelegate, NativeTabBarHost {
+final class TabBarHostController: UIViewController, UITabBarDelegate, NativeTabBarHost, NativeUiHost {
     private let bridge = NativeTabBarBridge()
+    private let ui = NativeUiBridge()
+    private let controls = NativeControlsView()
+    private lazy var pages = NativePagesPresenter(host: self, bridge: ui)
     private let tabBar = UITabBar()
     private var symbols: [(String, String)] = []
     private var shown = false
@@ -59,12 +62,17 @@ final class TabBarHostController: UIViewController, UITabBarDelegate, NativeTabB
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .black
-        let compose = MainViewControllerKt.MainViewController(tabBar: bridge)
+        let compose = MainViewControllerKt.MainViewController(tabBar: bridge, native: ui)
         addChild(compose)
         compose.view.frame = view.bounds
         compose.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         view.addSubview(compose.view)
         compose.didMove(toParent: self)
+
+        controls.frame = view.bounds
+        controls.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        controls.onAction = { [weak self] id, action in self?.ui.controlTapped(id: id, action: action) }
+        view.addSubview(controls)
 
         tabBar.delegate = self
         tabBar.translatesAutoresizingMaskIntoConstraints = false
@@ -77,6 +85,7 @@ final class TabBarHostController: UIViewController, UITabBarDelegate, NativeTabB
             tabBar.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor),
         ])
         bridge.host = self
+        ui.host = self
     }
 
     override func viewDidLayoutSubviews() {
@@ -100,6 +109,7 @@ final class TabBarHostController: UIViewController, UITabBarDelegate, NativeTabB
             symbols = wanted
             tabBar.setItems(tabs.enumerated().map { index, tab in
                 let item = UITabBarItem(title: tab.title, image: UIImage(systemName: tab.symbol), tag: index)
+                item.selectedImage = UIImage(systemName: tab.symbol + ".fill")
                 item.accessibilityIdentifier = "tab_\(index)"
                 return item
             }, animated: false)
@@ -134,10 +144,40 @@ final class TabBarHostController: UIViewController, UITabBarDelegate, NativeTabB
         }
     }
 
+    // MARK: NativeUiHost
+
+    func button(id: Int32, button: NativeButton, x: Double, y: Double, width: Double, height: Double) {
+        controls.button(id, button, frame: CGRect(x: x, y: y, width: width, height: height))
+    }
+
+    func notice(id: Int32, notice: NativeNotice, x: Double, y: Double, width: Double, height: Double) {
+        controls.notice(id, notice, frame: CGRect(x: x, y: y, width: width, height: height))
+    }
+
+    func remove(id: Int32) { controls.remove(id) }
+
+    func noticeHeight(notice: NativeNotice, width: Double) -> Double { controls.height(of: notice, width: width) }
+
+    func cover(hidden: Bool, covered: Bool) {
+        controls.hide(hidden)
+        tabBar.accessibilityElementsHidden = covered
+    }
+
+    func present(pages: [NativeShownPage], alert: NativeShownAlert?) { self.pages.present(pages: pages, alert: alert) }
+
+    func look(dark: Bool, controlsDark: Bool, accent: Int32) {
+        let tint = UIColor(argb: UInt32(bitPattern: accent))
+        controls.overrideUserInterfaceStyle = controlsDark ? .dark : .light
+        controls.tintColor = tint
+        pages.look(dark: dark, tint: tint)
+    }
+
     // MARK: UITabBarDelegate
 
     func tabBar(_ tabBar: UITabBar, didSelect item: UITabBarItem) {
         bridge.tabTapped(index: Int32(item.tag))
+        // UIKit finishes selecting after this returns, so an item that only opens something (Photo) is put back then.
+        DispatchQueue.main.async { [weak self] in self?.bridge.restoreSelection() }
     }
 }
 

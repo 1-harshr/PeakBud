@@ -1,8 +1,8 @@
 # Basic Dependencies
 
-PeakBud is a native Android application built with Kotlin and Jetpack Compose.
-Versions are centralized in `gradle/libs.versions.toml` and dependencies are
-declared in `app/build.gradle.kts`.
+PeakBud is a Kotlin Multiplatform app for Android and iOS with one Compose Multiplatform UI.
+Versions are centralized in `gradle/libs.versions.toml`; shared dependencies are
+declared in `shared/build.gradle.kts`, the Android app's own in `app/build.gradle.kts`.
 
 ## Android SDK Compatibility
 
@@ -15,6 +15,7 @@ on other development machines. `minSdk` remains 26 and `targetSdk` remains 36.
 
 | Capability | Dependency | Purpose |
 | --- | --- | --- |
+| Material 3 | Compose Multiplatform Material 3 1.13.0 | The UI components. On Android it resolves to AndroidX Material 3 1.5.0, which has the Expressive components `ui/platform` uses in `androidMain`; nothing extra is declared for them. |
 | Asynchronous work | Kotlin coroutines Core and Android 1.10.2 | Structured concurrency, Flow, background terrain calculations, and main-thread updates. Kotlin coroutines provide the async functionality for this app. |
 | Coroutine tests | Kotlin coroutines Test 1.10.2 | Controlled dispatchers and virtual time in unit tests. |
 | Camera | CameraX Core, Camera2, Lifecycle, and View 1.5.3 | Lifecycle-aware camera access and `PreviewView`, which can be embedded in Compose using `AndroidView`. |

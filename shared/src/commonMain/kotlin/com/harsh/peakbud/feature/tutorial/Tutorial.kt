@@ -12,24 +12,20 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.Stroke
 import org.jetbrains.compose.resources.painterResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.ui.window.Dialog
-import com.harsh.peakbud.platform.fullScreenDialogProperties
+import com.harsh.peakbud.platform.LocalNativeUi
+import com.harsh.peakbud.ui.platform.FullScreenPage
 import com.harsh.peakbud.ui.text.Str
 import com.harsh.peakbud.ui.text.StringRes
 import com.harsh.peakbud.resources.Res
@@ -42,7 +38,6 @@ import com.harsh.peakbud.data.settings.Preferences
 import com.harsh.peakbud.data.terrain.DemoTerrain
 import com.harsh.peakbud.feature.panorama.PanoramaCanvas
 import com.harsh.peakbud.feature.panorama.PanoramaState
-import com.harsh.peakbud.feature.panorama.distance
 import com.harsh.peakbud.feature.panorama.height
 import com.harsh.peakbud.ui.text.rememberTrailStrings
 import com.harsh.peakbud.ui.theme.*
@@ -81,7 +76,7 @@ fun TutorialScreen(preferences: Preferences, firstRun: Boolean = false, onClose:
     )
     val pager = rememberPagerState { pages.size }
     val scope = rememberCoroutineScope()
-    Dialog(onDismissRequest = onClose, properties = fullScreenDialogProperties()) {
+    FullScreenPage(onClose) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
                 // Side by side whenever the screen is wider than tall: a stacked illustration would be a thin strip.
@@ -89,7 +84,7 @@ fun TutorialScreen(preferences: Preferences, firstRun: Boolean = false, onClose:
                 val barPadding = if (wide) TrailSpace.xs else TrailSpace.sm
                 Column(Modifier.fillMaxSize()) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = TrailSpace.lg, vertical = barPadding), verticalAlignment = Alignment.CenterVertically) {
-                        Text(strings(Str.tutorial), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                        Text(strings(Str.tutorial), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f).semantics { heading() })
                         // The last page has Done; Skip there would be a second way to say the same. Its room stays so the bar doesn't jump.
                         if (pager.currentPage < pages.lastIndex) TextButton(onClick = onClose) { Text(strings(Str.tutorial_skip)) }
                         else Box(Modifier.minimumInteractiveComponentSize())
@@ -122,10 +117,12 @@ fun TutorialScreen(preferences: Preferences, firstRun: Boolean = false, onClose:
                             words(Modifier.fillMaxWidth().heightIn(max = this@BoxWithConstraints.maxHeight * .4f))
                         }
                     }
+                    // iOS asks for location right after this page, which then has one way on: Continue.
+                    val asksNext = LocalNativeUi.current != null && firstRun && pager.currentPage == pages.lastIndex
                     Row(Modifier.fillMaxWidth().padding(horizontal = TrailSpace.lg, vertical = if (wide) TrailSpace.sm else TrailSpace.lg),
                         verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.widthIn(min = TrailSize.sidePanel / 3)) {
-                            if (pager.currentPage > 0) TextButton(onClick = { scope.launch { pager.animateScrollToPage(pager.currentPage - 1) } }) { Text(strings(Str.tutorial_back)) }
+                            if (pager.currentPage > 0 && !asksNext) TextButton(onClick = { scope.launch { pager.animateScrollToPage(pager.currentPage - 1) } }) { Text(strings(Str.tutorial_back)) }
                         }
                         Row(Modifier.weight(1f).semantics { contentDescription = strings(Str.tutorial_step, pager.currentPage + 1, pages.size) },
                             horizontalArrangement = Arrangement.Center) {
@@ -138,7 +135,7 @@ fun TutorialScreen(preferences: Preferences, firstRun: Boolean = false, onClose:
                         Box(Modifier.widthIn(min = TrailSize.sidePanel / 3), contentAlignment = Alignment.CenterEnd) {
                             val last = pager.currentPage == pages.lastIndex
                             Button(onClick = { if (last) onClose() else scope.launch { pager.animateScrollToPage(pager.currentPage + 1) } }) {
-                                Text(strings(if (last) Str.tutorial_done else Str.tutorial_next))
+                                Text(strings(if (asksNext) Str.tutorial_continue else if (last) Str.tutorial_done else Str.tutorial_next))
                             }
                         }
                     }

@@ -16,6 +16,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.harsh.peakbud.data.settings.ThemeMode
+import com.harsh.peakbud.ui.platform.PlatformTheme
 import com.harsh.peakbud.ui.theme.LocalTrailSceneColors
 import com.harsh.peakbud.ui.theme.TrailSceneColors
 
@@ -97,7 +98,7 @@ private val SlateShapes = Shapes(
 fun SimpleTheme(themeMode: ThemeMode = ThemeMode.SYSTEM, content: @Composable () -> Unit) {
     val dark = when (themeMode) { ThemeMode.SYSTEM -> isSystemInDarkTheme(); ThemeMode.LIGHT -> false; ThemeMode.DARK -> true }
     CompositionLocalProvider(LocalTrailSceneColors provides if (dark) SlateNightScene else SlateDayScene, LocalSceneChrome provides SceneChrome.Simple.copy(depth = if (dark) DepthColors.Night else DepthColors.Day, eyeLine = if (dark) EyeLineColors.Night else EyeLineColors.Day)) {
-        MaterialTheme(colorScheme = if (dark) SlateDarkColors else SlateLightColors, typography = SlateTypography, shapes = SlateShapes) {
+        PlatformTheme(colorScheme = if (dark) SlateDarkColors else SlateLightColors, typography = SlateTypography, shapes = SlateShapes) {
             CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface, content = content)
         }
     }

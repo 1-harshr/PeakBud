@@ -11,6 +11,8 @@
 		379D4C6DBBA934A8EF44CDDE /* FirebaseCrashlytics in Frameworks */ = {isa = PBXBuildFile; productRef = 108F0D6F9A31550A5E7E3D81 /* FirebaseCrashlytics */; };
 		445C052442747365B7CB2124 /* FirebaseCore in Frameworks */ = {isa = PBXBuildFile; productRef = 16D66C9411832E1B7D572C76 /* FirebaseCore */; };
 		A10000000000000000000001 /* iOSApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000001 /* iOSApp.swift */; };
+		A10000000000000000000021 /* NativePages.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000021 /* NativePages.swift */; };
+		A10000000000000000000020 /* NativeControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000020 /* NativeControls.swift */; };
 		A10000000000000000000004 /* FirebaseTelemetry.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000006 /* FirebaseTelemetry.swift */; };
 		A10000000000000000000002 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000002 /* Assets.xcassets */; };
 		A10000000000000000000003 /* regions in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000003 /* regions */; };
@@ -20,6 +22,8 @@
 /* Begin PBXFileReference section */
 		A20000000000000000000006 /* FirebaseTelemetry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FirebaseTelemetry.swift; sourceTree = "<group>"; };
 		A20000000000000000000001 /* iOSApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = iOSApp.swift; sourceTree = "<group>"; };
+		A20000000000000000000021 /* NativePages.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativePages.swift; sourceTree = "<group>"; };
+		A20000000000000000000020 /* NativeControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeControls.swift; sourceTree = "<group>"; };
 		A20000000000000000000002 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		A20000000000000000000003 /* regions */ = {isa = PBXFileReference; lastKnownFileType = folder; name = regions; path = ../shared/assets/regions; sourceTree = SOURCE_ROOT; };
 		A20000000000000000000004 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
@@ -54,6 +58,8 @@
 			isa = PBXGroup;
 			children = (
 				A20000000000000000000001 /* iOSApp.swift */,
+				A20000000000000000000021 /* NativePages.swift */,
+				A20000000000000000000020 /* NativeControls.swift */,
 				A20000000000000000000006 /* FirebaseTelemetry.swift */,
 				A20000000000000000000002 /* Assets.xcassets */,
 				A20000000000000000000004 /* Info.plist */,
@@ -191,6 +197,8 @@
 			buildActionMask = 2147483647;
 			files = (
 				A10000000000000000000001 /* iOSApp.swift in Sources */,
+				A10000000000000000000021 /* NativePages.swift in Sources */,
+				A10000000000000000000020 /* NativeControls.swift in Sources */,
 				A10000000000000000000004 /* FirebaseTelemetry.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

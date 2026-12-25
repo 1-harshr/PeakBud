@@ -5,21 +5,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalFocusManager
 import com.harsh.peakbud.ui.text.Str
-import com.harsh.peakbud.core.model.GeoPoint
-import com.harsh.peakbud.data.regions.DownloadArea
 import com.harsh.peakbud.data.regions.FarViewPlan
 import com.harsh.peakbud.data.regions.RegionPack
-import com.harsh.peakbud.device.AreaPlace
-import com.harsh.peakbud.platform.LocalPlatformServices
-import com.harsh.peakbud.platform.formatUs
 import com.harsh.peakbud.ui.text.rememberTrailStrings
 import com.harsh.peakbud.ui.theme.TrailSpace
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.launch
 
 /**
  * "Extend view distance": what may be seen from [area] that isn't on this phone. [working] while sight lines are traced;
@@ -28,7 +19,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun ExtendViewDialog(area: RegionPack, plan: FarViewPlan?, working: Boolean, reach: String?, onDismiss: () -> Unit, onDownload: (FarViewPlan) -> Unit) {
     val strings = rememberTrailStrings()
-    AlertDialog(onDismissRequest = onDismiss, title = { Text(strings(Str.extend_view)) }, text = {
+    if (!com.harsh.peakbud.ui.system.NativeExtendView(area, plan, working, reach, onDismiss, onDownload)) AlertDialog(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surface, title = { Text(strings(Str.extend_view)) }, text = {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(TrailSpace.md)) {
             if (working) Row(horizontalArrangement = Arrangement.spacedBy(TrailSpace.md), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 CircularProgressIndicator(Modifier.size(TrailSpace.xl), strokeWidth = TrailSpace.xxs)

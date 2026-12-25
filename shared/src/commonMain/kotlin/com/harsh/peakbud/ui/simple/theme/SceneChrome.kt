@@ -1,5 +1,7 @@
 package com.harsh.peakbud.ui.simple.theme
 
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
@@ -96,7 +98,20 @@ data class EyeLineColors(val line: Color, val shadow: Color, val labelText: Colo
     }
 }
 
-/** Width covered at the view's start edge by the Simple UI's navigation rail (and cutout), kept clear by the eye-line label. */
+/**
+ * Width covered at the view's left edge (the Simple UI's navigation rail, a camera cutout or the Dynamic Island) and at its
+ * right edge. The mountains run under both; names and captions keep clear.
+ */
 val LocalViewStartInset = androidx.compose.runtime.compositionLocalOf { 0.dp }
+val LocalViewEndInset = androidx.compose.runtime.compositionLocalOf { 0.dp }
+
+/** Shows [view] with names and captions clear of the sides of the screen that can't be used; [start] when something else covers the left one. */
+@androidx.compose.runtime.Composable
+fun ClearOfScreenSides(start: androidx.compose.ui.unit.Dp? = null, view: @androidx.compose.runtime.Composable () -> Unit) {
+    val safe = androidx.compose.foundation.layout.WindowInsets.safeDrawing.asPaddingValues()
+    androidx.compose.runtime.CompositionLocalProvider(
+        LocalViewStartInset provides (start ?: safe.calculateLeftPadding(androidx.compose.ui.unit.LayoutDirection.Ltr)),
+        LocalViewEndInset provides safe.calculateRightPadding(androidx.compose.ui.unit.LayoutDirection.Ltr), content = view)
+}
 
 val LocalSceneChrome = staticCompositionLocalOf { SceneChrome.Classic }

@@ -1,6 +1,6 @@
 package com.harsh.peakbud.feature.panorama
 
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -8,6 +8,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.harsh.peakbud.data.regions.CatalogRegion
@@ -38,7 +39,9 @@ internal fun TrekDialog(region: CatalogRegion, state: PanoramaState, model: Pano
     LaunchedEffect(region.id) { estimate = runCatching { model.trekFarEstimate(region) } }
     val far = estimate?.getOrNull()
     val total = region.downloadBytes + if (withFar) far?.downloadBytes ?: 0 else 0
-    AlertDialog(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surface,
+    val download = { model.downloadTrek(region, withFar && far != null); onDownload(); onDismiss() }
+    if (!com.harsh.peakbud.ui.system.NativeTrek(region, state, working = estimate == null, far = far?.let { strings(Str.trek_far_detail, wholeDistance(it.reachM, state, strings), storageSize(it.downloadBytes, strings)) },
+            withFar, { withFar = it }, strings(Str.trek_download, storageSize(total, strings)), download, onDismiss)) AlertDialog(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surface,
         title = { Text(region.name) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -57,8 +60,8 @@ internal fun TrekDialog(region: CatalogRegion, state: PanoramaState, model: Pano
                         CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
                         Text(strings(Str.trek_far_working), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    far != null -> Row(Modifier.fillMaxWidth().clickable { withFar = !withFar }, verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(withFar, { withFar = it })
+                    far != null -> Row(Modifier.fillMaxWidth().toggleable(withFar, role = Role.Checkbox) { withFar = it }, verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(withFar, null, Modifier.padding(14.dp))
                         Column(Modifier.weight(1f)) {
                             Text(strings(Str.trek_far_title), style = MaterialTheme.typography.bodyLarge)
                             Text(strings(Str.trek_far_detail, wholeDistance(far.reachM, state, strings), storageSize(far.downloadBytes, strings)),

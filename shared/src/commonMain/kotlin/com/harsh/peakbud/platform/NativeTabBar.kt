@@ -3,6 +3,7 @@ package com.harsh.peakbud.platform
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.Dp
@@ -30,6 +31,12 @@ interface NativeTabBar {
     fun clear()
 }
 
+/**
+ * [accent], as much darker as it takes to be read on the light bar: its glass takes on the ridges behind it, and on a mid
+ * grey small text needs a luminance this low for a contrast of 4.5.
+ */
+internal fun readableOnGlass(accent: Color): Color = generateSequence(0f) { it + .05f }.map { lerp(accent, Color.Black, it) }.first { it.luminance() <= .05f }
+
 val LocalNativeTabBar = staticCompositionLocalOf<NativeTabBar?> { null }
 
 /**
@@ -43,7 +50,7 @@ fun nativeTabBar(tabs: List<NativeTab>, selected: Int, visible: Boolean, accent:
                  dark: Boolean = MaterialTheme.colorScheme.background.luminance() < .5f): Dp? {
     val bar = LocalNativeTabBar.current ?: return null
     val select by rememberUpdatedState(onSelect)
-    SideEffect { bar.publish(tabs, selected, visible, accent.toArgb(), darkAccent.toArgb(), dark) { select(it) } }
+    SideEffect { bar.publish(tabs, selected, visible, readableOnGlass(accent).toArgb(), darkAccent.toArgb(), dark) { select(it) } }
     DisposableEffect(bar) { onDispose { bar.clear() } }
     return bar.height
 }
