@@ -1,0 +1,183 @@
+# Makes a release on GitHub, the one place both apps are published:
+#   PeakBud.apk           Android, signed with the upload key
+#   PeakBud-unsigned.ipa  iPhone, for sideloading (no paid Apple Developer account); see docs/releasing.md
+#   SHA256SUMS.txt
+# Start it by pushing a tag that matches the version in the code, such as v1.3. The names never change, so
+# github.com/<repo>/releases/latest/download/<name> always gives the newest build.
+#
+# A pull request that touches this file builds everything but publishes nothing.
+#
+# Uses the same repository secrets as app-distribution.yml. The repository and its logs are public.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+    paths: [".github/workflows/release.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  JAVA_VERSION: "21"
+  COMPILE_SDK_PACKAGE: "platforms;android-37.1"
+
+jobs:
+  version:
+    name: Check the version
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Both apps and the tag agree
+        run: |
+          ANDROID=$(sed -nE 's/.*versionName = "(.*)".*/\1/p' app/build.gradle.kts)
+          ANDROID_BUILD=$(sed -nE 's/.*versionCode = ([0-9]+).*/\1/p' app/build.gradle.kts)
+          IOS=$(sed -nE 's/.*MARKETING_VERSION = (.*);/\1/p' iosApp/iosApp.xcodeproj/project.pbxproj | sort -u)
+          IOS_BUILD=$(sed -nE 's/.*CURRENT_PROJECT_VERSION = (.*);/\1/p' iosApp/iosApp.xcodeproj/project.pbxproj | sort -u)
+          echo "Android $ANDROID ($ANDROID_BUILD), iOS $IOS ($IOS_BUILD), ref $GITHUB_REF_NAME"
+          if [ "$ANDROID" != "$IOS" ] || [ "$ANDROID_BUILD" != "$IOS_BUILD" ]; then
+            echo "::error::The Android and iOS versions differ"; exit 1
+          fi
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "v$ANDROID" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match version $ANDROID"; exit 1
+          fi
+          if [ ! -f "docs/releases/v$ANDROID.md" ]; then
+            echo "::error::Write what changed in docs/releases/v$ANDROID.md"; exit 1
+          fi
+
+  android:
+    name: Android
+    needs: version
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Install compile SDK
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "$COMPILE_SDK_PACKAGE" > /dev/null
+      - name: Run unit tests
+        run: ./gradlew :app:testDebugUnitTest :shared:testAndroidHostTest
+      - name: Add Firebase config and signing key
+        env:
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          for name in GOOGLE_SERVICES_JSON_BASE64 RELEASE_KEYSTORE_BASE64 RELEASE_KEYSTORE_PASSWORD RELEASE_KEY_ALIAS RELEASE_KEY_PASSWORD; do
+            if [ -z "${!name}" ]; then echo "::error::Secret $name is missing"; exit 1; fi
+          done
+          echo "$GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > app/google-services.json
+          echo "::add-mask::$(jq -r '.project_info.project_id' app/google-services.json)"
+          echo "$RELEASE_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/upload.jks"
+          cat > keystore.properties <<PROPS
+          storeFile=$RUNNER_TEMP/upload.jks
+          storePassword=$RELEASE_KEYSTORE_PASSWORD
+          keyAlias=$RELEASE_KEY_ALIAS
+          keyPassword=$RELEASE_KEY_PASSWORD
+          PROPS
+      - name: Build the APK and the Play bundle
+        run: ./gradlew :app:assembleRelease :app:bundleRelease
+      - name: Remove credentials
+        if: always()
+        run: rm -f "$RUNNER_TEMP/upload.jks" keystore.properties
+      - name: Check the signature
+        run: |
+          mkdir -p out
+          cp app/build/outputs/apk/release/app-release.apk out/PeakBud.apk
+          APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -n1)
+          "$APKSIGNER" verify --print-certs out/PeakBud.apk > "$RUNNER_TEMP/certs.txt"
+          if grep -q "CN=Android Debug" "$RUNNER_TEMP/certs.txt"; then echo "::error::Signed with a debug key"; exit 1; fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-android
+          path: out/PeakBud.apk
+          retention-days: 7
+          if-no-files-found: error
+      # For Google Play, which takes a bundle rather than an APK.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: play-bundle
+          path: app/build/outputs/bundle/release/app-release.aab
+          retention-days: 7
+          if-no-files-found: error
+
+  ios:
+    name: iPhone (unsigned)
+    needs: version
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Add Firebase config
+        env:
+          GOOGLE_SERVICE_INFO_PLIST_BASE64: ${{ secrets.GOOGLE_SERVICE_INFO_PLIST_BASE64 }}
+        run: |
+          if [ -z "$GOOGLE_SERVICE_INFO_PLIST_BASE64" ]; then echo "::error::Secret GOOGLE_SERVICE_INFO_PLIST_BASE64 is missing"; exit 1; fi
+          PLIST=iosApp/iosApp/GoogleService-Info.plist
+          echo "$GOOGLE_SERVICE_INFO_PLIST_BASE64" | base64 --decode > "$PLIST"
+          echo "::add-mask::$(/usr/libexec/PlistBuddy -c 'Print :GOOGLE_APP_ID' "$PLIST")"
+          echo "::add-mask::$(/usr/libexec/PlistBuddy -c 'Print :PROJECT_ID' "$PLIST")"
+      - name: Archive without signing
+        run: |
+          xcodebuild archive \
+            -project iosApp/iosApp.xcodeproj \
+            -scheme iosApp \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/PeakBud.xcarchive" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
+      - name: Package the IPA
+        run: |
+          mkdir -p out/Payload
+          cp -R "$RUNNER_TEMP/PeakBud.xcarchive/Products/Applications/PeakBud.app" out/Payload/
+          (cd out && zip -qry PeakBud-unsigned.ipa Payload)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-ios
+          path: out/PeakBud-unsigned.ipa
+          retention-days: 7
+          if-no-files-found: error
+
+  publish:
+    name: Publish on GitHub
+    needs: [android, ios]
+    if: ${{ github.event_name == 'push' && github.ref_type == 'tag' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          path: out
+          merge-multiple: true
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          (cd out && sha256sum PeakBud.apk PeakBud-unsigned.ipa > SHA256SUMS.txt)
+          { cat "docs/releases/$GITHUB_REF_NAME.md"; echo; cat docs/releases/install.md; } > "$RUNNER_TEMP/notes.md"
+          gh release create "$GITHUB_REF_NAME" out/PeakBud.apk out/PeakBud-unsigned.ipa out/SHA256SUMS.txt \
+            --verify-tag --latest --title "PeakBud ${GITHUB_REF_NAME#v}" --notes-file "$RUNNER_TEMP/notes.md"
