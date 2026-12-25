@@ -142,6 +142,8 @@
     <string name="online_unavailable">Couldn\'t load the mountains. Check your internet connection.</string>
     <string name="online_partial">Some terrain couldn\'t load, so parts of this view are less detailed.</string>
     <string name="privacy">Privacy</string>
+    <string name="privacy_policy">Privacy policy</string>
+    <string name="privacy_policy_url" translatable="false">https://1-harshr.github.io/peakbud/privacy/</string>
     <string name="spot_coordinates_ground">Coordinates · ground height %1$s</string>
     <string name="spot_peak_in_area">%1$s · in %2$s</string>
     <string name="spot_peak_away">%1$s · %2$s away</string>
@@ -369,6 +371,10 @@
     <string name="mode">Mode</string>
     <string name="mode_basic">Basic</string>
     <string name="mode_classic">Classic</string>
+    <string name="try_classic_title">Try Classic mode?</string>
+    <string name="try_classic_body">See every peak around you on a compass, browse them in a list, and name the peaks in your photos. You can switch back in Settings.</string>
+    <string name="try_classic_action">Try Classic</string>
+    <string name="not_now">Not now</string>
     <string name="peaks_in_view_from_here">Main peaks you can see</string>
     <string name="no_peaks_in_view_from_this_spot">No peaks in view from this spot.</string>
     <!-- The Simple tutorial: only what Simple has (Skyline, Camera, Settings › Hiking areas). -->

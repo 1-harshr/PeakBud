@@ -7,14 +7,21 @@
 <p align="center">Point your phone at the mountains and see their names. Works offline.</p>
 
 <p align="center">
+  <a href="https://github.com/1-harshr/PeakBud/releases/latest/download/PeakBud.apk"><b>Download for Android</b></a> ·
+  <a href="https://github.com/1-harshr/PeakBud/releases/latest/download/PeakBud-unsigned.ipa"><b>Download for iPhone</b></a> ·
+  <a href="https://github.com/1-harshr/PeakBud/releases">All releases</a>
+</p>
+
+<p align="center">
   <img src="docs/images/camera.png" width="240" alt="Camera with peak labels">
   <img src="docs/images/home.png" width="240" alt="Home skyline view">
   <img src="docs/images/regions.png" width="240" alt="Hiking areas">
 </p>
 
-PeakBud is an Android hiking companion. It uses your GPS position, compass and a downloaded elevation map to work
-out which summits are in view, then labels them on the live camera or on a drawn skyline. Nothing is uploaded and
-no internet is needed on the trail once an area is downloaded.
+PeakBud is a hiking companion for Android and iPhone. It uses your GPS position, compass and a downloaded elevation map to work
+out which summits are in view, then labels them on the live camera or on a drawn skyline. Once an
+area is downloaded, no internet is needed on the trail. What the app sends, and when, is in the
+[privacy policy](https://1-harshr.github.io/peakbud/privacy/).
 
 ## What it does
 
@@ -53,8 +60,15 @@ Labels are estimates. Compass interference, GPS error, clouds and trees affect w
 
 ## Install
 
-**From a build.** Download `app-debug.apk` and install it, allowing installs from unknown sources when prompted.
-Requires Android 8.0 (API 26) or newer with GPS and a compass; a rear camera is needed for the Camera tab.
+Every version of both apps is on the [Releases page](https://github.com/1-harshr/PeakBud/releases).
+
+**Android.** Open [PeakBud.apk](https://github.com/1-harshr/PeakBud/releases/latest/download/PeakBud.apk) on the phone and allow the install. Requires
+Android 8.0 (API 26) or newer with GPS and a compass; a rear camera is needed for the Camera tab.
+
+**iPhone.** PeakBud isn't in the App Store. Download
+[PeakBud-unsigned.ipa](https://github.com/1-harshr/PeakBud/releases/latest/download/PeakBud-unsigned.ipa) and sign it with your own free Apple ID
+using AltStore or Sideloadly ([steps and limits](docs/releasing.md#installing-on-an-iphone)). A free Apple ID means the
+app has to be refreshed every 7 days.
 
 **From source.**
 

@@ -30,7 +30,7 @@ import com.harsh.peakbud.ui.text.rememberTrailStrings
 
 /** What Settings can do besides changing a preference. Areas and credits are Basic's; Classic has its Regions tab for them. */
 internal class SettingsActions(
-    val update: (Preferences) -> Unit, val online: (Boolean) -> Unit, val tutorial: () -> Unit, val more: () -> Unit = {}, val report: () -> Unit = {},
+    val update: (Preferences) -> Unit, val online: (Boolean) -> Unit, val tutorial: () -> Unit, val more: () -> Unit = {}, val report: () -> Unit = {}, val policy: () -> Unit = {},
     val credits: () -> Unit = {}, val areas: () -> Unit = {}, val use: (RegionPack) -> Unit = {}, val delete: (RegionPack) -> Unit = {}, val cancelDownload: () -> Unit = {},
     val download: () -> Unit = {},
 )
@@ -70,7 +70,10 @@ internal fun NativePageBuilder.settings(state: PanoramaState, recommended: Recom
         switch("scale", strings(Str.true_heights), prefs.trueScale) { does.update(prefs.copy(trueScale = it)) }
         if (!basic) link("more", strings(Str.simple_more), onTap = does.more)
     }
-    val privacy: NativeRows.() -> Unit = { switch("diagnostics", strings(Str.send_crash_reports_and_usage), prefs.shareDiagnostics) { does.update(prefs.copy(shareDiagnostics = it)) } }
+    val privacy: NativeRows.() -> Unit = {
+        action("policy", strings(Str.privacy_policy), onTap = does.policy)
+        switch("diagnostics", strings(Str.send_crash_reports_and_usage), prefs.shareDiagnostics) { does.update(prefs.copy(shareDiagnostics = it)) }
+    }
     if (basic) {
         section(strings(Str.simple_help_privacy), footer = strings(Str.helps_fix_problems_your_location_is_never_sent)) {
             action("tutorial", strings(Str.tutorial), onTap = does.tutorial)
@@ -119,7 +122,7 @@ internal fun NativeSettings(state: PanoramaState, model: PanoramaViewModel, reco
     val platform = LocalPlatformServices.current
     var more by rememberSaveable { mutableStateOf(false) }
     val does = SettingsActions(update = model::updatePreferences, online = { if (it) model.goOnline() else model.goOffline() }, tutorial = onTutorial, more = { more = true },
-        report = { platform.openEmail(strings(Str.support_email), strings(Str.support_subject)) }, credits = onCredits, areas = onAreas, use = onUse, delete = onDelete,
+        report = { platform.openEmail(strings(Str.support_email), strings(Str.support_subject)) }, policy = { platform.openWebPage(strings(Str.privacy_policy_url)) }, credits = onCredits, areas = onAreas, use = onUse, delete = onDelete,
         cancelDownload = model::cancelImport, download = { recommended?.areas?.firstOrNull()?.download?.invoke(model) })
     NativePageSheet(strings(Str.settings), onClose, done = true) { settings(state, recommended, platform.appVersion, strings, does) }
     if (more) NativePageSheet(strings(Str.simple_more), onClose = { more = false }) { moreSettings(state.preferences, strings, model::updatePreferences) }

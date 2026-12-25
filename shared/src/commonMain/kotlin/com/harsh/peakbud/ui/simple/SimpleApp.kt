@@ -146,6 +146,11 @@ fun SimpleApp(model: PanoramaViewModel = viewModel { PanoramaViewModel() }, read
         SpotPicker(state, model, sent = text, onDismiss = { sent = null }, onShowPeak = { peak ->
             model.focus(peak.peak.id); model.pan(Geography.wrap180(peak.bearingDeg - state.heading)); sent = null })
     }
+    val photo by model.photos.state.collectAsStateWithLifecycle()
+    ClassicOffer(counting = state.tutorialSeen == true && !tutorial,
+        free = state.tutorialSeen == true && !tutorial && onMain && view == SimpleView.SKYLINE && !search && selected == null && sent == null && incoming == null && photo == null) {
+        model.updatePreferences(state.preferences.copy(simpleMode = false))
+    }
 }
 
 @Composable

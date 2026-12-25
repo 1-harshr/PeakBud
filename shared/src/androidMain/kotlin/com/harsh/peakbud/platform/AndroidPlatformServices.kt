@@ -65,6 +65,7 @@ class AndroidPlatformServices(context: Context) : PlatformServices {
     override fun hasPermission(permission: AppPermission): Boolean = context.has(permission)
     override fun openAppSettings() = start(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")))
     override fun openLocationSettings() = start(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+    override fun openWebPage(address: String) = start(Intent(Intent.ACTION_VIEW, Uri.parse(address)))
     override fun openEmail(address: String, subject: String): Boolean = runCatching {
         context.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:")).apply {
             putExtra(Intent.EXTRA_EMAIL, arrayOf(address)); putExtra(Intent.EXTRA_SUBJECT, subject)

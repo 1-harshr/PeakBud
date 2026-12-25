@@ -8,6 +8,7 @@ import kotlinx.coroutines.IO
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
@@ -93,9 +94,12 @@ class TerrariumTiles(
             val semaphore = Semaphore(PARALLEL)
             val done = AtomicCounter()
             coroutineScope {
+                val load = this
                 keys.map { key ->
                     async {
                         semaphore.withPermit {
+                            // Cancelling reaches the tiles one by one: a permit let go of must not start one it hasn't got to.
+                            load.ensureActive()
                             val heights = try { get(key) }
                                 catch (cancelled: CancellationException) { throw cancelled }
                                 catch (error: Exception) { if (required) throw error else null }

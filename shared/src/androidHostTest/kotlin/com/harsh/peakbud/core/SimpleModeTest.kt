@@ -8,6 +8,8 @@ import com.harsh.peakbud.core.projection.simplePeakList
 import com.harsh.peakbud.core.projection.simplePeaks
 import com.harsh.peakbud.core.projection.toLabel
 import com.harsh.peakbud.data.settings.AppSettings
+import com.harsh.peakbud.data.settings.CLASSIC_OFFER_MINUTES
+import com.harsh.peakbud.data.settings.Hint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -116,5 +118,22 @@ class SimpleModeTest {
         assertFalse(settings.preferences.first().simpleMode)
         settings.update(settings.preferences.first().copy(simpleMode = true))
         assertTrue(settings.preferences.first().simpleMode)
+    }
+
+    @Test fun classicIsOfferedOnceAfterAWhileInBasic() = withSettings { settings, _ ->
+        repeat(CLASSIC_OFFER_MINUTES - 1) { settings.addBasicMinute() }
+        assertFalse(settings.classicOfferDue.first())
+        settings.addBasicMinute()
+        assertTrue(settings.classicOfferDue.first())
+        settings.markHintSeen(Hint.TRY_CLASSIC)
+        repeat(CLASSIC_OFFER_MINUTES * 2) { settings.addBasicMinute() }
+        assertFalse(settings.classicOfferDue.first())
+    }
+
+    @Test fun someoneWhoHasBeenInClassicIsNotOfferedIt() = withSettings { settings, _ ->
+        settings.update(settings.preferences.first().copy(simpleMode = false))
+        settings.update(settings.preferences.first().copy(simpleMode = true))
+        repeat(CLASSIC_OFFER_MINUTES) { settings.addBasicMinute() }
+        assertFalse(settings.classicOfferDue.first())
     }
 }
