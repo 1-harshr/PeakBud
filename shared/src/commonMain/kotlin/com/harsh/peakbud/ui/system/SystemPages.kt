@@ -10,6 +10,7 @@ import com.harsh.peakbud.data.regions.FarViewPlan
 import com.harsh.peakbud.data.regions.PackKind
 import com.harsh.peakbud.data.regions.RegionPack
 import com.harsh.peakbud.data.settings.HeightFilter
+import com.harsh.peakbud.data.settings.LOWEST_PEAKS_M
 import com.harsh.peakbud.data.settings.ONLINE_RANGES_KM
 import com.harsh.peakbud.data.settings.Preferences
 import com.harsh.peakbud.data.settings.ThemeMode
@@ -46,6 +47,8 @@ internal fun NativePageBuilder.settings(state: PanoramaState, recommended: Recom
         if (online) slider("range", strings(Str.online_range_title),
             ONLINE_RANGES_KM.map { it to if (it == 0) strings(Str.online_range_max_long) else wholeDistance(it * 1_000.0, state, strings) },
             ONLINE_RANGES_KM.indexOf(prefs.onlineRangeKm).coerceAtLeast(0)) { does.update(prefs.copy(onlineRangeKm = it)) }
+        if (!basic) slider("lowest", strings(Str.lowest_peak), LOWEST_PEAKS_M.map { it to lowestPeakText(it, prefs, strings) },
+            LOWEST_PEAKS_M.indexOf(prefs.lowestPeakM).coerceAtLeast(0)) { does.update(prefs.copy(lowestPeakM = it)) }
     }
     // Also while online: areas are what to take where there is no signal.
     if (basic) section(strings(Str.simple_hiking_areas)) {

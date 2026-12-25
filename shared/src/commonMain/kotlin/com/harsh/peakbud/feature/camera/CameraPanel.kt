@@ -161,7 +161,7 @@ private fun CameraLabels(state: PanoramaState, pose: CameraPose, aligned: Boolea
         hits.clear()
         if (size.width <= TrailSpace.lg.toPx() * 2 || size.height <= 0) return@Canvas
         val peaks = if (chrome.simplePins != null) com.harsh.peakbud.ui.simple.simpleUiLabels(state.scene, state.preferences.heightFilter, state.focusedPeakId)
-            else state.scene?.peaks.orEmpty().toLabel(state.preferences.showUncertain, state.focusedPeakId, state.preferences.simpleMode)
+            else state.peaksOf(state.scene).toLabel(state.preferences.showUncertain, state.focusedPeakId, state.preferences.simpleMode)
         // Overlays cover the top and bottom; dots stay inside the clear area.
         val clearTop = safeTop.toPx() + TrailCanvas.labelMargin.toPx()
         val clearBottom = size.height - safeBottom.toPx()

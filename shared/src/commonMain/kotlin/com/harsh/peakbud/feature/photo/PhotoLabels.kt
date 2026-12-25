@@ -18,6 +18,7 @@ import com.harsh.peakbud.core.photo.PhotoAim
 import com.harsh.peakbud.core.projection.CameraProjector
 import com.harsh.peakbud.core.projection.toLabel
 import com.harsh.peakbud.feature.panorama.PanoramaState
+import com.harsh.peakbud.feature.panorama.peaksOf
 import com.harsh.peakbud.feature.panorama.pinCandidate
 import com.harsh.peakbud.feature.panorama.pinName
 import com.harsh.peakbud.feature.panorama.pinStyleFor
@@ -39,7 +40,7 @@ private const val TEXT_DP = 12.5f
 /** The peaks that fall inside the photo, nearest priority first, with where their summits are on it. */
 internal fun photoPins(scene: MountainScene, aim: PhotoAim, hidden: Set<String>, size: Size, state: PanoramaState, strings: TrailStrings): List<PinCandidate<PeakView>> {
     val lens = aim.lens(size.width.toDouble(), size.height.toDouble())
-    return scene.peaks.toLabel(state.preferences.showUncertain, null, state.preferences.simpleMode).mapNotNull { peak ->
+    return state.peaksOf(scene).toLabel(state.preferences.showUncertain, null, state.preferences.simpleMode).mapNotNull { peak ->
         if (peak.peak.id in hidden || PhotoAim.ownSummit(peak)) return@mapNotNull null
         val at = CameraProjector.project(peak.bearingDeg, peak.elevationDeg ?: return@mapNotNull null, aim.pose, lens) ?: return@mapNotNull null
         if (at.x !in 0f..size.width || at.y !in 0f..size.height) null else pinCandidate(peak, at.x, at.y, pinName(peak, strings), state, strings)

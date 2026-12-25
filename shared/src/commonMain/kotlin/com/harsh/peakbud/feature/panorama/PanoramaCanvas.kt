@@ -81,11 +81,11 @@ fun PanoramaCanvas(state: PanoramaState, modifier: Modifier, onPan: (Double) -> 
             tiltGate.snapTo(0f)
         }
     }
-    val outline = remember(state.scene, state.preferences.showUncertain, state.preferences.simpleMode, state.focusedPeakId, state.preferences.heightFilter, chrome) {
+    val outline = remember(state.scene, state.preferences.showUncertain, state.preferences.simpleMode, state.focusedPeakId, state.preferences.heightFilter, state.preferences.lowestPeakM, chrome) {
         PanoramaOutline.build(state.scene?.horizon.orEmpty(),
             // The Simple UI labels the peaks its height filter keeps; Classic its own choice, as before.
             if (chrome.simplePins != null) com.harsh.peakbud.ui.simple.simpleUiLabels(state.scene, state.preferences.heightFilter, state.focusedPeakId)
-            else state.scene?.peaks.orEmpty().toLabel(state.preferences.showUncertain, state.focusedPeakId, state.preferences.simpleMode), state.focusedPeakId)
+            else state.peaksOf(state.scene).toLabel(state.preferences.showUncertain, state.focusedPeakId, state.preferences.simpleMode), state.focusedPeakId)
     }
     // Simple UI: ridges by distance band, drawn far to near (core/projection/DepthLayers). Classic keeps one fill.
     val depthLayers = remember(outline, state.scene, chrome) {

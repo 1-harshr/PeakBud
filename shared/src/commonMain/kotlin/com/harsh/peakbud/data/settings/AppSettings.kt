@@ -28,7 +28,12 @@ data class Preferences(val useFeet: Boolean = false, val showUncertain: Boolean 
                        /** Online mode: the view from anywhere, with terrain streamed over the internet instead of a downloaded area. */
                        val onlineMode: Boolean = false,
                        /** How far the online view looks, in km, one of [ONLINE_RANGES_KM]; 0 for as far as can be seen. */
-                       val onlineRangeKm: Int = 0)
+                       val onlineRangeKm: Int = 0,
+                       /** Classic leaves out peaks lower than this, one of [LOWEST_PEAKS_M]; 0 shows them all. */
+                       val lowestPeakM: Int = 0)
+
+/** The heights Classic can start naming peaks from, in metres; 0 is no limit. */
+val LOWEST_PEAKS_M = (0..8_000 step 500).toList()
 
 /**
  * The online view distances to choose from, shortest first; the last (0) is as far as can be seen. None is shorter than
@@ -54,7 +59,8 @@ class AppSettings(private val store: DataStore<StoredPreferences>) {
         it[SIMPLE] ?: true,
         runCatching { HeightFilter.valueOf(it[HEIGHT_FILTER] ?: "HIGHER") }.getOrDefault(HeightFilter.HIGHER),
         it[TRUE_SCALE] ?: false, it[ONLINE] ?: false,
-        it[ONLINE_RANGE]?.takeIf { km -> km in ONLINE_RANGES_KM } ?: 0) }
+        it[ONLINE_RANGE]?.takeIf { km -> km in ONLINE_RANGES_KM } ?: 0,
+        it[LOWEST_PEAK]?.takeIf { m -> m in LOWEST_PEAKS_M } ?: 0) }
     val selectedRegion = store.data.map { it[REGION] }
     /** Whether the first-run tutorial was finished or skipped. Its own key, so preference updates never reset it. */
     val tutorialSeen = store.data.map { it[TUTORIAL_SEEN] ?: false }
@@ -65,7 +71,7 @@ class AppSettings(private val store: DataStore<StoredPreferences>) {
     suspend fun selectRegion(key: String?) { store.edit { if (key == null) it.remove(REGION) else it[REGION] = key } }
     suspend fun update(value: Preferences) {
         store.edit {
-            it[FEET] = value.useFeet; it[UNCERTAIN] = value.showUncertain; it[HEIGHT] = value.phoneHeightM; it[DEMO] = value.demoMode; it[DIAGNOSTICS] = value.shareDiagnostics; it[THEME] = value.themeMode.name; it[FOLLOW_TILT] = value.followTilt; it[SIMPLE] = value.simpleMode; it[HEIGHT_FILTER] = value.heightFilter.name; it[TRUE_SCALE] = value.trueScale; it[ONLINE] = value.onlineMode; it[ONLINE_RANGE] = value.onlineRangeKm
+            it[FEET] = value.useFeet; it[UNCERTAIN] = value.showUncertain; it[HEIGHT] = value.phoneHeightM; it[DEMO] = value.demoMode; it[DIAGNOSTICS] = value.shareDiagnostics; it[THEME] = value.themeMode.name; it[FOLLOW_TILT] = value.followTilt; it[SIMPLE] = value.simpleMode; it[HEIGHT_FILTER] = value.heightFilter.name; it[TRUE_SCALE] = value.trueScale; it[ONLINE] = value.onlineMode; it[ONLINE_RANGE] = value.onlineRangeKm; it[LOWEST_PEAK] = value.lowestPeakM
         }
     }
     companion object {
@@ -88,6 +94,7 @@ class AppSettings(private val store: DataStore<StoredPreferences>) {
         private val TRUE_SCALE = booleanPreferencesKey("true-scale")
         private val ONLINE = booleanPreferencesKey("online-mode")
         private val ONLINE_RANGE = intPreferencesKey("online-range-km")
+        private val LOWEST_PEAK = intPreferencesKey("lowest-peak-m")
         private val TUTORIAL_SEEN = booleanPreferencesKey("tutorial-seen")
         private val HINTS_SEEN = stringSetPreferencesKey("hints-seen")
     }

@@ -294,7 +294,7 @@ private fun DemoHome(scene: MountainScene?, preferences: Preferences, modifier: 
         val simpleChrome = com.harsh.peakbud.ui.simple.theme.LocalSceneChrome.current.simplePins != null
         val top = if (simpleChrome) .45f else (HomeNameRoom / maxHeight).coerceIn(.45f, .7f)
         if (scene != null) PanoramaCanvas(PanoramaState(scene = scene, initialized = true, heading = Geography.wrap360(heading.toDouble()), fov = 90.0,
-            preferences = preferences.copy(demoMode = true)), Modifier.fillMaxSize(), onPan = {}, onPeak = {}, dragHint = true,
+            preferences = preferences.copy(demoMode = true, lowestPeakM = 0)), Modifier.fillMaxSize(), onPan = {}, onPeak = {}, dragHint = true,
             reliefBand = if (top > .45f) top..(top + .18f).coerceAtMost(.88f) else null)
         // The canvas caption already reads "Demo landscape"; a badge here would cover the compass scale.
     }

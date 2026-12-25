@@ -49,18 +49,59 @@ object CompassDial {
     fun aroundYou(peaks: List<PeakView>, focusedId: String?): List<PeakView> =
         peaks.filter { it.distanceM >= UNDERFOOT_M || it.peak.id == focusedId }
 
+    /** A dial reaches at least this far when there are peaks to show there, even if the ground in view ends sooner. */
+    const val NEARBY_M = 60_000.0
+    /** Two points this close with one name and height are one mountain listed twice. */
+    private const val SAME_MOUNTAIN_M = 3_000.0
+
     /**
-     * The peaks around you that a closer ridge hides, tallest first, at most [limit]: the dial draws them too, marked
-     * apart, after every peak in view. The [focusedId] peak is not repeated here (it already leads the peaks in view).
-     * Some mountains are listed twice (two points, one name and height): each is shown once, and not at all as hidden
-     * when its other point is in view. Nothing farther than [withinM] is shown: a hidden giant hundreds of kilometres off
-     * would squeeze everything the view is about into the centre.
+     * Every peak around you that isn't in view (a closer ridge hides it, or its terrain is missing), tallest first: the
+     * dial draws them all, marked apart. The [focusedId] peak is not repeated here (it already leads the peaks in view).
+     * A mountain listed twice is shown once, and not at all as hidden when its other point is in view.
      */
-    fun hiddenAround(peaks: List<PeakView>, focusedId: String?, limit: Int, withinM: Double = Double.POSITIVE_INFINITY): List<PeakView> {
-        fun same(view: PeakView) = view.peak.name to view.peak.publishedHeightM
-        val shown = peaks.filter { it.visibility != Visibility.OCCLUDED || it.peak.id == focusedId }.mapTo(HashSet(), ::same)
-        return aroundYou(peaks.filter { it.visibility == Visibility.OCCLUDED && it.elevationDeg != null && it.distanceM <= withinM && same(it) !in shown }, null)
-            .inLabelPriority().distinctBy(::same).take(limit)
+    fun hiddenAround(peaks: List<PeakView>, focusedId: String?): List<PeakView> {
+        fun hidden(view: PeakView) = view.visibility == Visibility.OCCLUDED || view.visibility == Visibility.UNKNOWN
+        val kept = peaks.filter { !hidden(it) || it.peak.id == focusedId }.groupByTo(HashMap()) { it.peak.name to it.peak.publishedHeightM }
+        return aroundYou(peaks.filter { hidden(it) && it.peak.id != focusedId }, null).inLabelPriority().filter { view ->
+            val same = kept.getOrPut(view.peak.name to view.peak.publishedHeightM) { mutableListOf() }
+            same.none { Geography.distance(it.peak.point, view.peak.point) < SAME_MOUNTAIN_M }.also { if (it) same += view }
+        }
+    }
+
+    /**
+     * Which [count] of [peaks] (most important first) to name: at most [NAMES_PER_SIDE] in each eighth of the circle, so
+     * one crowded range doesn't take every name.
+     */
+    fun toName(peaks: List<PeakView>, count: Int): List<PeakView> {
+        val taken = IntArray(8)
+        return peaks.asSequence().filter { taken[(Geography.wrap360(it.bearingDeg) / 45).toInt().coerceIn(0, 7)]++ < NAMES_PER_SIDE }.take(count).toList()
+    }
+    private const val NAMES_PER_SIDE = 2
+
+    /**
+     * Moves dots that would touch apart, a little each, so close peaks stay separate dots. [x] and [y] are offsets from
+     * the centre and are changed in place; [size] is each dot's radius, [gap] the room between two. Nothing ends up within
+     * [inner] of the centre or beyond [outer].
+     */
+    fun spread(x: FloatArray, y: FloatArray, size: FloatArray, gap: Float, inner: Float, outer: Float) {
+        repeat(6) {
+            for (i in x.indices) {
+                for (j in i + 1 until x.size) {
+                    val apart = size[i] + size[j] + gap
+                    val dx = x[j] - x[i]; val dy = y[j] - y[i]
+                    if (dx > apart || dx < -apart || dy > apart || dy < -apart) continue
+                    val d = kotlin.math.hypot(dx, dy)
+                    if (d >= apart) continue
+                    val push = (apart - d) / 2
+                    val ux = if (d < .01f) 1f else dx / d; val uy = if (d < .01f) 0f else dy / d
+                    x[i] -= ux * push; y[i] -= uy * push; x[j] += ux * push; y[j] += uy * push
+                }
+                val r = kotlin.math.hypot(x[i], y[i])
+                val nearest = inner + size[i]
+                if (r < .01f) { x[i] = 0f; y[i] = nearest }
+                else (if (r < nearest) nearest else if (r > outer) outer else r).let { x[i] *= it / r; y[i] *= it / r }
+            }
+        }
     }
 
     /** Round distances for the faint rings: up to three, inside [reachM] and not crowding the centre or the rim. */

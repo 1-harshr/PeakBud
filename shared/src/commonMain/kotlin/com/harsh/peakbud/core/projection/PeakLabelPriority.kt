@@ -62,3 +62,7 @@ fun peaksAbove(peaks: Iterable<PeakView>, observerHeightM: Double, minAboveM: Do
         p.visibility == Visibility.TERRAIN_VISIBLE && (minAboveM == null ||
             (p.peak.publishedHeightM ?: p.geometryHeightM)?.let { it - observerHeightM > minAboveM } == true)
     }
+
+/** Classic's own height limit: the peaks at least [lowestM] high (published height, else the map's), all of them when it is 0. The [focusedId] peak always stays. */
+fun List<PeakView>.fromHeight(lowestM: Int, focusedId: String?): List<PeakView> =
+    if (lowestM <= 0) this else filter { it.peak.id == focusedId || (it.peak.publishedHeightM ?: it.geometryHeightM ?: return@filter false) >= lowestM }
