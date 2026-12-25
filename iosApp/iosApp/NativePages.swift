@@ -251,6 +251,7 @@ private struct PageView: View {
                 }
             }
         }
+        .scrollDismissesKeyboard(.immediately)
         .tint(state.tint)
     }
 }

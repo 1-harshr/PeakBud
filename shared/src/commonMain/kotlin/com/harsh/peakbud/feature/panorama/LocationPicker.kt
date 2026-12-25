@@ -179,7 +179,7 @@ private fun PlacePane(query: String, onQuery: (String) -> Unit, label: String, o
     val focusRequester = remember { FocusRequester() }
     // With a place already filled in there is nothing to type, and in landscape the keyboard would cover it.
     LaunchedEffect(Unit) { if (focusFirst) runCatching { focusRequester.requestFocus() } }
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().scrollHidesKeyboard()) {
         // [onBack] is set when the page's own header had to make way for the keyboard.
         Row(Modifier.fillMaxWidth().padding(start = if (onBack == null) TrailSpace.lg else TrailSpace.xs, end = TrailSpace.lg)
             .padding(vertical = if (onBack == null) TrailSpace.md else TrailSpace.xs), verticalAlignment = Alignment.CenterVertically) {
@@ -213,7 +213,7 @@ private fun CoordinatesPane(latitude: String, longitude: String, south: Boolean,
     LaunchedEffect(Unit) { runCatching { focusRequester.requestFocus() } }
     val latBad = latitudeBad(latitude)
     val lonBad = longitudeBad(longitude)
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = TrailSpace.lg, vertical = TrailSpace.md),
+    Column(Modifier.fillMaxSize().scrollHidesKeyboard().verticalScroll(rememberScrollState()).padding(horizontal = TrailSpace.lg, vertical = TrailSpace.md),
         verticalArrangement = Arrangement.spacedBy(TrailSpace.md)) {
         CoordinateField(latitude, onLatitude, strings(Str.picker_latitude), strings(Str.picker_latitude_example),
             if (latBad) strings(Str.picker_latitude_range) else null, Modifier.focusRequester(focusRequester),

@@ -60,6 +60,7 @@ import com.harsh.peakbud.ui.text.TrailStrings
 import com.harsh.peakbud.ui.text.rememberTrailStrings
 import com.harsh.peakbud.ui.platform.MapControls
 import com.harsh.peakbud.ui.platform.SceneAction
+import com.harsh.peakbud.ui.platform.scrollHidesKeyboard
 import com.harsh.peakbud.ui.theme.*
 import kotlin.math.*
 import org.jetbrains.compose.resources.DrawableResource
@@ -470,7 +471,7 @@ private fun CoverageDownloadDialog(selection: Set<TileCell>, state: PanoramaStat
         section { action("download", strings(Str.map_download_selection), enabled = option != null && state.importing == null && name.isNotBlank(), strong = true) { option?.let(onInstall) } }
     }) return
     AlertDialog(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surface, title = { Text(strings(Str.coverage_download_title)) }, text = {
-        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(TrailSpace.md)) {
+        Column(Modifier.scrollHidesKeyboard().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(TrailSpace.md)) {
             Text(summary,
                 style = MaterialTheme.typography.titleSmall)
             if (option == null) Text(problemText(choice.problem!!, state, strings), style = MaterialTheme.typography.bodyMedium)

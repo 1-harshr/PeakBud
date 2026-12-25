@@ -29,7 +29,6 @@ import androidx.compose.ui.graphics.layer.drawLayer
 import kotlin.math.roundToInt
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import org.jetbrains.compose.resources.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.graphics.Color
@@ -933,17 +932,14 @@ private fun Regions(state: PanoramaState, modifier: Modifier, bottomSpace: Dp, o
     // Far-view packs are not places to stand; they are listed only to show their size and to delete them.
     // Simple mode leaves far views (and the coverage map that makes them) to Full mode.
     val far = if (simple) emptyList() else state.packs.filter { it.kind == PackKind.FAR && matches(it.name, strings(Str.far_view_name, it.name)) }
-    // Like iOS lists: dragging the list puts the keyboard away, so the results can be read in full.
     val listState = rememberLazyListState()
     val focus = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
-    val listDragged by listState.interactionSource.collectIsDraggedAsState()
-    LaunchedEffect(listDragged) { if (listDragged) { keyboard?.hide(); focus.clearFocus() } }
     // A new search starts at the top, where its best matches are, not at the old scroll position.
     LaunchedEffect(query) { listState.scrollToItem(0) }
     // With the keyboard up, the last results can still be scrolled above it.
     val keyboardSpace = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(TrailSpace.sm)) {
+    Column(modifier.scrollHidesKeyboard(), verticalArrangement = Arrangement.spacedBy(TrailSpace.sm)) {
         // Search first; the two ways to get more coverage sit beside it as compact buttons.
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(TrailSpace.sm)) {
             ListSearchField(query, { query = it }, strings(Str.search_keywords), Modifier.weight(1f)) { keyboard?.hide(); focus.clearFocus() }

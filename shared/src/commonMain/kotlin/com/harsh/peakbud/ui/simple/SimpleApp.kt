@@ -428,7 +428,8 @@ private fun PeakDetails(peak: PeakView, state: PanoramaState, view: SimpleView, 
 internal fun PageScaffold(title: String, onBack: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     val strings = rememberTrailStrings()
     SystemBarsEffect(lightBackground = MaterialTheme.colorScheme.background.luminance() > .5f)
-    Scaffold(topBar = {
+    // The whole page: sideways, the keyboard covers everything below the search box.
+    Scaffold(Modifier.scrollHidesKeyboard(), topBar = {
         TopAppBar(title = { Text(title, Modifier.semantics { heading() }) }, navigationIcon = {
             IconButton(onClick = onBack) { Icon(painterResource(Res.drawable.ic_arrow_back), contentDescription = strings(Str.back)) }
         }, colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background))
