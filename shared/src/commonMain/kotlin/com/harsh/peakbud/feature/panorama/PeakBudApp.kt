@@ -1077,6 +1077,7 @@ private fun SettingsDialog(state: PanoramaState, model: PanoramaViewModel, onTut
     if (NativeSettings(state, model, recommended = null, onClose = onDismiss, onTutorial = onTutorial)) return
     var phoneHeight by remember { mutableFloatStateOf(state.preferences.phoneHeightM.toFloat()) }
     val prefs = state.preferences
+    val platform = LocalPlatformServices.current
     SettingsPage(strings(Str.settings), onDismiss) {
         val simple = prefs.simpleMode
         SettingsGroup { ModeChoice(simple) { model.updatePreferences(prefs.copy(simpleMode = it)) } }
@@ -1108,6 +1109,8 @@ private fun SettingsDialog(state: PanoramaState, model: PanoramaViewModel, onTut
         }
         SectionLabel(strings(Str.privacy))
         SettingsGroup {
+            LinkRow(strings(Str.privacy_policy)) { platform.openWebPage(strings(Str.privacy_policy_url)) }
+            RowDivider(Modifier.padding(horizontal = TrailSpace.lg))
             SettingSwitch(strings(Str.send_crash_reports_and_usage), strings(Str.helps_fix_problems_your_location_is_never_sent), prefs.shareDiagnostics) { model.updatePreferences(prefs.copy(shareDiagnostics = it)) }
         }
         // Rarely needed: folded away so it doesn't sit beside everyday settings, and left out of Simple mode.
@@ -1133,7 +1136,6 @@ private fun SettingsDialog(state: PanoramaState, model: PanoramaViewModel, onTut
         }
         SectionLabel(strings(Str.about), Modifier.padding(top = TrailSpace.sm))
         SettingsGroup {
-            val platform = LocalPlatformServices.current
             val email = strings(Str.support_email)
             GroupCell { Column(Modifier.padding(horizontal = TrailSpace.lg, vertical = TrailSpace.lg)) {
                 Text(strings(Str.developed_by), style = MaterialTheme.typography.bodyLarge)

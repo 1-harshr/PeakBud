@@ -59,6 +59,8 @@ interface PlatformServices {
     fun openInMaps(point: GeoPoint, name: String) {}
     /** Opens the mail app; false when there is none. */
     fun openEmail(address: String, subject: String): Boolean
+    /** [address] in the browser. */
+    fun openWebPage(address: String)
     /** Opens the share sheet for a finished drawing as it is (PNG), with [caption] as its text. */
     suspend fun shareImage(image: ImageBitmap, caption: String)
     /** Saves a finished camera photo to the phone's gallery (Photos on iOS); false when it could not. */

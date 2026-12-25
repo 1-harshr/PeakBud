@@ -114,6 +114,8 @@ class IosPlatformServices : PlatformServices {
     /** iOS does not let apps open the Location Services page itself; the app's own settings page is the closest. */
     override fun openLocationSettings() { open(UIApplicationOpenSettingsURLString) }
 
+    override fun openWebPage(address: String) { open(address) }
+
     override fun openEmail(address: String, subject: String): Boolean {
         @Suppress("CAST_NEVER_SUCCEEDS")
         val encoded = (subject as NSString).stringByAddingPercentEncodingWithAllowedCharacters(NSCharacterSet.URLQueryAllowedCharacterSet) ?: ""

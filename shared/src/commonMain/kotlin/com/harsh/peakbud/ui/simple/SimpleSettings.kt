@@ -29,6 +29,7 @@ import com.harsh.peakbud.feature.panorama.PanoramaViewModel
 import com.harsh.peakbud.feature.panorama.storageSize
 import com.harsh.peakbud.feature.panorama.TrekDialog
 import com.harsh.peakbud.feature.panorama.trekSubtitle
+import com.harsh.peakbud.platform.LocalPlatformServices
 import com.harsh.peakbud.platform.NativeConfirm
 import com.harsh.peakbud.resources.*
 import com.harsh.peakbud.ui.platform.*
@@ -49,6 +50,7 @@ internal fun SimpleSettings(state: PanoramaState, model: PanoramaViewModel, onBa
     var delete by remember { mutableStateOf<RegionPack?>(null) }
     var credits by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+    val platform = LocalPlatformServices.current
     val cell = state.gpsFix?.point?.let { (it.latitude * 100).toInt() to (it.longitude * 100).toInt() }
     LaunchedEffect(cell, state.catalog.size) { model.planNearby() }
     val showCredits: () -> Unit = {
@@ -103,6 +105,8 @@ internal fun SimpleSettings(state: PanoramaState, model: PanoramaViewModel, onBa
             SectionTitle(strings(Str.simple_help_privacy))
             SettingsGroup {
                 LinkRow(strings(Str.tutorial), onClick = onTutorial)
+                RowDivider(Modifier.padding(start = SimpleSpace.lg))
+                LinkRow(strings(Str.privacy_policy)) { platform.openWebPage(strings(Str.privacy_policy_url)) }
                 RowDivider(Modifier.padding(start = SimpleSpace.lg))
                 SwitchRow(strings(Str.send_crash_reports_and_usage), strings(Str.helps_fix_problems_your_location_is_never_sent), prefs.shareDiagnostics) {
                     model.updatePreferences(prefs.copy(shareDiagnostics = it))

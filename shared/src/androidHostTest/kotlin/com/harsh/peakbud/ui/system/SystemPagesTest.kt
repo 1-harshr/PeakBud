@@ -24,7 +24,7 @@ class SystemPagesTest {
         GeoPoint(28.5, 83.5), 0.0, "test", emptyList())
 
     private fun page(prefs: Preferences, state: PanoramaState = PanoramaState()): NativePage {
-        val does = SettingsActions(update = { saved = it }, online = { opened += "online $it" }, tutorial = { opened += "tutorial" }, more = { opened += "more" }, report = { opened += "report" },
+        val does = SettingsActions(update = { saved = it }, online = { opened += "online $it" }, tutorial = { opened += "tutorial" }, more = { opened += "more" }, report = { opened += "report" }, policy = { opened += "policy" },
             credits = { opened += "credits" }, areas = { opened += "areas" }, use = { opened += "use ${it.id}" }, delete = { opened += "delete ${it.id}" })
         return nativePage("Settings", {}) { settings(state.copy(preferences = prefs), null, "1.0", strings, does) }
     }
@@ -32,8 +32,13 @@ class SystemPagesTest {
     private fun NativePage.row(id: String) = sections.flatMap { it.rows }.single { it.id == id }
 
     @Test fun eachModeHasItsOwnRows() {
-        assertEquals(listOf("mode", "peaks", "online", "areas", "appearance", "feet", "scale", "tutorial", "diagnostics", "credits"), page(Preferences(simpleMode = true)).ids)
-        assertEquals(listOf("mode", "online", "lowest", "appearance", "feet", "scale", "more", "tutorial", "demo", "diagnostics", "developer", "report"), page(Preferences(simpleMode = false)).ids)
+        assertEquals(listOf("mode", "peaks", "online", "areas", "appearance", "feet", "scale", "tutorial", "policy", "diagnostics", "credits"), page(Preferences(simpleMode = true)).ids)
+        assertEquals(listOf("mode", "online", "lowest", "appearance", "feet", "scale", "more", "tutorial", "demo", "policy", "diagnostics", "developer", "report"), page(Preferences(simpleMode = false)).ids)
+    }
+
+    @Test fun thePrivacyPolicyOpensInBothModes() {
+        for (simple in listOf(true, false)) page(Preferences(simpleMode = simple)).actions.getValue("policy").onTap()
+        assertEquals(listOf("policy", "policy"), opened)
     }
 
     @Test fun viewDistanceShowsOnlyOnline() {

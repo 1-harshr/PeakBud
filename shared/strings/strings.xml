@@ -142,6 +142,8 @@
     <string name="online_unavailable">Couldn\'t load the mountains. Check your internet connection.</string>
     <string name="online_partial">Some terrain couldn\'t load, so parts of this view are less detailed.</string>
     <string name="privacy">Privacy</string>
+    <string name="privacy_policy">Privacy policy</string>
+    <string name="privacy_policy_url" translatable="false">https://1-harshr.github.io/peakbud/privacy/</string>
     <string name="spot_coordinates_ground">Coordinates · ground height %1$s</string>
     <string name="spot_peak_in_area">%1$s · in %2$s</string>
     <string name="spot_peak_away">%1$s · %2$s away</string>
