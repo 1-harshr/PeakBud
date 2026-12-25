@@ -33,7 +33,7 @@ class SystemPagesTest {
 
     @Test fun eachModeHasItsOwnRows() {
         assertEquals(listOf("mode", "peaks", "online", "areas", "appearance", "feet", "scale", "tutorial", "diagnostics", "credits"), page(Preferences(simpleMode = true)).ids)
-        assertEquals(listOf("mode", "online", "appearance", "feet", "scale", "more", "tutorial", "demo", "diagnostics", "developer", "report"), page(Preferences(simpleMode = false)).ids)
+        assertEquals(listOf("mode", "online", "lowest", "appearance", "feet", "scale", "more", "tutorial", "demo", "diagnostics", "developer", "report"), page(Preferences(simpleMode = false)).ids)
     }
 
     @Test fun viewDistanceShowsOnlyOnline() {
@@ -43,6 +43,14 @@ class SystemPagesTest {
         online.actions.getValue("range").onChoose(0)
         assertEquals(30, saved?.onlineRangeKm)
         assertFalse(page(Preferences(simpleMode = false, onlineMode = true, demoMode = true)).row("online").on)
+    }
+
+    @Test fun peaksCanBeHiddenBelowAHeight() {
+        val page = page(Preferences(simpleMode = false, lowestPeakM = 5_000))
+        assertEquals("5,000 m", page.row("lowest").options[page.row("lowest").selected])
+        page.actions.getValue("lowest").onChoose(0)
+        assertEquals(0, saved?.lowestPeakM)
+        assertEquals("16,400 ft", page(Preferences(simpleMode = false, useFeet = true)).row("lowest").options[10])
     }
 
     @Test fun rowsChangeTheirOwnSettingOnly() {

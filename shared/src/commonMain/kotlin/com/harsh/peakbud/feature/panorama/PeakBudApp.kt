@@ -848,12 +848,13 @@ private fun PeakList(state: PanoramaState, modifier: Modifier, bottomSpace: Dp, 
     val strings = rememberTrailStrings()
     val simple = state.preferences.simpleMode
     val peaks = if (simple) state.scene?.peaks.orEmpty().simplePeakList()
-    else state.scene?.peaks.orEmpty().sortedWith(compareBy<PeakView> { when (it.visibility) {
+    else state.peaksOf(state.scene).sortedWith(compareBy<PeakView> { when (it.visibility) {
         Visibility.TERRAIN_VISIBLE -> 0; Visibility.UNCERTAIN -> 1; Visibility.OCCLUDED -> 2; Visibility.UNKNOWN -> 3
     } }.thenBy { it.distanceM })
     LazyColumn(modifier, contentPadding = PaddingValues(top = TrailSpace.xs, bottom = bottomSpace + TrailSpace.sm), verticalArrangement = Arrangement.spacedBy(TrailSpace.xxs)) {
         if (peaks.isEmpty()) item {
-            EmptyState(if (state.isOnline && (state.scene == null || state.onlineNames != com.harsh.peakbud.data.online.OnlineView.Names.LOADED))
+            EmptyState(if (!simple && !state.scene?.peaks.isNullOrEmpty()) strings(Str.lowest_peak_none, lowestPeakText(state.preferences.lowestPeakM, state.preferences, strings))
+                else if (state.isOnline && (state.scene == null || state.onlineNames != com.harsh.peakbud.data.online.OnlineView.Names.LOADED))
                 onlineWaiting(state, strings) ?: onlineProblem(state, strings)?.text ?: strings(if (needsSpot(state)) Str.online_search_subtitle else Str.online_names_loading)
                 else if (state.calculating && state.scene == null) strings(Str.finding_nearby_peaks) else if (state.noRegion) strings(Str.choose_a_hiking_area_in_regions_to_list_its_peaks)
                 // Same reason Home gives when the view can't be worked out from here.
@@ -1079,7 +1080,13 @@ private fun SettingsDialog(state: PanoramaState, model: PanoramaViewModel, onTut
     SettingsPage(strings(Str.settings), onDismiss) {
         val simple = prefs.simpleMode
         SettingsGroup { ModeChoice(simple) { model.updatePreferences(prefs.copy(simpleMode = it)) } }
-        SettingsGroup { OnlineChoice(state, { if (it) model.goOnline() else model.goOffline() }) { model.updatePreferences(prefs.copy(onlineRangeKm = it)) } }
+        SettingsGroup {
+            OnlineChoice(state, { if (it) model.goOnline() else model.goOffline() }) { model.updatePreferences(prefs.copy(onlineRangeKm = it)) }
+            if (!simple) {
+                RowDivider(Modifier.padding(horizontal = TrailSpace.lg))
+                GroupCell { LowestPeakSlider(prefs) { model.updatePreferences(prefs.copy(lowestPeakM = it)) } }
+            }
+        }
         SectionLabel(strings(Str.display))
         SettingsGroup {
             ChoiceRow(strings(Str.appearance), ThemeMode.entries.map { it to strings(when (it) { ThemeMode.SYSTEM -> Str.theme_system; ThemeMode.LIGHT -> Str.theme_light; ThemeMode.DARK -> Str.theme_dark }) },

@@ -9,7 +9,7 @@
     <string name="exit_full_screen">Exit full screen</string>
     <string name="show_skyline_view">Show the skyline</string>
     <string name="show_circle_view">Show peaks all around (circle)</string>
-    <string name="dial_description">Peaks all around you, by direction and distance, with the way you face at the top. Drag around the centre to turn it; tap a peak for details.</string>
+    <string name="dial_description">Peaks all around you, by direction and distance, with the way you face at the top. Drag around the centre to turn it, hold and slide over the dots for their names, and tap a name for details.</string>
     <string name="camera_last_known_location">Last known location</string>
     <string name="app_name">PeakBud</string>
     <string name="splash_made_by">Made with ❤️ by musa_fir</string>
@@ -127,6 +127,9 @@
     <!-- Beside "View online": what it shares. -->
     <string name="online_shares">Online needs internet, and shares roughly where you look from.</string>
     <string name="online_leave">Go offline</string>
+    <string name="lowest_peak">Hide peaks below</string>
+    <string name="lowest_peak_off">Off</string>
+    <string name="lowest_peak_none">No peaks here are %1$s or higher. Change “Hide peaks below” in Settings to see the lower ones.</string>
     <string name="online_range_title">View distance</string>
     <string name="online_range_max_long">As far as you can see</string>
     <string name="online_loading">Loading mountains…</string>

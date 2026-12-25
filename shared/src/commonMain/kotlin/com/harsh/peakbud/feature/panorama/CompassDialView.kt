@@ -1,13 +1,16 @@
 package com.harsh.peakbud.feature.panorama
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.drag
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.CornerRadius
@@ -16,8 +19,13 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerInputChange
+import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
@@ -35,22 +43,25 @@ import kotlin.math.atan2
 import kotlin.math.hypot
 import kotlin.math.min
 
-/** At most this many names on the dial. */
+/** At most this many names of peaks in view on the dial, and as many of peaks a closer ridge hides. */
 private const val MAX_DIAL_NAMES = 12
-/** At most this many more peaks as small unnamed dots, the tallest of the rest. */
-private const val MAX_DIAL_EXTRA_DOTS = 8
-/** At most this many peaks a closer ridge hides, drawn hollow and named only where the peaks in view leave room. */
-private const val MAX_DIAL_HIDDEN = 8
+private const val MAX_DIAL_HIDDEN_NAMES = 8
+/** How many rings, ever farther from its dot, are tried for a name that has no room beside it. */
+private const val FAR_STEPS = 11
+/** Holding a finger still this long starts reading names under it; moving sooner turns the dial. */
+private const val HOLD_MS = 220L
 
 /**
- * Home's circle view: the main peaks around you at once, by direction and distance, the way you face at the top. Named
- * peaks are dots with a name (most important first, never overlapping, with a thin leader when the name sits a little
- * away), "maybe" peaks amber, and a few more of the tallest as small unnamed dots. The shaded wedge is what the skyline
- * view shows. Unlike the skyline, the dial also shows the tallest peaks a closer ridge hides, as hollow dots with
- * fainter names. Drag around the centre to turn it; tap a peak for its card.
+ * Home's circle view: every peak around you at once, by direction and distance, the way you face at the top. Unlike the
+ * skyline it also shows the peaks a closer ridge hides, as hollow dots. The most important ones have their name beside
+ * them (never overlapping, with a thin leader when it sits a little away), "maybe" peaks are amber, the rest are small
+ * dots without a name. The shaded wedge is what the skyline view shows.
+ *
+ * Drag around the centre to turn it. Hold a finger and slide it over the dots, or move a mouse over them, to read their
+ * names one by one; tapping an unnamed dot names it too. Tap a name, or a dot that has one, for the peak's card.
  *
  * The dial fills the width and the height above [bottomReserve] (below [topReserve]). [avoid] (in this view's pixels)
- * are controls floating over it: no name and no unnamed dot is put under them. The whole dial (rim, ticks and letters)
+ * are controls floating over it: no name and no dot is put under them. The whole dial (rim, ticks and letters)
  * keeps clear of [keepClear], shrinking or moving up or aside only as much as it must.
  */
 @Composable
@@ -63,42 +74,109 @@ fun CompassDialView(state: PanoramaState, modifier: Modifier, onPan: (Double) ->
     val density = LocalDensity.current
     val reservePx = with(density) { bottomReserve.toPx() }
     val topPx = with(density) { topReserve.toPx() }
-    val hits = remember { mutableListOf<Pair<Rect, PeakView>>() }
+    val haptics = LocalHapticFeedback.current
+    /** The names and the dots as last drawn, for finding what a finger is on. */
+    val names = remember { mutableListOf<Pair<Rect, PeakView>>() }
+    val dotsAt = remember { mutableListOf<Pair<Offset, PeakView>>() }
+    /** The peak whose name was asked for, and whether a finger is on it now (its name then keeps clear of the finger). */
+    var pointedId by remember { mutableStateOf<String?>(null) }
+    var pressing by remember { mutableStateOf(false) }
     val fitted = remember { arrayOfNulls<Pair<Any, Triple<Float, Float, Float>>>(1) }
     val centre = remember { floatArrayOf(0f, 0f) }
     val pan by rememberUpdatedState(onPan)
     val select by rememberUpdatedState(onPeak)
     val scene = state.scene
-    // The candidates, most important first (the focused peak leads, even when hidden): the names and the extra dots.
-    // Hidden peaks only as far as the header says peaks are named, or as the farthest peak in view.
+    // Most important first (the focused peak leads, even when hidden), then every peak a ridge hides.
     val namedM = viewRange(state) ?: 0.0
-    val candidates = remember(scene, namedM, state.preferences.showUncertain, state.preferences.simpleMode, state.focusedPeakId) {
-        val all = scene?.peaks.orEmpty()
+    val candidates = remember(scene, namedM, state.preferences.lowestPeakM, state.preferences.showUncertain, state.preferences.simpleMode, state.focusedPeakId) {
+        val all = state.peaksOf(scene)
         val inView = CompassDial.aroundYou(all.toLabel(state.preferences.showUncertain, state.focusedPeakId, state.preferences.simpleMode),
-            state.focusedPeakId).take(MAX_DIAL_NAMES + MAX_DIAL_EXTRA_DOTS)
-        inView + CompassDial.hiddenAround(all, state.focusedPeakId, MAX_DIAL_HIDDEN, maxOf(namedM, inView.maxOfOrNull { it.distanceM } ?: 0.0))
+            state.focusedPeakId)
+        val hidden = CompassDial.hiddenAround(all, state.focusedPeakId).let { val named = CompassDial.toName(it, MAX_DIAL_HIDDEN_NAMES); named + (it - named.toSet()) }
+        // A hidden giant hundreds of kilometres off sits at the rim: reaching for it would squeeze the rest into the centre.
+        val farthest = maxOf(namedM, inView.maxOfOrNull { it.distanceM } ?: 0.0, CompassDial.NEARBY_M)
+        DialPeaks(inView + hidden, inView.size, CompassDial.reach((inView + hidden).map { it.distanceM }, farthest))
     }
-    val reach = remember(scene, candidates) { scene?.let { CompassDial.reach(candidates.map { it.distanceM }, it.radiusM) } ?: 0.0 }
+    val reach = if (scene == null) 0.0 else candidates.reachM
+    val laidOut = remember(candidates) { arrayOfNulls<Pair<Float, Array<Offset>>>(1) }
     val cardinals = listOf(strings(Str.n), strings(Str.e), strings(Str.s), strings(Str.w))
     Canvas(modifier.clipToBounds()
         .semantics { contentDescription = strings(Str.dial_description) }
-        // Drag around the centre turns the dial: the angle swept, not the distance moved.
-        .pointerInput(Unit) { detectDragGestures { change, _ ->
-            val (cx, cy) = centre[0] to centre[1]
-            val before = atan2(change.previousPosition.x - cx, -(change.previousPosition.y - cy))
-            val after = atan2(change.position.x - cx, -(change.position.y - cy))
-            var swept = (after - before) * 180 / kotlin.math.PI
-            if (swept > 180) swept -= 360 else if (swept < -180) swept += 360
-            if (hypot(change.position.x - cx, change.position.y - cy) > 24) pan(-swept)
-        } }
-        .pointerInput(Unit) { detectTapGestures { point ->
-            hits.firstOrNull { it.first.contains(point) }?.let { select(it.second); return@detectTapGestures }
-            // Otherwise the nearest dot within a finger's width.
-            hits.minByOrNull { hypot(it.first.center.x - point.x, it.first.center.y - point.y) }
-                ?.takeIf { hypot(it.first.center.x - point.x, it.first.center.y - point.y) < 28.dp.toPx() }?.let { select(it.second) }
-        } }
+        .pointerInput(Unit) {
+            fun dotNear(point: Offset): PeakView? = dotsAt.minByOrNull { (it.first - point).getDistanceSquared() }
+                ?.takeIf { (it.first - point).getDistance() < 28.dp.toPx() }?.second
+            fun point(at: Offset) {
+                val id = dotNear(at)?.peak?.id ?: return  // between dots the last name stays
+                if (id != pointedId) { pointedId = id; haptics.performHapticFeedback(HapticFeedbackType.SegmentTick) }
+            }
+            awaitEachGesture {
+                val down = awaitFirstDown()
+                val slop = viewConfiguration.touchSlop
+                var moved: PointerInputChange? = null
+                val quick = withTimeoutOrNull(HOLD_MS) {
+                    while (true) {
+                        val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id }
+                        if (change == null || change.isConsumed || !change.pressed) return@withTimeoutOrNull change
+                        if ((change.position - down.position).getDistance() > slop) { moved = change; return@withTimeoutOrNull change }
+                    }
+                    @Suppress("UNREACHABLE_CODE") null
+                }
+                val first = moved
+                if (first != null) {
+                    // Drag around the centre turns the dial: the angle swept, not the distance moved.
+                    first.consume()
+                    drag(down.id) { change ->
+                        val (cx, cy) = centre[0] to centre[1]
+                        val before = atan2(change.previousPosition.x - cx, -(change.previousPosition.y - cy))
+                        val after = atan2(change.position.x - cx, -(change.position.y - cy))
+                        var swept = (after - before) * 180 / kotlin.math.PI
+                        if (swept > 180) swept -= 360 else if (swept < -180) swept += 360
+                        if (hypot(change.position.x - cx, change.position.y - cy) > 24) pan(-swept)
+                        change.consume()
+                    }
+                } else if (quick != null) {
+                    if (quick.isConsumed || quick.pressed) return@awaitEachGesture
+                    quick.consume()
+                    val named = names.firstOrNull { it.first.contains(down.position) }?.second
+                    val dot = dotNear(down.position)
+                    when {
+                        named != null -> select(named)
+                        dot == null -> pointedId = null
+                        names.any { it.second.peak.id == dot.peak.id } -> select(dot)
+                        else -> point(down.position)
+                    }
+                } else {
+                    pressing = true
+                    try {
+                        point(down.position)
+                        while (true) {
+                            val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                            change.consume()
+                            if (!change.pressed) break
+                            point(change.position)
+                        }
+                    } finally { pressing = false }
+                }
+            }
+        }
+        .pointerInput(Unit) {
+            // A mouse or trackpad names the dot under the pointer without pressing.
+            awaitPointerEventScope {
+                while (true) {
+                    val event = awaitPointerEvent()
+                    val change = event.changes.firstOrNull() ?: continue
+                    if (change.type != PointerType.Mouse || change.pressed) continue
+                    when (event.type) {
+                        PointerEventType.Enter, PointerEventType.Move -> pointedId = names.firstOrNull { it.first.contains(change.position) }?.second?.peak?.id
+                            ?: dotsAt.minByOrNull { (it.first - change.position).getDistanceSquared() }?.takeIf { (it.first - change.position).getDistance() < 16.dp.toPx() }?.second?.peak?.id
+                        PointerEventType.Exit -> pointedId = null
+                        else -> {}
+                    }
+                }
+            }
+        }
     ) {
-        hits.clear()
+        names.clear(); dotsAt.clear()
         drawRect(Brush.verticalGradient(listOf(palette.skyTop, palette.skyMiddle, palette.skyBottom)))
         if (scene == null || reach <= 0.0) return@Canvas
         val text = type.text
@@ -120,34 +198,20 @@ fun CompassDialView(state: PanoramaState, modifier: Modifier, onPan: (Double) ->
             topLeft = Offset(c.x - radius, c.y - radius), size = Size(radius * 2, radius * 2))
         drawCircle(palette.axis.copy(alpha = .55f), radius, c, style = Stroke(1.5.dp.toPx()))
 
-        // The peaks shown: the focused one always; the rest only where no control covers them.
+        // Every peak, apart from those a control covers now (turning the dial brings them out); the focused one always.
         val named = 4.5.dp.toPx(); val plain = 3.dp.toPx(); val halo = 1.5.dp.toPx(); val you = 8.dp.toPx()
-        val shown = candidates.mapIndexedNotNull { i, peak ->
-            val p = at(peak.bearingDeg, CompassDial.radiusFraction(peak.distanceM, reach))
-            val covered = avoid.any { it.inflate(named).contains(p) }
-            if (covered && !(i == 0 && peak.peak.id == state.focusedPeakId)) null else peak to p
+        // Worked out once, facing north, and only turned after that: with every peak shown it is too much for each frame.
+        val north = laidOut[0]?.takeIf { it.first == radius }?.second ?: candidates.layOut(radius, named + halo, plain + halo, 1.dp.toPx(), you).also { laidOut[0] = radius to it }
+        val turn = heading * kotlin.math.PI / 180
+        val sin = kotlin.math.sin(turn).toFloat(); val cos = kotlin.math.cos(turn).toFloat()
+        val drawn = candidates.peaks.indices.mapNotNull { i ->
+            val p = Offset(c.x + north[i].x * cos + north[i].y * sin, c.y - north[i].x * sin + north[i].y * cos)
+            if (avoid.any { it.inflate(plain).contains(p) } && !(i == 0 && candidates.peaks[i].peak.id == state.focusedPeakId)) null
+            else Triple(candidates.peaks[i], p, candidates.mayBeNamed(i))
         }
-        // Nudge dots that would touch apart (and off "you"), a few px at most, so two close peaks stay two dots.
-        val spots = shown.map { it.second }.toTypedArray()
-        val apart = named * 2 + halo * 2 + 2.dp.toPx()
-        repeat(6) {
-            for (i in spots.indices) {
-                val fromYou = spots[i] - c
-                val d0 = fromYou.getDistance()
-                if (d0 < you + named + halo + 2.dp.toPx()) {
-                    val dir = if (d0 < .01f) Offset(0f, 1f) else fromYou / d0
-                    spots[i] = c + dir * (you + named + halo + 2.dp.toPx())
-                }
-                for (j in i + 1 until spots.size) {
-                    val v = spots[j] - spots[i]
-                    val d = v.getDistance()
-                    if (d >= apart) continue
-                    val dir = if (d < .01f) Offset(1f, 0f) else v / d
-                    val push = dir * ((apart - d) / 2)
-                    spots[i] -= push; spots[j] += push
-                }
-            }
-        }
+        val shown = drawn.map { it.first to it.third }
+        val spots = drawn.map { it.second }
+        dotsAt += drawn.map { it.second to it.first }
         // Distance rings, labelled along the upper right (names keep clear of these labels).
         val ringLabels = mutableListOf<Rect>()
         val smallMetrics = text.metrics(small)
@@ -162,6 +226,7 @@ fun CompassDialView(state: PanoramaState, modifier: Modifier, onPan: (Double) ->
             text.draw(this, label, x, baseline, small, palette.axis)
             ringLabels += box
         }
+        val letters = mutableListOf<Rect>()
         // Ticks every 15 degrees, longer at the cardinals, and the letters outside the rim (north in the accent colour).
         for (step in 0 until 24) {
             val bearing = step * 15.0
@@ -173,16 +238,25 @@ fun CompassDialView(state: PanoramaState, modifier: Modifier, onPan: (Double) ->
                 val letter = cardinals[step / 6]
                 val p = at(bearing, 1.0 + 14.dp.toPx() / radius)
                 val m = text.metrics(type.titlePx)
+                letters += Rect(p, 9.dp.toPx())
                 text.draw(this, letter, p.x - text.width(letter, type.titlePx) / 2, p.y - (m.ascent + m.descent) / 2, type.titlePx,
                     if (step == 0) accent else palette.axis)
             }
         }
 
         // Names, most important first, next to their dot if they fit there, else a little away with a leader, else none.
-        val dots = spots.map { Rect(it.x - named - halo, it.y - named - halo, it.x + named + halo, it.y + named + halo) }
+        // Plain arrays, as each name tries many places against every dot in every frame.
+        val dotX = FloatArray(spots.size) { spots[it].x }
+        val dotY = FloatArray(spots.size) { spots[it].y }
+        val dotR = FloatArray(spots.size) { (if (shown[it].second) named else plain) + halo }
+        fun overDot(rect: Rect): Boolean {
+            for (k in dotX.indices) if (dotX[k] + dotR[k] > rect.left && dotX[k] - dotR[k] < rect.right && dotY[k] + dotR[k] > rect.top && dotY[k] - dotR[k] < rect.bottom) return true
+            return false
+        }
+        val namedDots = shown.indices.filter { shown[it].second }.map { it to Rect(spots[it], named + halo) }
         val pills = mutableListOf<Rect>()
         val blocked = mutableListOf<Rect>().apply {
-            addAll(ringLabels)
+            addAll(ringLabels); addAll(letters)
             val clear = 28.dp.toPx()  // nothing near "you"
             add(Rect(c.x - clear, c.y - clear, c.x + clear, c.y + clear))
             addAll(avoid)
@@ -194,13 +268,9 @@ fun CompassDialView(state: PanoramaState, modifier: Modifier, onPan: (Double) ->
         val levels = listOf(0f, 12.dp.toPx(), 24.dp.toPx(), 38.dp.toPx())
         val labels = arrayOfNulls<Pair<Rect, String?>>(shown.size)
         val leaders = arrayOfNulls<Pair<Offset, Offset>>(shown.size)
-        var namedInView = 0
         for ((i, entry) in shown.withIndex()) {
-            val (peak, _) = entry
-            val focused = peak.peak.id == state.focusedPeakId
-            // Hidden peaks come last and have their own room (their number is already capped).
-            val hidden = peak.visibility == Visibility.OCCLUDED
-            if (!hidden && namedInView >= MAX_DIAL_NAMES && !focused) continue
+            val (peak, mayBeNamed) = entry
+            if (!mayBeNamed) continue
             val p = spots[i]
             val name = peak.peak.name
             val heightText = (peak.peak.publishedHeightM ?: peak.geometryHeightM)?.let { height(it, state, strings) }
@@ -210,60 +280,67 @@ fun CompassDialView(state: PanoramaState, modifier: Modifier, onPan: (Double) ->
             val out = if (p.x >= c.x) 1 else -1
             val directions = listOf(out to 0, -out to 0, 0 to -1, 0 to 1, out to -1, out to 1, -out to -1, -out to 1)
             val r = named + halo
-            var spot: Rect? = null
-            search@ for ((level, d) in levels.withIndex()) for ((dx, dy) in directions) {
-                val left = when (dx) { 1 -> p.x + r + gap + d; -1 -> p.x - r - gap - d - pillWidth; else -> p.x - pillWidth / 2 }
-                val top = when (dy) {
-                    -1 -> p.y - r - gap * (if (dx == 0) 1f else .2f) - d * .7f - pillHeight
-                    1 -> p.y + r + gap * (if (dx == 0) 1f else .2f) + d * .7f
-                    else -> p.y - pillHeight / 2
-                }
-                val rect = Rect(Offset(left, top), Size(pillWidth, pillHeight))
-                if (rect.left < 0 || rect.right > size.width || rect.top < topPx || rect.bottom > bottom) continue
-                if (dots.any { it.overlaps(rect) } || pills.any { it.overlaps(rect.inflate(1.dp.toPx())) } || blocked.any { it.overlaps(rect) }) continue
+            fun fits(rect: Rect, beside: Boolean): Boolean {
+                if (rect.left < 0 || rect.right > size.width || rect.top < topPx || rect.bottom > bottom) return false
+                val room = rect.inflate(1.dp.toPx())
+                if (blocked.any { it.overlaps(rect) } || pills.any { it.overlaps(room) } || overDot(rect)) return false
                 // Nor over an earlier name's leader.
-                if (leaders.any { it != null && crosses(it.first, it.second, rect.inflate(2.dp.toPx())) }) continue
-                val own = distance(rect, p)
-                if (level == 0) {
-                    // Right beside its dot only if no other dot is about as close; otherwise a leader says which.
-                    if (spots.withIndex().any { (j, q) -> j != i && distance(rect, q) < own + 10.dp.toPx() }) continue
-                } else {
-                    val end = nearest(rect, p)
-                    // The leader must not cross another name or run over another dot.
-                    if (pills.any { crosses(p, end, it) } || dots.withIndex().any { (j, it) -> j != i && crosses(p, end, it) }) continue
+                if (leaders.any { it != null && crosses(it.first, it.second, rect.inflate(2.dp.toPx())) }) return false
+                // Right beside its dot only if no other dot is about as close; otherwise a leader says which.
+                if (beside) return distance(rect, p).let { own -> spots.withIndex().none { (j, q) -> j != i && distance(rect, q) < own + 10.dp.toPx() } }
+                val end = nearest(rect, p)
+                // The leader must not cross another name or leader, or run over another named dot (it may pass small ones).
+                return pills.none { crosses(p, end, it) } && leaders.none { it != null && meet(p, end, it.first, it.second) } &&
+                    namedDots.none { (j, dot) -> j != i && crosses(p, end, dot) }
+            }
+            val pill = Size(pillWidth, pillHeight)
+            var spot = levels.withIndex().firstNotNullOfOrNull { (level, d) ->
+                directions.firstNotNullOfOrNull { (dx, dy) ->
+                    val left = when (dx) { 1 -> p.x + r + gap + d; -1 -> p.x - r - gap - d - pillWidth; else -> p.x - pillWidth / 2 }
+                    val top = when (dy) {
+                        -1 -> p.y - r - gap * (if (dx == 0) 1f else .2f) - d * .7f - pillHeight
+                        1 -> p.y + r + gap * (if (dx == 0) 1f else .2f) + d * .7f
+                        else -> p.y - pillHeight / 2
+                    }
+                    Rect(Offset(left, top), pill).takeIf { fits(it, beside = level == 0) }?.also { if (level > 0) leaders[i] = p to nearest(it, p) }
                 }
-                spot = rect
-                if (level > 0) leaders[i] = p to nearest(rect, p)
-                break@search
+            }
+            // Among crowded dots there is no room nearby: the closest free place in any direction, with a longer leader.
+            if (spot == null) spot = (1..FAR_STEPS).firstNotNullOfOrNull { step ->
+                (0 until 24).firstNotNullOfOrNull { k ->
+                    val angle = k * kotlin.math.PI / 12
+                    val ux = kotlin.math.sin(angle).toFloat(); val uy = -kotlin.math.cos(angle).toFloat()
+                    val half = min(if (kotlin.math.abs(ux) < .01f) Float.MAX_VALUE else pillWidth / 2 / kotlin.math.abs(ux), if (kotlin.math.abs(uy) < .01f) Float.MAX_VALUE else pillHeight / 2 / kotlin.math.abs(uy))
+                    val away = 30.dp.toPx() + step * 14.dp.toPx() + half
+                    Rect(Offset(p.x + ux * away - pillWidth / 2, p.y + uy * away - pillHeight / 2), pill).takeIf { fits(it, beside = false) }?.also { leaders[i] = p to nearest(it, p) }
+                }
             }
             spot ?: continue
             pills += spot
-            if (!hidden) namedInView++
             labels[i] = spot to heightText
         }
 
         // Leaders under everything, then the dots, then the names.
         val leaderColor = palette.axis.copy(alpha = .5f)
         leaders.forEach { it?.let { (from, to) -> drawLine(leaderColor, from, to, 1.dp.toPx()) } }
-        for ((i, entry) in shown.withIndex()) {
-            val peak = entry.first
+        for (i in shown.indices.reversed()) {
+            val peak = shown[i].first
             val p = spots[i]
             val focused = peak.peak.id == state.focusedPeakId
             val hasName = labels[i] != null
             val fill = if (peak.visibility == Visibility.UNCERTAIN) TrailCameraColors.uncertain else palette.labelText
             val dotRadius = if (hasName || focused) named else plain
             drawCircle(palette.labelSurface, dotRadius + halo, p)
-            if (peak.visibility == Visibility.OCCLUDED) drawCircle(palette.labelDetail, dotRadius - halo / 2, p, style = Stroke(halo))
+            if (peak.isHidden) drawCircle(palette.labelDetail, dotRadius - halo / 2, p, style = Stroke(halo))
             else drawCircle(if (hasName || focused) fill else fill.copy(alpha = .7f), dotRadius, p)
             if (focused) drawCircle(TrailCameraColors.focusRing, dotRadius + 5.dp.toPx(), p, style = Stroke(2.dp.toPx()))
-            hits += Rect(p.x - 12.dp.toPx(), p.y - 12.dp.toPx(), p.x + 12.dp.toPx(), p.y + 12.dp.toPx()) to peak
         }
         for ((i, entry) in shown.withIndex()) {
             val (spot, heightText) = labels[i] ?: continue
             val peak = entry.first
             val name = peak.peak.name
-            hits.add(0, spot to peak)
-            val hidden = peak.visibility == Visibility.OCCLUDED
+            names += spot to peak
+            val hidden = peak.isHidden
             drawRoundRect(palette.labelSurface.copy(alpha = if (hidden) .7f else .94f), spot.topLeft, spot.size, CornerRadius(pillHeight / 2))
             val baseline = spot.top + pad / 2 - nameMetrics.ascent
             text.draw(this, name, spot.left + pad, baseline, nameSize, if (hidden) palette.labelDetail else palette.labelText)
@@ -273,6 +350,46 @@ fun CompassDialView(state: PanoramaState, modifier: Modifier, onPan: (Double) ->
         // You, at the centre.
         drawCircle(palette.labelSurface, you, c)
         drawCircle(accent, 5.5.dp.toPx(), c)
+
+        // Over everything: the name that was asked for, above the finger.
+        val at = drawn.firstOrNull { it.first.peak.id == pointedId } ?: return@Canvas
+        val (peak, p) = at
+        drawCircle(palette.labelSurface, named + halo * 2, p)
+        drawCircle(accent, named + halo, p)
+        val name = pinName(peak, strings)
+        val detail = listOfNotNull((peak.peak.publishedHeightM ?: peak.geometryHeightM)?.let { height(it, state, strings) }, distance(peak.distanceM, state, strings)).joinToString(" · ")
+        val detailMetrics = text.metrics(type.detailPx)
+        val titleMetrics = text.metrics(type.titlePx)
+        val inside = 10.dp.toPx()
+        val box = Size(maxOf(text.width(name, type.titlePx), text.width(detail, type.detailPx)) + inside * 2,
+            titleMetrics.descent - titleMetrics.ascent + detailMetrics.descent - detailMetrics.ascent + inside * 1.4f)
+        val away = (if (pressing) 44.dp else 14.dp).toPx()
+        val left = (p.x - box.width / 2).coerceIn(0f, (size.width - box.width).coerceAtLeast(0f))
+        val top = if (p.y - away - box.height >= topPx) p.y - away - box.height else p.y + away
+        val card = Rect(Offset(left, top), box)
+        drawLine(accent, p, nearest(card, p), 1.5.dp.toPx())
+        drawRoundRect(palette.labelSurface, card.topLeft, card.size, CornerRadius(12.dp.toPx()))
+        drawRoundRect(accent, card.topLeft, card.size, CornerRadius(12.dp.toPx()), style = Stroke(1.dp.toPx()))
+        val titleBase = top + inside * .7f - titleMetrics.ascent
+        text.draw(this, name, left + inside, titleBase, type.titlePx, palette.labelText)
+        text.draw(this, detail, left + inside, titleBase + titleMetrics.descent - detailMetrics.ascent, type.detailPx, palette.labelDetail)
+        names.add(0, card to peak)
+    }
+}
+
+private val PeakView.isHidden get() = visibility == Visibility.OCCLUDED || visibility == Visibility.UNKNOWN
+
+/** What the dial shows: the first [inView] of [peaks] are in view, the rest hidden, each part with the ones to name first. */
+private class DialPeaks(val peaks: List<PeakView>, private val inView: Int, val reachM: Double) {
+    fun mayBeNamed(i: Int) = if (i < inView) i < MAX_DIAL_NAMES else i - inView < MAX_DIAL_HIDDEN_NAMES
+
+    /** Offsets from the centre with north up, dots that would touch moved apart. */
+    fun layOut(radius: Float, big: Float, small: Float, gap: Float, you: Float): Array<Offset> {
+        val at = peaks.map { CompassDial.offset(it.bearingDeg, 0.0, CompassDial.radiusFraction(it.distanceM, reachM)) }
+        val x = FloatArray(at.size) { (at[it].first * radius).toFloat() }
+        val y = FloatArray(at.size) { (at[it].second * radius).toFloat() }
+        CompassDial.spread(x, y, FloatArray(at.size) { if (mayBeNamed(it)) big else small }, gap, you + gap, radius)
+        return Array(at.size) { Offset(x[it], y[it]) }
     }
 }
 
@@ -306,6 +423,12 @@ private fun nearest(rect: Rect, p: Offset) = Offset(p.x.coerceIn(rect.left, rect
 
 /** How far [p] is from [rect] (0 inside it). */
 private fun distance(rect: Rect, p: Offset) = (nearest(rect, p) - p).getDistance()
+
+/** Whether the segments [a]-[b] and [c]-[d] cross. */
+private fun meet(a: Offset, b: Offset, c: Offset, d: Offset): Boolean {
+    fun side(p: Offset, q: Offset, r: Offset) = (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x)
+    return side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0
+}
 
 /** Whether the segment from [a] to [b] passes through [rect] (sampled; fine at these sizes). */
 private fun crosses(a: Offset, b: Offset, rect: Rect): Boolean =
