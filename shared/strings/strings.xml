@@ -371,6 +371,10 @@
     <string name="mode">Mode</string>
     <string name="mode_basic">Basic</string>
     <string name="mode_classic">Classic</string>
+    <string name="try_classic_title">Try Classic mode?</string>
+    <string name="try_classic_body">See every peak around you on a compass, browse them in a list, and name the peaks in your photos. You can switch back in Settings.</string>
+    <string name="try_classic_action">Try Classic</string>
+    <string name="not_now">Not now</string>
     <string name="peaks_in_view_from_here">Main peaks you can see</string>
     <string name="no_peaks_in_view_from_this_spot">No peaks in view from this spot.</string>
     <!-- The Simple tutorial: only what Simple has (Skyline, Camera, Settings › Hiking areas). -->

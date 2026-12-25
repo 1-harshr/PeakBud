@@ -41,12 +41,17 @@ val LOWEST_PEAKS_M = (0..8_000 step 500).toList()
  */
 val ONLINE_RANGES_KM = listOf(30, 50, 75, 100, 150, 200, 0)
 
+/** How long someone uses Basic, app open and in front of them, before it offers Classic: once, ever. */
+const val CLASSIC_OFFER_MINUTES = 22
+
 /** Hints that teach a gesture and go away for good once the user has done it. */
 object Hint {
     /** "drag to look around" in the Home skyline caption. */
     const val DRAG_SKYLINE = "drag-skyline"
     /** The coverage map's "tap tiles to select" hint. */
     const val MAP_SELECT = "map-select"
+    /** Basic's offer to try Classic: made, or not needed because they have been there. */
+    const val TRY_CLASSIC = "try-classic"
     /** Home's offer of distant terrain for one area, dismissed with "not now". */
     fun farView(areaKey: String) = "far-offer:$areaKey"
     /** The [n]th time Home's offer of distant terrain was closed for one area (see PanoramaViewModel.dismissFarOffer). */
@@ -68,10 +73,14 @@ class AppSettings(private val store: DataStore<StoredPreferences>) {
     /** One-time hints already dismissed by use (see [Hint]); its own key, like [tutorialSeen]. */
     val hintsSeen = store.data.map { it[HINTS_SEEN].orEmpty() }
     suspend fun markHintSeen(hint: String) { store.edit { it[HINTS_SEEN] = it[HINTS_SEEN].orEmpty() + hint } }
+    /** Basic has been used for [CLASSIC_OFFER_MINUTES], over any number of launches, and Classic is still new to them. */
+    val classicOfferDue = store.data.map { (it[BASIC_MINUTES] ?: 0) >= CLASSIC_OFFER_MINUTES && Hint.TRY_CLASSIC !in it[HINTS_SEEN].orEmpty() }
+    suspend fun addBasicMinute() { store.edit { it[BASIC_MINUTES] = ((it[BASIC_MINUTES] ?: 0) + 1).coerceAtMost(CLASSIC_OFFER_MINUTES) } }
     suspend fun selectRegion(key: String?) { store.edit { if (key == null) it.remove(REGION) else it[REGION] = key } }
     suspend fun update(value: Preferences) {
         store.edit {
             it[FEET] = value.useFeet; it[UNCERTAIN] = value.showUncertain; it[HEIGHT] = value.phoneHeightM; it[DEMO] = value.demoMode; it[DIAGNOSTICS] = value.shareDiagnostics; it[THEME] = value.themeMode.name; it[FOLLOW_TILT] = value.followTilt; it[SIMPLE] = value.simpleMode; it[HEIGHT_FILTER] = value.heightFilter.name; it[TRUE_SCALE] = value.trueScale; it[ONLINE] = value.onlineMode; it[ONLINE_RANGE] = value.onlineRangeKm; it[LOWEST_PEAK] = value.lowestPeakM
+            if (!value.simpleMode) it[HINTS_SEEN] = it[HINTS_SEEN].orEmpty() + Hint.TRY_CLASSIC
         }
     }
     companion object {
@@ -96,6 +105,7 @@ class AppSettings(private val store: DataStore<StoredPreferences>) {
         private val ONLINE_RANGE = intPreferencesKey("online-range-km")
         private val LOWEST_PEAK = intPreferencesKey("lowest-peak-m")
         private val TUTORIAL_SEEN = booleanPreferencesKey("tutorial-seen")
+        private val BASIC_MINUTES = intPreferencesKey("basic-minutes")
         private val HINTS_SEEN = stringSetPreferencesKey("hints-seen")
     }
 }
